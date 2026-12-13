@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trackside plan, short version</title>
+<meta name="claude:search" content="A short version of a plan review for an agent-first command-line tool for an issue tracker and a benchmark against an MCP server. It leads with the decisions to make, then the system and benchmark diagrams, command set, timeline and top risks.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Libre+Caslon+Text:wght@400&amp;display=swap">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0d1416);
+ --ink:light-dark(#14161a,#e4ecec);
+ --muted:light-dark(#545a62,#9fb0b2);
+ --accent:light-dark(#0b5d63,#5cc2c9);
+ --rule:light-dark(#d9dcdf,#26363a);
+ --tint:light-dark(#f2f6f6,#13201f);
+ --bar:light-dark(#0b5d63,#5cc2c9);
+ --bar2:light-dark(#a9c9cb,#2e5d61);
+ --serif:"Libre Caslon Text",Georgia,"Times New Roman",serif;
+ --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16.5px;line-height:1.6;overflow-x:clip}
+main{max-width:46rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+h1,h2{font-family:var(--serif);font-weight:400;line-height:1.05;letter-spacing:-.01em}
+h1{font-size:clamp(36px,7vw,52px);margin:0 0 .4rem}
+h2{font-size:clamp(28px,4.4vw,34px);margin:3.2rem 0 1rem;padding-top:1.2rem;border-top:1px solid var(--rule)}
+h3{font-size:1.05rem;font-weight:600;margin:1.8rem 0 .5rem}
+p,li{max-width:70ch}
+a{color:var(--accent)}
+strong{font-weight:600}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--tint);padding:.05em .3em;border-radius:3px;overflow-wrap:anywhere}
+.sub{color:var(--muted);margin:0 0 1.4rem}
+.status{font-size:.92rem;color:var(--muted);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:.6rem 0;margin:1.4rem 0}
+.lede{font-size:1.08rem}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+nav.toc{background:var(--bg);border-bottom:1px solid var(--rule);margin:0 -1.25rem;padding:.5rem 1.25rem}
+nav.toc ul{display:flex;gap:1.1rem;list-style:none;margin:0;padding:0;white-space:nowrap;font-size:.88rem}
+nav.toc a{text-decoration:none;color:var(--muted)}
+nav.toc a:hover{color:var(--accent)}
+@media (min-width:900px){nav.toc{position:sticky;top:0;z-index:2}}
+table{border-collapse:collapse;width:100%;font-size:.92rem;margin:1rem 0}
+th,td{text-align:left;vertical-align:top;padding:.45rem .6rem;border-bottom:1px solid var(--rule)}
+th{font-weight:600;border-bottom:1.5px solid var(--ink)}
+td code{white-space:nowrap}
+ol.decisions{padding-left:1.6rem}
+ol.decisions li{margin:.0 0 .85rem}
+.why{color:var(--muted)}
+.tag{font-size:.78rem;font-weight:500;color:var(--accent);border:1px solid var(--accent);border-radius:3px;padding:0 .3em;white-space:nowrap}
+.est{color:var(--muted);font-size:.85em}
+figure{margin:1.6rem 0}
+figure svg{max-width:100%;height:auto;color:var(--ink)}
+figcaption{font-size:.88rem;color:var(--muted);margin-top:.5rem;max-width:70ch}
+.bars{margin:1rem 0 1.4rem}
+.bar-row{display:grid;grid-template-columns:minmax(7rem,12rem) 1fr;gap:.6rem;align-items:center;margin:.35rem 0;font-size:.9rem}
+.bar-track{position:relative;height:1.3rem;background:var(--tint);border-radius:2px}
+.bar-fill{position:absolute;top:0;bottom:0;background:var(--bar);border-radius:2px}
+.bar-fill.soft{background:var(--bar2)}
+.bar-val{font-size:.85rem;color:var(--muted)}
+.cap{position:absolute;top:-.25rem;bottom:-.25rem;border-left:2px dashed var(--ink)}
+.gantt .bar-fill{background:var(--bar)}
+.legend{font-size:.85rem;color:var(--muted)}
+.files{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88rem;list-style:none;padding:0}
+.files li{overflow-wrap:anywhere}
+@media (max-width:520px){.bar-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Trackside plan, short version</h1>
+<p class="sub">Working name Trackside, binary <code>lin</code>. Unofficial CLI for Linear. 13 December 2026.</p>
+<p class="lede"><strong>The plan is ready to build, provided one half-day spike on day one passes.</strong> A coding-agent run started in a terminal or CI shows up on the Linear issue as a native agent session, with no server, backed by a 19-command agent-first CLI and a pre-registered benchmark against Linear's MCP server. The CLI takes about 36 days (7&ndash;8 weeks); with the benchmark about 11 weeks solo, with a $1,000 hard cap on model spend.</p>
+<p class="status">Full report: <a href="https://claude.ai/artifact/RQFkXaA9zYbvJzzRMVvvBM">Trackside plan review</a> &middot; 5 reviews, 5 blockers, all resolved in v2 &middot; nothing built yet.</p>
+</header>
+
+<section id="decide">
+<h2>Decide now</h2>
+<p>Already decided (D1): sessions lead the pitch and demo, unless the spike fails (S1 fails, or S2 and S3 both fail), in which case an edited-in-place comment leads.</p>
+<ol class="decisions">
+<li>Name? &rarr; <strong>binary <code>lin</code>, package <code>trackside</code></strong> (fallbacks <code>runside</code>, <code>sessionline</code>). <span class="why">Never "linear-*"; availability not yet checked.</span></li>
+<li>Host a webhook sink? &rarr; <strong>only if spike S3 shows the panel needs one</strong>, stateless, about $0. <span class="why">The only hosted piece; <code>--webhook-url</code> lets users bring their own.</span></li>
+<li>Contact Linear? &rarr; <strong>one message at the contract-v0 freeze</strong> (methodology review, tasks, tips, drafts 2+ weeks early). <span class="why">Turns a scorecard into a shared study.</span></li>
+<li>Who writes the sealed tasks? &rarr; <strong>a Linear engineer</strong>; fallback a colleague with no CLI access. <span class="why">The held-out half is credible only if its author never saw the CLI.</span></li>
+<li>Build order and time? &rarr; <strong>M0, M1, M3, M4a, M4b, M2, M5: 36 days incl. 6-day buffer</strong>; enrol Apple Developer ID ($99/yr) on day 0. <span class="why">Primer frozen by day 16, so the pilot need not wait.</span></li>
+<li>Benchmark budget? &rarr; <strong>$1,000 hard cap</strong> (about $370 expected, $900 high) plus about $130&ndash;170 other costs; Phase 2 approved separately. <span class="why">Runner's meter enforces it, with a fixed cut order.</span></li>
+<li>Phase 1 scope? &rarr; <strong>A1, B1, B4 confirmatory, 36 tasks &times; 6 trials</strong>; B2 reported separately, A2 at 3 trials. <span class="why">Minimal credible study; power comes from tasks, not trials.</span></li>
+</ol>
+</section>
+
+<section id="defaults">
+<h2>Defaults you can accept</h2>
+<ul>
+<li>User scopes: <code>read,issues:create,comments:create</code>, widened only if spike X3 needs it.</li>
+<li><code>lin api</code> destructive mutations: terminal confirmation only, no skip flag in v1.</li>
+<li>Session content: redacted summary, 500 characters max; publishing opt-in per repo.</li>
+<li>Two workspaces: dev (app, spikes, smoke tests) and <code>acme-bench</code> (benchmark only).</li>
+<li>Benchmarked binary: the release candidate; v1.0 is the same commit plus signing.</li>
+<li>Distribution: Homebrew and curl installer, macOS and Linux glibc; npm, musl, Windows later.</li>
+<li>Non-terminal output: compact text; NDJSON variant via <code>LIN_FORMAT</code>.</li>
+<li>Linear field names, explicit <code>@branch</code>, no <code>auth token</code>, <code>security -X</code> keychain, MIT licence.</li>
+<li>Success margin: 10 points (81% power; 5 points would give 29%).</li>
+<li>Latency (H3): tested last, 25% margin.</li>
+<li>Model: Sonnet 5.5, Claude Code default effort, no <code>--bare</code>, pinned container on a Linux VM.</li>
+<li>Pre-registration: OSF, plus hash emailed to Linear and a git tag.</li>
+<li>Agent-session evaluation: 100 runs plus demo, after the spike passes, kept out of the headline.</li>
+<li>Phase 2 order: Codex, read-only MCP, community CLIs, curl, Haiku/Opus, probes, drift rerun.</li>
+</ul>
+</section>
+
+<section id="system">
+<h2>System design</h2>
+<figure>
+<div class="scroll"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1150 670" role="img" aria-label="System design: lin is a local CLI that talks straight to Linear's GraphQL API; the only hosted piece is an optional stateless webhook sink, needed only if the day-one spike requires it." font-family="Inter, system-ui, sans-serif" font-size="12" fill="currentColor">
+  <defs>
+    <marker id="sys-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+    <marker id="sys-arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#238f89"/></marker>
+  </defs>
+
+  <!-- Groups -->
+  <rect x="20" y="40" width="310" height="390" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="36" y="60" font-weight="600">Developer machine</text>
+  <rect x="40" y="140" width="280" height="270" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="56" y="158" font-weight="600" font-family="ui-monospace, Menlo, monospace">lin CLI</text>
+  <rect x="620" y="40" width="516" height="390" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="636" y="60" font-weight="600">Linear cloud</text>
+
+  <!-- Developer machine -->
+  <rect x="40" y="72" width="280" height="44" rx="6" fill="none" stroke="currentColor"/>
+  <text x="180" y="90" text-anchor="middle" font-weight="600">Coding agents</text>
+  <text x="180" y="106" text-anchor="middle" font-size="11">Claude Code · Codex · OpenCode</text>
+  <line x1="180" y1="116" x2="180" y2="140" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="188" y="132" font-size="11">shell exec</text>
+
+  <g fill="none" stroke="currentColor">
+    <rect x="60" y="166" width="240" height="32" rx="5"/>
+    <rect x="60" y="216" width="240" height="32" rx="5"/>
+    <rect x="60" y="266" width="240" height="32" rx="5"/>
+    <rect x="60" y="366" width="240" height="32" rx="5"/>
+  </g>
+  <rect x="60" y="316" width="240" height="32" rx="5" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle">
+    <text x="180" y="186">auth + OS keychain</text>
+    <text x="180" y="236">commands</text>
+    <text x="180" y="286" font-size="11">GraphQL client · complexity budgets</text>
+    <text x="180" y="336" fill="#238f89" font-weight="600">agent-session module</text>
+    <text x="180" y="386">trace file (local JSONL)</text>
+  </g>
+
+  <!-- Browser (PKCE) -->
+  <rect x="430" y="166" width="100" height="32" rx="5" fill="none" stroke="currentColor"/>
+  <text x="480" y="186" text-anchor="middle">Browser</text>
+  <line x1="300" y1="182" x2="430" y2="182" stroke="currentColor" marker-start="url(#sys-arrow)" marker-end="url(#sys-arrow)"/>
+  <text x="380" y="176" text-anchor="middle" font-size="11">127.0.0.1 loopback</text>
+  <line x1="530" y1="182" x2="660" y2="182" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="575" y="176" text-anchor="middle" font-size="11">PKCE login</text>
+
+  <!-- Linear cloud: left column -->
+  <g fill="none" stroke="currentColor">
+    <rect x="660" y="166" width="260" height="32" rx="5"/>
+    <rect x="660" y="266" width="260" height="32" rx="5"/>
+  </g>
+  <rect x="660" y="316" width="260" height="32" rx="5" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle">
+    <text x="790" y="186">OAuth server</text>
+    <text x="790" y="286">GraphQL API · api.linear.app</text>
+    <text x="790" y="336" fill="#238f89" font-weight="600" font-size="11">Agent sessions + activities on issues</text>
+  </g>
+
+  <!-- Linear cloud: right column -->
+  <g opacity="0.6">
+    <rect x="970" y="72" width="150" height="60" rx="5" fill="none" stroke="currentColor"/>
+    <text x="1045" y="92" text-anchor="middle">Official MCP server</text>
+    <text x="1045" y="108" text-anchor="middle" font-size="11">mcp.linear.app</text>
+    <text x="1045" y="123" text-anchor="middle" font-size="11">context only</text>
+  </g>
+  <rect x="970" y="166" width="150" height="182" rx="6" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="1045" y="236" font-size="12" font-weight="600" fill="#238f89">Private agent app</text>
+    <text x="1045" y="254">one per workspace</text>
+    <text x="1045" y="272">admin creates once</text>
+    <text x="1045" y="290">client_id + secret</text>
+  </g>
+  <line x1="920" y1="182" x2="970" y2="182" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="945" y="176" text-anchor="middle" font-size="11">mints</text>
+  <line x1="970" y1="332" x2="920" y2="332" stroke="#238f89" stroke-width="1.5" marker-end="url(#sys-arrow-teal)"/>
+  <text x="945" y="326" text-anchor="middle" font-size="11" fill="#238f89">owns</text>
+
+  <!-- CLI to cloud -->
+  <line x1="300" y1="282" x2="660" y2="282" stroke="currentColor" marker-start="url(#sys-arrow)" marker-end="url(#sys-arrow)"/>
+  <text x="480" y="276" text-anchor="middle" font-size="11">GraphQL / HTTPS</text>
+  <line x1="300" y1="332" x2="660" y2="332" stroke="#238f89" stroke-width="1.75" marker-end="url(#sys-arrow-teal)"/>
+  <text x="480" y="326" text-anchor="middle" font-size="11" fill="#238f89" font-weight="600">agentActivityCreate</text>
+  <text x="480" y="348" text-anchor="middle" font-size="11" fill="#238f89">as app (client_credentials)</text>
+
+  <!-- Optional hosted webhook sink -->
+  <line x1="790" y1="348" x2="790" y2="470" stroke="#238f89" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#sys-arrow-teal)"/>
+  <text x="800" y="405" font-size="11" fill="#238f89">AgentSessionEvent webhook</text>
+  <rect x="680" y="470" width="220" height="62" rx="6" fill="none" stroke="#238f89" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="790" y="489" font-size="12" font-weight="600">Webhook sink · returns 200</text>
+    <text x="790" y="506">stateless · only hosted service</text>
+    <text x="790" y="522">only if day-one spike requires</text>
+  </g>
+
+  <!-- CI runner -->
+  <rect x="20" y="570" width="310" height="50" rx="8" fill="none" stroke="currentColor"/>
+  <text x="175" y="591" text-anchor="middle" font-weight="600">CI runner</text>
+  <text x="175" y="608" text-anchor="middle" font-size="11">lin, no browser, no refresh token</text>
+  <polyline points="330,595 1045,595 1045,348" fill="none" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="560" y="589" text-anchor="middle" font-size="11">client_credentials token (30 d)</text>
+
+  <!-- Legend -->
+  <line x1="380" y1="646" x2="410" y2="646" stroke="#238f89" stroke-width="1.75"/>
+  <text x="418" y="650" font-size="11">agent-session path</text>
+  <rect x="560" y="639" width="30" height="14" rx="3" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+  <text x="598" y="650" font-size="11">conditional / optional</text>
+  <rect x="760" y="639" width="30" height="14" rx="3" fill="none" stroke="currentColor" opacity="0.6"/>
+  <text x="798" y="650" font-size="11" opacity="0.6">context, not used by lin</text>
+</svg></div>
+<figcaption>System design. <code>lin</code> runs on the developer's machine and in CI. It talks directly to Linear's cloud: the GraphQL API at <code>api.linear.app</code>, OAuth, and the agent-session API. The only hosted service is an optional webhook endpoint, a stateless sink that returns 200, needed only if the day-one spike shows the session panel depends on a webhook subscription.</figcaption>
+</figure>
+<ul>
+<li>One compiled Bun binary, raw GraphQL to <code>api.linear.app</code>; no daemon, telemetry or update check.</li>
+<li>Two identities: a user token for issue commands; a per-machine client-credentials token from a workspace-owned app for sessions only.</li>
+<li>Session fallback never blocks the run: native session, else one edited comment, else local only.</li>
+<li><code>stop</code> arrives by polling every 30 s; a webhook, if needed at all, only returns 200.</li>
+<li>Secrets in the OS keychain, no plaintext fallback. Caveat: any same-user process can read them, so credential scope is the real boundary.</li>
+</ul>
+</section>
+
+<section id="commands">
+<h2>What we build</h2>
+<p>19 commands, 11 for agents. No prompts, stable exit codes, every error has a hint and an exact retry command. Most calls cost 1 request on a warm cache.</p>
+<div class="scroll"><table>
+<thead><tr><th>Command</th><th>Purpose</th><th>Who</th></tr></thead>
+<tbody>
+<tr><td><code>lin</code> (bare)</td><td>My active issues, or the primer off a terminal</td><td>both</td></tr>
+<tr><td><code>lin issue list/view/create/update/comment/start</code></td><td>Issue work; <code>update</code> takes several refs</td><td>agent</td></tr>
+<tr><td><code>lin team</code></td><td>Teams, states, labels, members, cycles</td><td>agent</td></tr>
+<tr><td><code>lin api</code></td><td>Raw GraphQL, read-only unless <code>--allow-mutation</code></td><td>agent</td></tr>
+<tr><td><code>lin agent start/plan/end</code></td><td>Session lifecycle (3 requests to start natively)</td><td>agent, hooks</td></tr>
+<tr><td><code>lin open</code></td><td>Open the issue in app or browser</td><td>human</td></tr>
+<tr><td><code>lin skill</code> / <code>skill install</code></td><td>Primer (max 500 tokens), harness install</td><td>human</td></tr>
+<tr><td><code>lin auth login/status/logout</code></td><td>PKCE, API key or stdin token</td><td>human</td></tr>
+<tr><td><code>lin agent setup</code> / <code>join</code></td><td>Create the agent app, or mint this machine's token</td><td>human</td></tr>
+</tbody></table></div>
+<p><strong>Out of scope:</strong> search, user and project lists, schema and usage commands, profile switching, npm/musl/Windows and completions move to v1.1; <code>auth token</code>, a webhook daemon and telemetry never ship.</p>
+</section>
+
+<section id="benchmark">
+<h2>How we prove it</h2>
+<figure>
+<div class="scroll"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" role="img" aria-label="Benchmark harness: one runner drives headless Claude Code through five Phase 1 arms that differ only in Linear access, against one seeded workspace, graded on resulting state with no LLM judge, into JSONL results." font-family="Inter, system-ui, sans-serif" font-size="12" fill="currentColor">
+  <defs>
+    <marker id="bench-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+  </defs>
+
+  <!-- Runner -->
+  <rect x="20" y="150" width="120" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="80" y="178" font-size="12" font-weight="600">Runner</text>
+    <text x="80" y="196">36 tasks × 6 trials</text>
+    <text x="80" y="212">fresh HOME each</text>
+  </g>
+  <line x1="140" y1="190" x2="190" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="165" y="184" text-anchor="middle" font-size="11">prompt</text>
+
+  <!-- Claude Code -->
+  <rect x="190" y="150" width="120" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="250" y="178" font-size="12" font-weight="600">Claude Code</text>
+    <text x="250" y="196">headless (-p)</text>
+    <text x="250" y="212">pinned version</text>
+  </g>
+  <line x1="310" y1="190" x2="380" y2="190" stroke="currentColor"/>
+  <text x="345" y="184" text-anchor="middle" font-size="11">arm config</text>
+
+  <!-- Fan-out bus -->
+  <line x1="380" y1="86" x2="380" y2="294" stroke="currentColor"/>
+  <g stroke="currentColor" marker-end="url(#bench-arrow)">
+    <line x1="380" y1="86" x2="422" y2="86"/>
+    <line x1="380" y1="138" x2="422" y2="138"/>
+    <line x1="380" y1="190" x2="422" y2="190"/>
+    <line x1="380" y1="242" x2="422" y2="242"/>
+    <line x1="380" y1="294" x2="422" y2="294"/>
+  </g>
+
+  <!-- Arms -->
+  <rect x="410" y="40" width="240" height="290" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="422" y="57" font-size="11" font-weight="600">Phase 1 arms · same prompt + model</text>
+  <g fill="none" stroke="currentColor">
+    <rect x="422" y="66" width="216" height="40" rx="5"/>
+    <rect x="422" y="118" width="216" height="40" rx="5"/>
+    <rect x="422" y="170" width="216" height="40" rx="5"/>
+    <rect x="422" y="222" width="216" height="40" rx="5"/>
+    <rect x="422" y="274" width="216" height="40" rx="5" stroke-dasharray="4 3"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="530" y="83" font-weight="600">A1 · lin CLI + primer</text>
+    <text x="530" y="99" font-size="11">confirmatory · 36 × 6</text>
+    <text x="530" y="135" font-weight="600">B1 · MCP, tool search on</text>
+    <text x="530" y="151" font-size="11">confirmatory baseline</text>
+    <text x="530" y="187" font-weight="600">B4 · MCP + equal tips</text>
+    <text x="530" y="203" font-size="11">confirmatory (H1′)</text>
+    <text x="530" y="239" font-weight="600">B2 · MCP, all schemas upfront</text>
+    <text x="530" y="255" font-size="11">reported separately</text>
+    <text x="530" y="291" font-weight="600">A2 · lin, --help only</text>
+    <text x="530" y="307" font-size="11">exploratory · 36 × 3</text>
+  </g>
+
+  <!-- Merge bus -->
+  <g stroke="currentColor">
+    <line x1="638" y1="86" x2="690" y2="86"/>
+    <line x1="638" y1="138" x2="690" y2="138"/>
+    <line x1="638" y1="190" x2="690" y2="190"/>
+    <line x1="638" y1="242" x2="690" y2="242"/>
+    <line x1="638" y1="294" x2="690" y2="294"/>
+    <line x1="690" y1="86" x2="690" y2="294"/>
+  </g>
+  <line x1="690" y1="190" x2="760" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="725" y="184" text-anchor="middle" font-size="11">Linear API</text>
+
+  <!-- Workspace -->
+  <rect x="760" y="150" width="140" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="830" y="178" font-size="12" font-weight="600">acme-bench</text>
+    <text x="830" y="196">seeded test workspace</text>
+    <text x="830" y="212">~160 issues · 2 teams</text>
+  </g>
+  <line x1="900" y1="190" x2="960" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="930" y="184" text-anchor="middle" font-size="11">snapshot</text>
+
+  <!-- Grader -->
+  <rect x="960" y="150" width="130" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="1025" y="178" font-size="12" font-weight="600">State grader</text>
+    <text x="1025" y="196">no LLM judge</text>
+    <text x="1025" y="212">round-trip oracle</text>
+  </g>
+  <line x1="1025" y1="230" x2="1025" y2="355" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="1033" y="296" font-size="11">pass / fail</text>
+
+  <!-- Results -->
+  <rect x="960" y="355" width="130" height="50" rx="6" fill="none" stroke="currentColor"/>
+  <text x="1025" y="376" text-anchor="middle" font-weight="600">results.jsonl</text>
+  <text x="1025" y="393" text-anchor="middle" font-size="11">one row per trial</text>
+
+  <!-- Usage stream -->
+  <polyline points="250,230 250,380 960,380" fill="none" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="600" y="374" text-anchor="middle" font-size="11">stream-json: tokens, turns, cost</text>
+
+  <!-- Legend -->
+  <rect x="20" y="398" width="30" height="14" rx="3" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
+  <text x="58" y="409" font-size="11">exploratory arm</text>
+</svg></div>
+<figcaption>Benchmark design. Five arms run the same tasks in one pinned container, in Claude Code with Sonnet 5.5. A arms reach Linear through <code>lin</code> and a ledger proxy. B arms reach <code>mcp.linear.app</code> through an MCP proxy. Grading reads the state of the <code>acme-bench</code> workspace, not the agent's answer text.</figcaption>
+</figure>
+<ul>
+<li>Question: which interface fits which agent task, at what cost. The README recommends MCP where it wins.</li>
+<li>Arms: A1 <code>lin</code> + primer; B1 MCP with tool search on; B4 MCP plus equal-length, equally tuned tips; B2 all schemas upfront (separate); A2 <code>--help</code> only.</li>
+<li>36 tasks (Read, Write, Multi-step, Error) &times; 6 trials; 20 public, 16 sealed and written after the release-candidate freeze.</li>
+<li>Graded on actual Linear state, no LLM judge; collateral changes fail a run.</li>
+<li>Tests in fixed order: success not worse (&minus;10 pp), fewer input tokens vs B1, then vs B4, latency within 25%.</li>
+<li>Task is the unit of analysis; detectable token effect about &minus;33% at 36 tasks.</li>
+<li>Budget: about 1,760 runs, $370 expected, $900 high, $1,000 cap. Cuts: session eval, then A2, then B2 to 3 trials.</li>
+<li>Key threat: <code>mcp.linear.app</code> changes about weekly (23 to 78 tools), so blocks are fingerprinted and a drift rerun follows.</li>
+</ul>
+</section>
+
+<section id="timeline">
+<h2>Timeline</h2>
+<p class="legend">Focused engineer-days on a 36-day scale (estimates). Contract v0 freezes about day 16; total with benchmark about 11 weeks.</p>
+<div class="bars gantt">
+<div class="bar-row"><span>M0 spikes, 3 d</span><div class="bar-track"><div class="bar-fill" style="left:0;width:8.33%"></div></div></div>
+<div class="bar-row"><span>M1 transport, list/view, api, trace, 5 d</span><div class="bar-track"><div class="bar-fill" style="left:8.33%;width:13.89%"></div></div></div>
+<div class="bar-row"><span>M3 issue workflow, 6 d</span><div class="bar-track"><div class="bar-fill" style="left:22.22%;width:16.67%"></div></div></div>
+<div class="bar-row"><span>M4a skill, schemas, contract v0, 2 d</span><div class="bar-track"><div class="bar-fill" style="left:38.89%;width:5.56%"></div></div></div>
+<div class="bar-row"><span>M4b agent sessions, 7 d</span><div class="bar-track"><div class="bar-fill" style="left:44.44%;width:19.44%"></div></div></div>
+<div class="bar-row"><span>M2 PKCE, lock, logout, 4 d</span><div class="bar-track"><div class="bar-fill" style="left:63.89%;width:11.11%"></div></div></div>
+<div class="bar-row"><span>M5 signing, install, README, 3 d</span><div class="bar-track"><div class="bar-fill" style="left:75%;width:8.33%"></div></div></div>
+<div class="bar-row"><span>Buffer (20%), 6 d</span><div class="bar-track"><div class="bar-fill soft" style="left:83.33%;width:16.67%"></div></div></div>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Milestone</th><th>Exit criterion</th></tr></thead>
+<tbody>
+<tr><td>M0 (3 d)</td><td>Spike report, with the webhook branch chosen. Developer ID enrolment and OAuth app registration on day 0</td></tr>
+<tr><td>M1 (5 d)</td><td><code>issue list</code> takes 1 request, and real <code>X-Complexity</code> is recorded</td></tr>
+<tr><td>M3 (6 d)</td><td>The issue workflow passes in replay and in a live smoke test</td></tr>
+<tr><td>M4a (2 d)</td><td><strong>Contract v0 frozen</strong> at about day 16. The benchmark pilot can start</td></tr>
+<tr><td>M4b (7 d, +1 if a sink is needed)</td><td>A Claude Code run and a CI <code>codex exec</code> run both show live sessions. Comment mode works with no app</td></tr>
+<tr><td>M2 (4 d)</td><td>A 20-process race test passes, including a slow server, a killed lock holder and a failed keychain write</td></tr>
+<tr><td>M5 (3 d)</td><td><code>brew install</code>, then login, then the first session, in under 2 minutes. The release candidate is tagged</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>30 days plus a 6-day buffer = 36 days, about 7&ndash;8 weeks</strong></td></tr>
+</tbody></table></div>
+</section>
+
+<section id="risks">
+<h2>Top risks</h2>
+<ul>
+<li>The session panel needs a webhook (S2/S3), or the token yields no app user (S1): known on day one; worst case comment mode leads.</li>
+<li>Linear or another CLI ships terminal-started sessions first: re-check before publishing.</li>
+<li>Claude Code hook changes: the phase plan and explicit commands work without hooks.</li>
+<li>Shared quota of 5,000 requests an hour per agent app: activity throttled to 30 s.</li>
+<li>MCP drift or overspend during the benchmark: per-block fingerprints, metered $1,000 cap.</li>
+<li>Four doc mismatches to fix before contract v0: primer command name, task split and sealing time (17/17 at M4a vs 20/16 after RC), <code>gitSha</code> vs <code>buildSha</code>, and <code>LIN_STATE_DIR</code>.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>
