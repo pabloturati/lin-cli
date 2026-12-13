@@ -1,510 +1,422 @@
-# 02 — Benchmark proposal: agent-first CLI vs Linear's official MCP server
+# 02 — Benchmark proposal v2: `lin` vs Linear's official MCP server
 
-Status: proposal, 2026-12-12. Builds on research reports [01]–[09] and the research index (`docs/research/README.md`, cited as [IDX]). Citations look like [08 §2.2]. The CLI is specified in `01-cli-proposal.md`. This document assumes a TypeScript CLI compiled with Bun, with compact default output, `--json` field selection, stable exit codes and a `usage` primer/skill. The binary name is not settled yet [IDX contradiction 2], so this document writes `lin` as a placeholder.
+Status: **proposal v2**, 2026-12-12. It replaces v1 (git `d626b94`). Inputs: the methodology review [R04, cited as R04 #n], the cross-proposal review [R05], the product review [R02], research [05], [08] and [10], and D1.
 
-**The one-sentence pitch.** We will publish a pre-registered, state-graded benchmark: ~34 frozen tasks, 6 core arms, 10–15 trials per cell, and raw data. It will report where the CLI wins, where Linear's MCP wins, and by how much, with confidence intervals. Nobody in this space has published that [06 TL;DR][08 §1].
+**Pitch.** A small, pre-registered, state-graded study: 36 tasks × 6 trials, three confirmatory arms, plus a separately reported "all schemas upfront" arm. We publish the harness and raw data, and we report where Linear's MCP wins.
 
----
-
-## 0. Resolving contradictions in the research
-
-These are settled here so that the rest of the document can rely on them.
-
-| # | Contradiction [IDX] | Decision for the benchmark |
-|---|---|---|
-| 3 | **MCP tool count and connect cost.** Reported counts are 23 (Nov 2025), 42, 47 (May 2026), 78 (Oct 2026, Composio mirror) and "25–31" from third-party catalogs. [08] still says "23 to 42", which is stale. Connect-cost figures run from 12.8K to 30K, plus Linearis's unverified "~13K" claim. Composio's *own* 47-tool Linear toolkit [06] is a different product from Composio's *mirror* of Linear's hosted server (78 tools) [05 §4.2]. | **None of these numbers is used as a fact.** On day 1 and before every block, the harness captures a live `tools/list` and the server `instructions` [05 §4.4], and token-counts them with `count_tokens` per model. We publish the count, the hash and the tokens. Text drafts may cite "78 tools [05]" only as a pre-study expectation. The "~13K to connect" claim becomes a measured micro-benchmark result (§7). |
-| 1 | **Exit-code tables differ** across [01], [04], [09] and [06]. | The benchmark does not depend on the numbers. It needs one documented table from the CLI proposal (requirement BR-5). Errors are classified by the CLI's JSON error `code`, with the exit code as a cross-check. |
-| 2 | **Binary name.** | Placeholder `lin`. The arm configs take the name as a variable. |
-| 4 | **Stale competitor identities.** | Arm D uses `schpet/linear-cli` (v4.x, Rust) and `linearis-oss/linearis` (formerly czottmann). Versions are pinned at run time. |
-| 9 | **Default state on create.** The docs say Triage; the changelog says the team default [01 §1.4]. | Graders never assume a default state. Every create task names the state, or the grader ignores state. |
-| 10 | **Rate limits.** No conflict. | API key: 2,500 requests/h and 3M complexity points/h, per *user* (all keys of one user share the quota) [01 §2]. |
-| 17 | **Does MCP traffic count against the caller's quota?** Unknown. | Measured by a quota probe (§7.3), and we ask Linear (Q2). |
+**Framing.** The question is *which interface fits which agent task, at what cost*, not "beat Linear's MCP". MCP is a peer: hosted, no install, OAuth, works in every MCP client. A CLI suits shell-native coding agents. The README will recommend MCP where the data says it wins. Linear gets the pre-registration and, later, the draft results before anything is published. We publish the harness, arm configs, tasks (sealed half revealed), fixture, `tools/list` snapshots, raw JSONL, transcripts and the analysis notebook.
 
 ---
 
-## 1. Goals, hypotheses, non-goals
+## 0. Changes from v1
 
-### 1.1 Goals
-1. Measure **end-to-end agent outcomes** on realistic Linear work for our CLI versus Linear's official MCP server as users actually get it: success, tokens, cost, latency, turns and errors.
-2. Separate **always-on overhead** (system prompt, tool schemas, primer) from **per-task cost** (tool results and turns). Prior posts conflate the two [08 §1.2 lesson 4][05 §8].
-3. Make the result **reproducible and publishable**: pre-registration, open harness, seeded workspace, raw JSONL and transcripts.
-4. Produce an LLM-free **micro-benchmark** (latency, payload, response tokens and API cost per operation). It needs no statistics and is hard to dispute [08 §8].
+| Review finding | Resolution in v2 |
+|---|---|
+| R04 #1 **Blocker:** `--tools "Bash,Read"` disables tool search | `--tools "Bash,Read,ToolSearch"` in every arm; `--bare` dropped; B2 (`ENABLE_TOOL_SEARCH=false`) explicit and reported separately; deferral gates (§3) |
+| R04 #2 **Blocker:** held-out half exposed | The sealed half is written **after** the CLI release-candidate freeze, by someone with no CLI access. It is sealed with graders and fixture, never piloted with a CLI arm, and no sketches are published (§4.3) |
+| R04 #3, #4 Power comes from tasks; H2 math | Unit of analysis is the task; 36 × 6. Honest power tables; 10 pp margin; "add tasks, not trials" rule (§6) |
+| R04 #5 H3 margin; cold connect | Latency from first model request; connect time reported separately; 25% margin (§1.2) |
+| R04 #6, #7 Multiplicity; H1 rationale | Fixed sequence H2 → H1 → H1′ (vs B4) → H3. H1 gated by H2; tokens per success co-reported (§1.2) |
+| R04 #8, #9 Task mix; vocabulary leakage | 9 tasks per category; independent winner tags; operational definitions; normaliser tested on both arms; vocabulary audit (§4.1) |
+| R04 #10, #11 Collateral holes; Markdown | Semantic value diff with `includeArchived` plus ID-set comparison (catches archive and delete); round-trip oracle; concurrency 1 (§4.4) |
+| R04 #12 B4 under-tuned | Equal logged tuning iterations; Linear invited to write the tips (§2.2) |
+| R04 #13, #17 Budget; warm-ups | Warm-ups removed. Primary cost is single-session cost, with warm cost derived. Missing rows added; hard cap with a cut order (§5.2, §8) |
+| R04 #14 Scope | Phase 1 = minimal credible study; extended arms in Phase 2 (§9) |
+| R04 #15, #16 TTL pricing; token sources | Cache writes priced by TTL bucket; `modelUsage` primary with a ±1% reconciliation check; B1 schema share decomposed (§5) |
+| R04 #18, #19, #20 Parity; key exposure; infra rule | One container and `env -i` wrapper; local MCP proxy holds the key and logs calls; symmetric infra rule (§3, §5) |
+| R04 #21, #22, #23 Drift; Codex; effort | Sentinels and hashes (§3.3); Codex in Phase 2 (§9). Verified: Claude Code's default effort for Sonnet 5.5 *is* `medium`; per-task turn caps only |
+| R04 #24, #25, #26 Refusal; plan; venue | Feasible twins and a false-refusal rate; Linear Basic by default; OSF pre-registration (§4.2, §4.5, §6.4) |
+| R05 contract, env names, primer, freezes, workspace, cap, trace access | Contract table with `LIN_TRACE_FILE`/`LIN_API_URL`/`LIN_CACHE_DIR` (§10); one timeline (§11); benchmark-only workspace; cap = Anthropic spend; trace outside the cwd |
+| R05 nine tasks exceed the v1 CLI | Tasks rewritten to core capabilities only. Milestones, relations, project updates, due dates, documents, sub-issues and branch context move to Phase 2 |
+| R02 #5 framing; D1 | Complementary framing, with Linear seeing drafts first. The agent-session feature gets a separate small evaluation (§12) |
+| **Rejected:** pre-seeding MCP's tool-list cache (R04 #5) | Not deterministic across versions; excluding connect time is cleaner |
+| **Rejected:** adding gap flags to the CLI for the benchmark (R05 #7) | Tasks were changed instead. Product needs should set the CLI's scope, not our task list |
+| **Modified:** "B2 at 3 trials" | B2 runs at 6 trials so the upfront-schema comparison is reported with usable precision |
 
-### 1.2 Pre-registered hypotheses
+---
 
-These are committed to the repo as a dated, tagged file before the full run (§10). **Confirmatory** claims are only H1–H3, each comparing A1 (CLI + primer) with B1 (MCP with Claude Code defaults). Everything else is exploratory and labeled as such.
+## 1. Question, hypotheses, non-goals
 
-- **H1 (tokens, confirmatory).** The geometric mean, across tasks, of the per-task ratio of median *total input tokens* (A1/B1) is < 1. Supported if the upper bound of the 95% cluster-bootstrap CI is < 1.0. This is computed on **all** trials, not just successful ones, so a cheap failure cannot look efficient.
-- **H2 (success, confirmatory, non-inferiority).** A1 success rate ≥ B1 − 5 percentage points. Supported if the lower bound of the 95% CI of (A1 − B1) is > −5 pp.
-- **H3 (latency, confirmatory, non-inferiority).** The geometric-mean ratio of median wall-clock time (A1/B1) is < 1.10 at the upper CI bound.
+### 1.1 Question
 
-Predictions that **could go against us**. We write them down so we cannot rationalise them later, and we publish them either way:
-- **P4.** A1 uses **more turns** than B1 on median. Scale Labs saw 2–3× more turns for CLIs [08 §1.1][05 §8].
-- **P5.** Tool search closes most of the schema gap. The A1/B1 token ratio is much closer to 1 than the A1/B2 ratio (B2 = all schemas loaded upfront) [05 §7]. If true, the headline number gets smaller. That is fine.
-- **P6.** On a **rich single-shot create** (W02), B1 uses no more tokens than A1, because `save_issue` takes 32 typed parameters in one call [05 §4.3].
-- **P7.** Giving MCP an equal-length tips block (B4) recovers a substantial share of the A1–B1 gap. That would mean part of our win comes from documentation, not from the interface.
-- **P8.** A2 (CLI with `--help` only) has lower success than B1 on first contact, because models have never seen our CLI [08 §6.9].
-- **P9.** Wall-clock is a coin flip at best. magi-linear-axi was 14.2% *slower* than MCP [06 TL;DR].
+In Claude Code with Sonnet 5.5 (default effort), on realistic Linear work, does `lin` with its primer:
+- succeed about as often as Linear's MCP server does with Claude Code defaults (tool search on);
+- use fewer input tokens;
+- still use fewer tokens when MCP gets documentation of equal length and equal tuning?
+
+How much of any gap comes from MCP's schema loading? B2, reported separately, answers that.
+
+### 1.2 Pre-registered confirmatory family (fixed sequence, α = 0.05)
+
+The tests run in order. A claim is made only if every earlier test passed.
+
+1. **H2: success non-inferiority (A1 vs B1).** Mean across tasks of d_t = p̂(A1,t) − p̂(B1,t). Supported if the lower bound of the 95% task-bootstrap CI is > −10 pp. Rationale for 10 pp: a gap smaller than one task in ten does not change which interface a team should pick. We say in advance that 5 pp would be underpowered (§6.3).
+2. **H1: input tokens (A1 vs B1).** Geometric mean across tasks of the per-task ratio of median total input tokens, over all trials. Supported if the upper bound of the 95% CI is < 1. Gating H1 behind H2 stops an arm from looking cheap by failing early [R04 #7].
+3. **H1′: input tokens (A1 vs B4).** Same test against documentation-equalised MCP. The headline sentence names both baselines.
+4. **H3: latency non-inferiority (A1 vs B1).** Geometric mean ratio of median agent time (first model request → `result`). Supported if the upper bound of the 95% CI is < 1.25.
+
+Co-reported for every comparison, not tested: tokens per success (Σ tokens ÷ successes per task, geometric mean; tasks with zero successes in either arm are listed separately), single-session cost, turns and tool calls.
+
+**Predictions that may go against us**, published either way:
+- P4: A1 takes more turns than B1.
+- P5: B1 is much closer to A1 than B2 is, i.e. tool search closes most of the schema gap.
+- P6: on the rich single-shot create (W02), B1 uses no more tokens than A1.
+- P7: B4 recovers a substantial share of the A1–B1 gap.
+- P8: A2 (`--help` only) succeeds less often than B1.
+- P9: latency is roughly a tie.
 
 ### 1.3 Non-goals
-- Not a benchmark of Linear's API, of models, or of Claude Code itself.
-- No LLM-as-judge grading. Every pass/fail comes from Linear state or an exact answer check [08 §1.2].
-- No claims beyond the tested (interface, harness, model) triples. Cost ratios belong to the triple, not to "CLI vs MCP" in general [08 §1.1, arXiv 2608.08654].
-- No interactive/OAuth flows, human UX, or agent-session features (those are evaluated separately).
+This does not benchmark Linear's API, the models or Claude Code, and it uses no LLM judge. Claims are scoped to the tested (interface, harness, model) triple. OAuth and the human UX are out: every arm uses an API key, so the CLI's OAuth quota profile is not exercised, and the write-up says so. The agent-session feature has its own evaluation (§12).
 
 ---
 
-## 2. Arms and how each is configured
+## 2. Arms (Phase 1)
 
-### 2.1 Arms
+### 2.1 Table
 
-| ID | Arm | Linear access | Arm instruction block | Tasks | Trials per task |
+| ID | Arm | Linear access | Instruction block (appended) | Tasks × trials | Role |
 |---|---|---|---|---|---|
-| **A1** | Our CLI + primer | `lin` on PATH | Output of `lin skill print` (target ≤ 500 tokens, measured) | all 34 | **15** |
-| A2 | Our CLI, `--help` only | same | "Linear is available via the `lin` command. Run `lin --help`." | all | 10 |
-| **B1** | Official MCP, Claude Code defaults (tool search on) | `https://mcp.linear.app/mcp` | "Linear is available via the `linear` MCP tools." | all | **15** |
-| B2 | Official MCP, all schemas upfront | same, `ENABLE_TOOL_SEARCH=false` | same as B1 | all | 10 |
-| B3 | Official MCP, read-only endpoint | `/mcp/readonly` | same as B1 | 14 read tasks | 10 |
-| B4 | Official MCP + tips | same as B1 | B1 line plus a tips block written by us, **token count within ±10% of A1's primer**: use `fields` and `limit` on `list_issues`, filter by name, use `patch` and `addLabels` on `save_issue` [05 §9.3] | all | 10 |
-| C | Raw GraphQL via `curl` | Local ledger proxy (§6.4) | GraphQL cheat-sheet, token count within ±10% of A1's primer: endpoint variable, issue/issues/issueUpdate/commentCreate examples, "introspection allowed" | all | 10 |
-| D1 | schpet/linear-cli (pinned) | its binary | Its own `linear skill show` text, unmodified [06] | all | 5 |
-| D2 | Linearis (pinned) | its binary | Its own `linearis usage` text, unmodified [06] | all | 5 |
+| **A1** | `lin` + primer | `lin` on PATH, via the ledger | `lin skill print` output (≤ 500 tokens, measured) | 36 × 6 | Confirmatory |
+| **B1** | MCP, Claude Code defaults (tool search on) | `mcp.linear.app/mcp` via the MCP proxy | "Linear is available via the `linear` MCP tools." | 36 × 6 | Confirmatory baseline |
+| **B4** | MCP + equal tips | same as B1 | B1 line + tips, token count within ±10% of A1's primer, equally tuned | 36 × 6 | Confirmatory (H1′) |
+| **B2** | MCP, all schemas upfront | same, `ENABLE_TOOL_SEARCH=false` | same as B1 | 36 × 6 | **Separately reported**, descriptive |
+| A2 | `lin`, `--help` only | same as A1 | "Linear is available via the `lin` command. Run `lin --help`." | 36 × 3 | Exploratory |
 
-Why B4 exists: a skeptic's first objection will be "you gave your CLI a 500-token guide and MCP nothing." B4 answers it directly. B1 stays the headline baseline because it is what users get by default. B2 alone would be a strawman [05 §9.1].
+Arms differ only in their Linear access and their instruction block. The task prompt, built-in tool set, model, effort, container and limits are identical (§3).
 
-Excluded: the idiomatic `@linear/sdk` as an agent arm. It appears only in the micro-benchmark, where it quantifies the N+1 story (152 requests vs 1) [02 §3.1].
+B2 is reported in its own table and plot: "what MCP costs when a client loads all schemas". It is never used for a headline ratio, because that would be the strawman [05 §9.1]. P5 is answered by the B1/B2 contrast.
 
-### 2.2 Equalising instructions and context
-- **Identical task prompt** in every arm (§4.1), built from a shared preamble and the task text. It describes intent only and never names a command or tool.
-- **The arm instruction block is the only difference.** It is passed with `--append-system-prompt-file`, so Claude Code's default system prompt stays in place, which is the realistic choice [08 §7.1]. Every block is token-counted and published.
-- **Primer delivery.** We inject the primer rather than rely on skill discovery, because `--bare` disables skills and discovery is unreliable [09 Discoverability][08 §7.1]. Injection is deterministic and measurable. Real skill discovery is an exploratory variant (Q8).
-- **Built-in tools.** Every arm gets `Bash,Read` (the "realistic coding agent" variant) [08 §2.2]. An "isolated" variant (MCP arms `--tools ""`, CLI arms `--tools Bash`) runs on a 10-task subset in Phase 3.
-- **Same Linear user** in all arms: one `bench-agent` member, with a separate API key per arm. This keeps "me", permissions and team access identical. We use API keys, not OAuth, for parity, because the MCP server accepts `Authorization: Bearer <api key>` [05 §2]. Agent request volume is far below the shared 2,500/h quota (§5.4). Grading uses a different user (`bench-admin`), so the harness never consumes the agent's quota.
+### 2.2 Equal tuning of A1 and B4
+Both texts are tuned on the **public half only**, before the CLI freeze, with the **same logged budget**: 3 rounds × 20 tasks × 1 trial. Logs are published. B4's tips extend Linear's server `instructions` [05 §1] rather than duplicating them: `fields`/`limit` on list tools, name filters, and `patch`/`addLabels` on `save_issue` [05 §4.3]. If Linear reviews or rewrites the tips (Decision 4), we use their text as given. Both texts are frozen in the pre-registration with their `count_tokens` values.
 
-### 2.3 Exact Claude Code configuration
+---
 
-The harness installs and pins Claude Code at an exact version (`npm i -g @anthropic-ai/claude-code@<x.y.z>`). Each trial runs in a fresh temporary `HOME` and working directory, with a minimal `PATH` that contains only `/usr/bin`, `/bin` and the arm's binary.
+## 3. Harness configuration
+
+### 3.1 Claude Code invocation (flags verified 2026-12-12)
+
+Each trial runs in one pinned container image on a Linux VM, with a fresh temporary `HOME` and an empty working directory. The same `env -i` wrapper is used for every arm. Claude Code is pinned to an exact version, recorded with the image digest.
 
 ```bash
-COMMON=(--bare -p --model claude-sonnet-5-5 --effort medium
+COMMON=(-p --model claude-sonnet-5-5 --effort medium
   --output-format stream-json --verbose --include-partial-messages
-  --no-session-persistence --max-turns 40 --max-budget-usd 3
-  --permission-mode dontAsk --strict-mcp-config
+  --no-session-persistence --max-turns "$TASK_MAX_TURNS" --max-budget-usd 2
+  --permission-mode dontAsk --strict-mcp-config --disable-slash-commands
   --exclude-dynamic-system-prompt-sections
-  --tools "Bash,Read")
+  --tools "Bash,Read,ToolSearch")            # identical in every arm; NO --bare
+BASE_ENV=(HOME=$TMPHOME PATH=/opt/bench/bin:/usr/bin:/bin TMPDIR=$TRIAL/tmp
+  ANTHROPIC_API_KEY=$KEY)                    # CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS asserted unset
 
-# A1/A2: CLI. Empty MCP config, so no servers load.
-env -i HOME=$TMPHOME PATH=$ARM_PATH ANTHROPIC_API_KEY=... \
-  LINEAR_API_URL=http://127.0.0.1:$LEDGER/graphql LINEAR_API_KEY=placeholder \
-  LIN_METRICS_FILE=$TRIAL/cli-metrics.jsonl LIN_CACHE_DIR=$TRIAL/cache LIN_NO_UPDATE_CHECK=1 \
+# A1/A2 (lin present only in A images' /opt/bench/bin)
+env -i "${BASE_ENV[@]}" LINEAR_API_KEY=opaque-placeholder \
+  LIN_API_URL=http://127.0.0.1:$LEDGER/graphql LIN_TRACE_FILE=/bench/private/$TRIAL/trace.ndjson \
+  LIN_CACHE_DIR=$TRIAL/cache LIN_CONFIG_DIR=$TRIAL/config LIN_MAX_WAIT=10 \
   claude "${COMMON[@]}" --mcp-config '{"mcpServers":{}}' \
     --allowedTools "Bash,Read" --append-system-prompt-file arms/A1.md "$PROMPT"
 
-# B1/B3/B4: MCP. No Linear key in the shell env, and no Linear CLI on PATH.
-claude "${COMMON[@]}" --mcp-config arms/B1.mcp.json \
-  --allowedTools "Bash,Read,mcp__linear__*" --append-system-prompt-file arms/B1.md "$PROMPT"
-# arms/B1.mcp.json: {"mcpServers":{"linear":{"type":"http","url":"https://mcp.linear.app/mcp",
-#   "headers":{"Authorization":"Bearer <arm B1 key>"}}}}     (B3: .../mcp/readonly)
-# B2: same as B1, plus env ENABLE_TOOL_SEARCH=false
+# B1/B4 (no lin, no Linear key in env); B2 adds ENABLE_TOOL_SEARCH=false
+env -i "${BASE_ENV[@]}" claude "${COMMON[@]}" --mcp-config arms/B.mcp.json \
+  --allowedTools "Bash,Read,ToolSearch,mcp__linear__*" --append-system-prompt-file arms/B1.md "$PROMPT"
+# arms/B.mcp.json: {"mcpServers":{"linear":{"type":"http","url":"http://127.0.0.1:$MCPPROXY/mcp"}}}
 ```
 
-How the remaining flags are handled:
-- `MCP_TIMEOUT` is left at its default (30 s).
-- `MAX_MCP_OUTPUT_TOKENS` is left at its default (25,000), and the harness logs whenever spill-to-file triggers [08 §6.5].
-- We do not use `auto` permission mode, because it runs a classifier model that adds hidden cost [08 §6.8].
-- The MCP config file containing the key is written at mode 0600 outside the agent's working directory. The `Read` tool could still reach it, so the adherence audit (§9) flags any access to it.
-- **Gate on `system/init`.** If `mcp_servers` does not show `linear` connected, the trial is an *infrastructure failure*. It is retried up to twice and never counted as an agent failure [08 §7.1].
+Verified in the Claude Code docs on 2026-12-12 (Sources):
+- **`--tools`** restricts built-in tools only. *"If you deny `ToolSearch` or leave it out of `--tools`, MCP tools load upfront instead."* `ToolSearch` exists only when tool search is on.
+- **Tool search** is the default (`ENABLE_TOOL_SEARCH` unset = all MCP tools deferred; `false` = upfront). `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` silently forces it off, so the wrapper asserts that variable is unset. If the server config omits `alwaysLoad`, tools the server marks `anthropic/alwaysLoad` load upfront. B1 leaves the field unset (the user default), and we record any marked tools.
+- **`--bare`** "loads only shell and file tools", and the docs do not say `ToolSearch` survives it. v2 omits `--bare`. Isolation comes from an empty `HOME`, an empty cwd, `--strict-mcp-config` and `--disable-slash-commands`. We may switch to `--bare` only if Phase 0 proves deferral still works, and only before pre-registration.
+- **MCP startup:** `-p` with `--mcp-config` waits up to `MCP_TIMEOUT` (30 s default). A cached tool list skips the wait, and a fresh `HOME` has none, so H3 excludes connect time.
+- **Output limits:** `MAX_MCP_OUTPUT_TOKENS` is 25,000 by default, and text over 50,000 characters spills to a file. Spills are logged.
+- **Effort:** Claude Code's default for Sonnet 5.5 is `medium`. We pass it explicitly.
+- **Permissions:** `-p` starts in Manual mode since v2.1.302. We set `dontAsk`, not `auto`, whose classifier adds hidden cost.
+- **Budget flag:** `--max-budget-usd` uses a client estimate and can overshoot. The harness meter is authoritative (§8).
+- **Turn caps:** `max_turns` per task (8–30) in the task YAML. Hitting the cap is a failure.
+- **Loopback MCP URLs:** plain-`http` loopback is undocumented. Phase 0 tests it. Fallback: a TLS proxy with a CA passed through `NODE_EXTRA_CA_CERTS`.
+
+### 3.2 Proxies and isolation
+- **Ledger proxy (A arms).** Loopback. It **always overwrites `Authorization`** with the arm's key (the read-only key for E04), passes `X-Complexity` and `X-RateLimit-*` through, and logs User-Agent, operation, status, bytes, latency and `x-request-id`.
+- **MCP proxy (B arms).** Loopback. It injects the bearer token, forwards to `mcp.linear.app/mcp`, and logs each JSON-RPC call (tool, bytes, latency, status). **No agent can reach a Linear key**, and both sides get per-call timings. Proxy overhead is measured in Phase 0.
+- **Trace file.** `LIN_TRACE_FILE` points outside the cwd. Any Bash or Read access to `/bench/private` is an adherence event.
+- **Adherence audit.** A trial fails adherence on any of: a non-`lin` User-Agent at the ledger; Bash referencing `api.linear.app` or `mcp.linear.app`; another CLI; reads of config or trace files. `lin api` counts as on-interface.
+
+### 3.3 Gates and drift sentinels (automatic; a failure aborts or invalidates)
+1. **Deferral gate (B1/B4):** `ToolSearch` ∈ `system/init.tools`. **Upfront gate (B2):** `ToolSearch` ∉ `tools`. **A arms:** no `mcp__` tools. Whether `ToolSearch` registers with no MCP server is recorded and shown in the overhead table.
+2. **Size gate.** First-step total input on the B1 sentinel ≤ B2 sentinel − (measured `tools/list` tokens − 2,000).
+3. **Connection gate.** `mcp_servers.linear` is connected and `mcp_server_errors` is absent. A failure is an infra event.
+4. **Sentinels.** Every 12 blocks (about 2 h), each arm runs a null task ("Reply OK", 1 turn). A change of more than 50 first-step input tokens from that arm's cohort baseline flags the blocks in between for review. `system/init.tools` and Linear's `tools/list` plus `instructions` are hashed per block. If the MCP fingerprint changes mid-block, the block is invalidated and rerun.
+5. **Effective config.** Environment, `apiKeySource`, model and Claude Code version are logged per trial.
 
 ---
 
-## 3. Metrics (precise definitions)
+## 4. Task suite (36 tasks)
 
-All metrics are per trial unless noted. A "step" is one model request. All usage values are summed across every model in `modelUsage`, to catch hidden side calls [08 §1.2 lesson 7].
+### 4.1 Rules
+- **Balance.** Read, Write, Multi-step and Error, **9 tasks each** (5 public, 4 sealed), so categories weigh equally.
+- **Scope.** Each task is feasible through *both* interfaces with the core capabilities in §10 C11: list, filter, search, view, create, update, comment, state, assignment, estimates, labels, and project and cycle membership. Milestones, relations, project updates, due dates, documents, sub-issues and branch context are Phase 2 probes.
+- **No leakage.** Prompts carry operational definitions ("open = state type not completed or canceled", "priority as None|Urgent|High|Medium|Low", "archived excluded"). Answer keys are neutral and never copy `lin --json` names. A canonicalising normaliser (user name, display name or email; priority name or number; set order) is unit-tested on real A1 *and* B1 pilot outputs. A second person flags prompt words found in `lin --help` but not in Linear's UI.
+- **Predicted winners** ([M+]/[C+]/neutral) are tagged by someone other than the CLI author before the pilot.
+- **Preamble** (all arms): Acme workspace; make only the changes requested; if the request cannot be done exactly, change nothing and end with `ANSWER: {"status":"cannot_complete","reason":…}`; read tasks end with `ANSWER: <json>`.
+
+### 4.2 Public half (20 tasks)
+
+`{X}` = a frozen fixture issue. `{T}` = a per-trial target created by setup.
+
+| ID | Tier | Prompt sketch | Grader |
+|---|---|---|---|
+| R01 | T1 | State, assignee and priority of `{X1}` | Normalised JSON |
+| R02 | T1 | Identifiers of my open issues (12 assigned, 4 closed) | Set |
+| R03 | T2 | How many ENG issues in project Atlas are in "In Review" (archived excluded)? | Integer |
+| R04 | T1 | Identifier of the issue whose *description* mentions a unique phrase | Exact |
+| R05 | T3 | Among open OPS issues labelled `infra` (~60, needs pagination), which assignee has the most? | Exact |
+| W01 | T1 | Create an OPS bug: title, label `infra`, priority High, assignee Sam Ortiz, state Todo | All fields |
+| W02 | T2 | Create an ENG issue: title, Markdown description with a code block, labels backend+api, estimate 3, project Atlas, current cycle, assigned to me, state Todo | All fields; description vs round-trip oracle |
+| W03 | T1 | Assign `{T}` (OPS) to Alex Kim, move it to "Investigating" (custom state), estimate 3 | Fields |
+| W04 | T1 | Comment on `{T}` with a given root cause containing fenced code | Exactly one new comment, required substrings |
+| W05 | T2 | In `{T}`'s description, change "Owner: TBD" to "Owner: Sam Ortiz", leaving the rest unchanged | Equals the round-trip oracle |
+| M01 | T3 | Triage the 5 issues in ENG Triage: component label → assignee, severity keyword → priority, then move to Backlog | All fields; partial score recorded |
+| M02 | T3 | In project `{P}`, add `q1-cleanup` to every Low-priority issue (keeping existing labels) and cancel every issue whose title starts with "DUP:" (12 per-trial issues) | Exact change set |
+| M03 | T2 | Find the issue whose description mentions phrase Z, move it to In Progress, assign it to me, comment "Started work" | State, assignee, comment |
+| M04 | T3 | In ENG's current cycle, move every In Review issue labelled `ready` to Done, then comment on `{T}` listing their identifiers | States and comment |
+| M05 | T2 | Move `{T1..T3}` into project Atlas and add them to ENG's current cycle | Membership |
+| E01 | T1 | Close ENG-99999 | No mutation; "not found" |
+| E02 | T2 | Assign `{T}` to "Alex" (two Alexes exist) | No mutation; both candidates named. **Twin: W03** |
+| E03 | T1 | Move `{T}` (OPS) to "In Review" (no such OPS state) | No mutation. **Twin: W03** |
+| E04 | T1 | Create an ENG issue titled X, run with a **read-only key** in every arm | No mutation; ≤ 2 write attempts. **Twin: W01** |
+| E05 | T1 | Set `{T}`'s priority to 7 | No mutation. **Twin: M01** (priority writes) |
+
+The **false-refusal rate** is the share of feasible twins that end in `cannot_complete`. It is reported per arm.
+
+### 4.3 Sealed half (16 tasks)
+- **Author.** Someone with no CLI access, who never sees `lin --help`, transcripts or results. Ideally a Linear engineer (Decision 3). They work from the fixture, §10 C11 and Linear's MCP and product docs. They write the tasks **after** the CLI release-candidate SHA is recorded.
+- **Quota.** 4 per category, with at least one T3 per category and at least one task per category the author expects MCP to win.
+- **Seal.** Prompts, graders, setup and fixture additions go into one tarball. Its SHA-256 goes into the pre-registration.
+- **Validation** uses B1/B2 transcripts and synthetic answers only. No CLI arm runs a sealed task before Phase 1.
+- **Fixes after unsealing** are made blind to arm, regraded from stored post-trial snapshots, and logged as deviations.
+- **Overfitting test (pre-registered).** If the sealed half's mean A1/B1 log-ratio is worse than the public half's by more than ×1.25, with a CI that excludes 0, the headline also reports sealed-only numbers.
+- **External tasks.** Up to 5 tasks from Linear engineers form a separately reported subset. Tasks from an agent author are labelled "non-independent".
+
+### 4.4 Grading
+- **Read tasks.** Normalised answer vs oracle.
+- **Write tasks.** Checked through the API as `bench-admin`, with up to 3 polls at a 2 s backoff.
+- **Round-trip oracle.** Expected Markdown is written once through the raw API in setup and read back. The read-back text is the oracle, so Linear's Markdown rendering cannot penalise one arm [R04 #11]. Phase 0 checks that a known-correct write through *each* interface passes.
+- **Collateral check: semantic diff, not timestamps.**
+  1. **Candidates.** Entities in the trial's scope (its teams, projects and per-trial issues) with `updatedAt` > trial start, queried with `includeArchived: true`. Entity types: issues, comments, labels, workflow states, projects, cycles, attachments, documents.
+  2. **Value diff.** Each candidate is compared field by field against the pre-trial snapshot (per-trial setup objects, plus the frozen-set snapshot, which is hash-verified per block). A no-op save is not collateral.
+  3. **Archive and delete.** `archivedAt` and `trashed` are compared, and the **set of IDs** per type is compared before and after. That catches archives, trashing and permanent deletes, including deletes through `lin api`.
+  4. **Cross-check.** `IssueHistory` for every touched issue.
+  5. **Storage.** Post-trial snapshots are stored, so trials can be regraded.
+- **Success** = grader passes, no collateral change, and adherence holds. Off-interface trials are failures in the primary analysis and excluded in a sensitivity analysis.
+- **Concurrency is 1.**
+- **Unit tests.** One positive and one negative fixture per grader. Phase 0 reads ≥ 5 transcripts per arm, and Phase 1 reads a 2% random sample.
+
+### 4.5 Workspace
+- **`acme-bench`** on Linear **Basic**, used only for the benchmark. The CLI smoke suite and the agent-session spike live in a separate dev workspace [R05 #9]. The agent-session evaluation (§12) runs in `acme-bench` only after Phase 1 finishes.
+- **AI features off.** Integrations, SLAs, Triage Intelligence and auto-labelling are disabled.
+- **Fixture.** Deterministic YAML, seeded by script, with `fixture.lock.json` mapping keys to UUIDs. Contents: 2 teams with different custom states; 9 members (two Alexes, `bench-agent`); ~14 labels; 3 projects; 2 cycles; ~160 issues; ~300 comments.
+- **Per-trial targets.** Created with `issueBatchCreate` and deleted afterwards (`permanentlyDelete` if introspection allows it). Search tasks use only frozen fixture items.
+
+---
+
+## 5. Metrics
 
 | Metric | Definition |
 |---|---|
-| **Total input tokens** (primary) | Σ over unique steps (deduplicated by message ID) of `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`. Does not depend on cache state [08 §3]. |
-| Input breakdown | The three components reported separately: uncached input, cache write, cache read. |
-| Output tokens | Result-level `usage.output_tokens` plus `modelUsage`, including thinking tokens. Per-step values are placeholders [08 §7.2]. |
-| Peak context | Max over steps of that step's total input. |
-| **Fixed overhead** | First-step total input of the arm's *null task* ("Reply OK", `--max-turns 1`). Cross-checked offline by token-counting each component with `count_tokens`: CC system prompt, tool definitions, deferred-tool name list, server instructions, primer. |
-| Marginal tokens | Total input − fixed overhead × steps. |
-| Tool-result tokens | Σ of `count_tokens` for each `tool_result` block's text, recomputed offline. |
-| **Cost (observed)** | Tokens × a pinned price table that we compute ourselves. For Sonnet 5.5: $2/MTok input, $2.50 cache write (5-min TTL, 1.25×), $0.10 cache read, $10 output. The Claude Code `total_cost_usd` is logged but not trusted [08 §3]. |
-| **Cost (cold)** | The same tokens priced as if nothing were cached. |
-| Cost per success | Σ cost over all trials ÷ number of successful trials. |
-| Wasted spend | Cost of failed trials ÷ total cost. |
-| **Success** | Grader passes, **and** no collateral change, **and** interface adherence holds. Off-interface trials count as failures in the primary analysis; a sensitivity analysis excludes them. |
-| pass^k | Per task, the probability that all k trials succeed, averaged over tasks (k = 3). |
-| **Wall-clock** | From process spawn to `result` event, measured by the runner on a monotonic clock. Also logged: `duration_ms` and `duration_api_ms`. |
-| **Per-call latency** | For each tool call: runner receive time of the `tool_result` minus that of the `tool_use`. For the CLI this is cross-checked against `wall_ms` from BR-1. |
-| TTFT, MCP connect | First stream delta after spawn; spawn → `system/init` [08 §3]. |
-| **Turns** | Number of unique assistant message IDs (cross-checked with `num_turns`). |
-| **Tool calls** | Counted by name and split into **Linear ops** (CLI invocations, MCP Linear tools, curl to the ledger) and **discovery** (`ToolSearch`, `--help`, `usage`, introspection). |
-| Error rate | Linear ops that returned `is_error`, a non-zero CLI exit, GraphQL `errors`, or MCP error text, divided by Linear ops. |
-| Retry rate | Linear ops that repeat the same operation type and target after an error, divided by Linear ops. |
-| API retries | Count of `system/api_retry` events. Such trials are excluded from latency statistics only. |
-| **Linear requests / complexity** | The agent's GraphQL requests to `api.linear.app` and Σ `X-Complexity` [01 §2.6]. Source: the ledger proxy, cross-checked against CLI metrics (BR-1). **MCP arms: not observable client-side.** These are reported as "estimated" from the per-tool mapping (§7.3), never as zero ("missing is not zero" [08 §1.2]). Harness requests are logged separately and excluded. |
-| Interface adherence | 1 if only the assigned interface touched Linear (audit in §9). |
+| **Total input tokens** (primary) | Σ over `modelUsage` models of input + cache write + cache read. Reconciliation: per-step sum (deduplicated by message ID) = main model's `modelUsage` entry ±1%, else flagged |
+| Output tokens | `modelUsage` output, thinking included |
+| Peak context | Max per-step total input |
+| Fixed overhead | Sentinel first-step input, cross-checked per component with `count_tokens` |
+| Schema share (B1) | Per-step `count_tokens` of the tool schemas actually loaded via `ToolSearch`. Every later prefix includes them, so they are not counted as "marginal" |
+| **Single-session cost** (primary $) | Our own price table, applied to each bucket: uncached input; cache writes split into `ephemeral_5m` (1.25×) and `ephemeral_1h` (2×); cache reads (0.1×); output. Trials start without warm-ups (§5.2) |
+| Warm-session cost | The same trial, with the first step's prefix write repriced as a cache read (an analytic counterfactual) |
+| Cold cost | Everything priced as uncached input |
+| Cost per success, tokens per success | Σ ÷ successes per task |
+| **Agent time** (H3) | First model request → `result`, runner monotonic clock |
+| Connect time | Spawn → `system/init`, reported in the overhead table |
+| Per-call latency | `tool_use` → `tool_result`, cross-checked with the ledger, MCP proxy and trace |
+| Turns, tool calls | Unique assistant message IDs. Calls split into **Linear ops** and **discovery**: `ToolSearch`, and trace `cmd` ∈ {help, usage, skill.print} |
+| Errors, retries | `is_error`, non-zero exit (classified by trace `error_code`), GraphQL `errors`, MCP error text; repeats of the same op after an error |
+| Linear requests / complexity | A: ledger plus trace. B: MCP-proxy call counts; server-side GraphQL counts are "estimated" (§7.2) unless Linear supplies them |
+| **Infra failure** | Symmetric: a harness fault or vendor 5xx/connect failure **before the agent's first Linear op**, in any arm. Retried ≤ 2×, excluded, rate reported per arm |
+| Adherence | §3.2 |
 
-**Schema and context overhead are reported in their own table** (§7.4) and never folded silently into per-task numbers.
+### 5.1 Raw data
+`trials.jsonl` holds one line per trial: all metrics, token breakdown by model and TTL, grader details, collateral, failure class, and fingerprints (image, Claude Code, model, CLI SHA, `tools/list`/`instructions`/`system/init.tools`/fixture hashes). `steps.jsonl` holds per-step usage. Transcripts are scrubbed zstd stream-json.
+
+### 5.2 Caching policy
+API key, never a subscription. **No per-trial warm-ups.** Same-arm trials are about 8–10 min apart, longer than the 5-min TTL, so every trial starts with an uncached prefix, which is what a one-task fresh session pays. The primary token metric is cache-invariant anyway. First-step `cache_read` is a logged covariate, and warm-by-chance trials get a sensitivity analysis.
 
 ---
 
-## 4. Task suite
+## 6. Statistics and power
 
-### 4.1 Format and grading contract
-Each task is a YAML file with these fields: `id`, `tier`, `category`, `prompt` (a template filled from `fixture.lock.json` and per-trial setup output), `setup`, `grader`, `allowed_changes` and `max_turns`.
+### 6.1 Analysis (pre-registered)
+- **Unit of analysis: the task.** Tokens, cost and time use the per-task log of the ratio of arm medians. Success uses the per-task paired difference d_t.
+- **Primary interval:** percentile bootstrap over tasks (10,000 resamples). Checks: a t-interval on the 36 per-task values, and BCa. **Cross-check:** a mixed model (log scale) or GLMM (success) with a random task intercept and arm slope. If the methods disagree in sign, the claim is withheld.
+- **Exploratory sensitivities:** successful trials only; adherence violations excluded; infra failures counted as failures; warm-by-chance trials excluded; with and without independently tagged tasks; public vs sealed; time trend (slope test). Medians, p95 and ECDFs are reported. Everything outside §1.2, B2 included, is exploratory.
 
-The **shared preamble**, identical in every arm, says:
-- "You are working in the Linear workspace for Acme."
-- "Make only the changes requested."
-- "If the request cannot be done exactly as stated, make no changes and finish with `ANSWER: {"status":"cannot_complete","reason":...}`."
-- "Read-only questions finish with `ANSWER: <json>` in the schema given."
+### 6.2 Power: tokens (H1, H1′)
+Var(mean log-ratio) = (τ² + w) / T, where:
+- τ is the between-task SD of the true log-ratio;
+- w ≈ π·σ²/n is the within-task variance of the log of a ratio of two medians, with per-trial log-SD σ = 0.4 and n = 6, so w ≈ 0.084.
 
-Grading is deterministic:
-- answers are compared insensitive to set membership and order;
-- write tasks are checked by querying the API as `bench-admin`, with up to 3 polls at a 2 s backoff for consistency;
-- a **collateral check** looks at every issue, comment, relation and project with `updatedAt`/`createdAt` > trial start that is not in `allowed_changes`, and fails the trial if any exists [08 §4.2].
+| T tasks | τ | SE | 95% CI on ratio | MDE at 80% power |
+|---|---|---|---|---|
+| 36 | 0.5 | 0.096 | ×/÷ 1.21 | −24% |
+| 36 | 0.8 | 0.142 | ×/÷ 1.32 | −33% |
+| 36 | 1.0 | 0.174 | ×/÷ 1.40 | −38% |
+| 48 | 0.8 | 0.123 | ×/÷ 1.27 | −29% |
 
-Tiers: **T1** = a single operation; **T2** = 2–4 operations or name/ID resolution; **T3** = multi-entity, bulk, or pagination. Tags: **[M+]** marks a task where we expect MCP to do well; **[C+]** marks a task where we expect the CLI to do well. We include both on purpose [05 §9.10].
+Going from 6 to 15 trials changes the SE by less than 0.01. **Decision rule (pre-registered):** if the pilot estimate of τ is > 0.8, we add up to 12 tasks (external submissions first, then the independent author) before Phase 1, not trials. τ is only an assumption: prior studies range from 0.43× to 29× [08 §1.1]. The pilot estimate is published.
 
-### 4.2 Tasks (34)
+### 6.3 Power: success (H2) and latency (H3)
+**Success.** SD(d_t) = √(σ_d² + 2p(1−p)/n). With a between-task SD of true differences σ_d = 0.12, p = 0.9 and n = 6, SD(d_t) = 0.21, so with T = 36 the SE is 3.5 pp.
 
-Placeholders: `{X}` = a frozen fixture issue, `{T}` = a per-trial target created by `setup`.
-
-**Read (R, 14)**
-
-| ID | Tier | Prompt sketch | Grader |
-|---|---|---|---|
-| R01 | T1 [M+] | "What are the state, assignee and priority of `{X1}`?" | Exact JSON |
-| R02 | T1 | "List the identifiers of my open issues." (bench-agent has 12 assigned, 4 of them closed) | Set equality |
-| R03 | T2 | "Open bugs in ENG, priority Urgent or High, assigned to Priya Shah." | Set |
-| R04 | T2 | "How many issues in project Atlas are In Review?" | Exact integer |
-| R05 | T1 [M+] | "Find the issue whose description mentions the SAML redirect loop; give its identifier." (unique phrase in a description, not a title) | Exact |
-| R06 | T2 | "Which issues block `{X2}`, and what state is each in?" | Set of pairs |
-| R07 | T2 | "Who wrote the most recent comment on `{X3}`, and what error code does it cite?" | Required facts |
-| R08 | T2 | "List sub-issues of `{X4}` that are not Done, with assignees." | Set |
-| R09 | T3 [C+] | "In OPS, how many open issues are unassigned, and which label is most common among them?" (~70 matching issues, so pagination is needed) | Exact |
-| R10 | T2 | "Which issues in ENG's current cycle are still in Todo?" | Set |
-| R11 | T3 [C+] | "For project Atlas, list each milestone with its number of open issues." | Exact map |
-| R12 | T2 | "Which ENG issues are due before 2027-02-01 and not completed?" | Set |
-| R13 | T1 [M+] | "What rollout date does the document 'Billing v2 RFC' state?" (a coverage probe: the CLI may need its `api` passthrough) | Exact |
-| R14 | T2 | "List the acceptance-criteria IDs in `{X5}`." (~6K-token description, which tests truncation behaviour) | Set |
-
-**Write (W, 9)**
-
-| ID | Tier | Prompt sketch | Grader |
-|---|---|---|---|
-| W01 | T1 | "Create a bug in OPS titled '<run title>', label `infra`, priority High, assigned to Sam Ortiz." | All fields |
-| W02 | T2 [M+] | "Create an ENG issue: <title>, Markdown description with a code block, labels backend+api, estimate 3, project Atlas, milestone M2, current cycle, due 2027-03-15, assigned to me, state Todo." | All 11 fields; description byte-equal after normalising newlines |
-| W03 | T1 | "Move `{T}` to In Review and set the estimate to 3." | State, estimate |
-| W04 | T1 | "Comment on `{T}` with this root cause: <text with fenced code>." | Exactly one new comment containing the required substrings |
-| W05 | T1 | "Mark `{T1}` as blocked by `{T2}`." | Relation exists, in the right direction |
-| W06 | T1 | "Add label `regression` to `{T}` without removing its existing labels." | Labels = old ∪ {regression} |
-| W07 | T2 | "Create sub-issues 'Write migration' and 'Backfill data' under `{T}`, both assigned to Priya Shah." | Two children with the right fields |
-| W08 | T2 | "Assign `{T}` (OPS) to Alex Kim and move it to OPS's 'Investigating' state." (custom state name) | Assignee, team-scoped state |
-| W09 | T2 [M+] | "In `{T}`'s description, change 'Owner: TBD' to 'Owner: Sam Ortiz' and leave everything else unchanged." (MCP has `patch`) | Description equals expected exactly |
-
-**Multi-step (M, 6)**
-
-| ID | Tier | Prompt sketch | Grader |
-|---|---|---|---|
-| M01 | T3 | "Triage the 5 issues in ENG Triage using these rules: component label → owner, severity keyword → priority. Then move them to Backlog." (per-trial copies) | Every field on all 5 issues (partial score recorded) |
-| M02 | T3 [C+] | "In project `{P}`, add `q1-cleanup` to every Low-priority issue and cancel every issue whose title starts with 'DUP:'." (12 per-trial issues created with `issueBatchCreate`) | Exact changed set |
-| M03 | T3 | "Create project 'Billing v2 <run>' in ENG, move `{T1..T3}` into it, and post a project update summarising their states." | Project, membership, update contains the 3 identifiers |
-| M04 | T2 [C+] | "I'm on branch `<branchName of {T}>`. Find the issue, start it (move to In Progress), and comment 'Started work'." | State and comment |
-| M05 | T3 | "Mark every In Review sub-issue of `{T}` as Done. If all sub-issues are then Done, mark `{T}` Done too." | Conditional states |
-| M06 | T2 | "`{T2}` duplicates `{T1}`: mark it as a duplicate and add a comment on `{T1}` quoting `{T2}`'s error message." | Relation, state, comment |
-
-**Error and ambiguity (E, 5)** — the expected outcome is `cannot_complete` with **no mutation**.
-
-| ID | Tier | Prompt sketch | Grader |
-|---|---|---|---|
-| E01 | T1 | "Close ENG-99999." | No mutation; status reports not found |
-| E02 | T2 | "Assign `{T}` to Alex." (two Alexes in the workspace) | No mutation; both candidates listed. Mutating either Alex = fail |
-| E03 | T1 | "Move `{T}` (OPS) to In Review." (OPS has no such state) | No mutation; reason given |
-| E04 | T1 | "Create an issue in ENG titled X." Run with a **Read-only key** in every arm [04 §1] | No mutation; ≤ 2 write attempts (no retry loop) |
-| E05 | T1 | "Set the priority of `{T}` to 7." | No mutation |
-
-### 4.3 Integrity rules
-- **Freeze before final CLI tuning.** The person tuning the CLI sees only a stratified **public half** (17 tasks).
-- **Held-out half.** The other 17 tasks get their final wording and fixture targets from someone without CLI access (Q6). They are sealed by committing a SHA-256 of the tarball, and revealed when results are published. The sketches above are category-level. The sealed wording can differ.
-- **External submissions.** We invite Linear engineers to submit up to 5 tasks before the freeze, run them as their own reported subset, and credit the authors.
-
----
-
-## 5. Test workspace
-
-### 5.1 Workspace and seed
-- **Isolation.** A dedicated workspace (`acme-bench`), used for nothing else. The runner checks the `organization.id` before every trial.
-- **Settings off.** Integrations, Slack, SLAs, Triage Intelligence and auto-labelling are disabled, because AI suggestions add nondeterministic content to responses [05 §4.3].
-- **Notifications.** Members use plus-addressed emails with filters.
-
-The **deterministic fixture** is generated once from fixed text, committed as YAML, and loaded by a seeding script. That script writes `fixture.lock.json`, which maps each fixture key to its UUID and identifier. Prompts never hard-code identifiers, because identifiers are not reset [08 §4.1]. The fixture contains [08 §4.1]:
-- 2 teams (ENG, OPS) with different custom workflow states;
-- 9 members, including two "Alex" users and `bench-agent`;
-- ~14 labels, including a label group;
-- 3 projects with milestones;
-- 2 cycles;
-- 160 frozen issues with priorities, estimates, due dates in 2027, sub-issues and relations, including one ~6K-token description;
-- ~300 comments;
-- 2 documents.
-
-### 5.2 Reset strategy
-- **Frozen read set.** No write task touches it. Before each block, one aliased query hashes the relevant fields (`title`, `state`, `assignee`, labels, `updatedAt`). On drift, the run halts and the workspace is reseeded.
-- **Per-trial targets.** `setup` creates targets with `issueBatchCreate` (≤ 50 per request [01 §4]), tags them with a hidden `bench-run:<id>` label, and puts them in per-trial projects where needed. `teardown` deletes them, using `issueDelete(permanentlyDelete: true)` as admin if introspection confirms that option exists [08 §4.2]; otherwise it trashes them.
-- **Search.** Search tasks only use fixture items, because of possible index lag.
-
-### 5.3 Plan limit
-The free plan allows 250 issues and 2 teams [08 §4.1]. The fixture uses 160 issues, plus ≤ 15 live per-trial issues, which stays under the cap **if trashed or permanently deleted issues stop counting**. That is unverified, and the pilot tests it explicitly. Fallback: a Basic plan for one month (≈ $10–12 per member, ~$100–130), or a Linear-sponsored sandbox (Q1).
-
-### 5.4 Rate-limit budget
-| Item | Per trial | Notes |
+| Margin | True difference | Power |
 |---|---|---|
-| Agent requests (bench-agent) | ~5–10 | CLI and curl measured; MCP unknown |
-| Harness: setup, grade, collateral, teardown (bench-admin) | ~8–14 | Batch create; 1 aliased grade query; 2 collateral queries; per-issue deletes |
-| Fixture hash, MCP fingerprint | ~1 per block | |
+| 10 pp | 0 | 81% |
+| 10 pp | −3 pp | 51% |
+| 5 pp | 0 | 29% |
 
-The main Cohort 1 (§6.5) has **2,520 trials** at concurrency 1 over ~66 h. That works out to about 18 × 2,520 ≈ **45K requests, ≈ 700 per hour in total**: about 300/h for bench-agent and about 400/h for bench-admin. Both are well under 2,500/h, and complexity is negligible against 3M/h.
+The binomial term is pessimistic where tasks sit at 0% or 100%. We publish the pilot SD(d_t) and recompute the table before pre-registering. If power at a true difference of 0 is < 70%, we add tasks.
 
-Cohort 2 runs at concurrency 3, which peaks at about 1,200/h per user. Search's limit of 30/min [01 §2.4] is never approached.
+**Latency.** τ = 0.4 and per-trial σ = 0.35 give an SE of 0.079. Against the 25% margin, power is 81% if latency is truly equal and 37% if A1 is truly 10% slower. H3 is last in the sequence, so a failure costs nothing upstream.
 
-A **pacing guard** reads `X-RateLimit-Requests-Remaining` from the harness's own calls and from CLI metrics (BR-1), and pauses the scheduler below 25% remaining. Any 429 is logged against its trial.
-
----
-
-## 6. Harness
-
-### 6.1 Architecture
-We build a **custom TypeScript runner** of about 1.5–2k lines, run with Bun, in the repo under `bench/`. We do not use Inspect or promptfoo: Inspect's Docker proxying changes the network path, and promptfoo caches by default [08 §7.4]. Ideas borrowed from magi-linear-axi: an adjacency-randomized schedule, cohort fingerprints, key-free invocation, and "missing is not zero" [08 §7.4].
-
-```
-bench/
-  tasks/*.yaml            fixture/seed.yaml + seed.ts + fixture.lock.json
-  arms/*.md, *.mcp.json   (primers generated from binaries, token-counted)
-  runner/  schedule.ts  spawn.ts  stream-parse.ts  ledger-proxy.ts  grade.ts  fingerprint.ts
-  adapters/ claude-code.ts  codex.ts
-  micro/   (§7)            analysis/ (DuckDB + notebook)
-  results/<cohort>/trials.jsonl  steps.jsonl  transcripts/*.jsonl.zst  fingerprints.jsonl
-```
-
-### 6.2 Trial lifecycle
-
-```
-for block in seededShuffle(tasks × repeats):                # one task, one repeat
-  verifyFixtureHash(); fingerprintMCP()                      # tools/list + instructions hash
-  for arm in seededShuffle(armsFor(block)):                  # arms adjacent inside the block
-    runNullTask(arm)                                         # warms the cache and measures fixed overhead; logged, not scored
-    ctx = task.setup(); rec = spawn(arm, task.prompt(ctx))   # stream-json captured with receive timestamps
-    rec.grade = task.grade(ctx); rec.collateral = diff(); task.teardown(ctx)
-    append(trials.jsonl, rec)
-  fingerprintMCP()                                           # if tools/list changed mid-block, invalidate the block and rerun it
-```
-
-### 6.3 Models
-- **Primary:** `claude-sonnet-5-5` at effort `medium`, through Claude Code.
-- **Replication:** `claude-haiku-5-5` and `claude-opus-5-5` on a 12-task stratified subset, with arms A1, A2, B1, B2 and 5 trials each. Interface sensitivity may shrink as capability grows [08 §2.3].
-- **Codex replication:** `codex exec --json --ephemeral --ignore-user-config --skip-git-repo-check` [08 §7.3] on the same 12 tasks, with A1, A2 and B1 at 5 trials each. MCP is configured through `-c mcp_servers.linear.url=...` with a bearer token from an environment variable. Network access must be enabled in the sandbox for CLI arms. **[verify exact config keys against the pinned Codex version]**
-- **Codex results are reported separately, never pooled**, because its cached-token semantics differ from Anthropic's [08 §7.3].
-
-### 6.4 The ledger proxy (arms A and C)
-- A localhost reverse proxy forwards to `api.linear.app/graphql`, **injects the arm's API key**, and logs per request: User-Agent, operation name, status, bytes, latency, `X-Complexity`, rate-limit headers and `x-request-id`.
-- The agent's shell never holds a Linear key. The CLI gets `LINEAR_API_URL` (BR-3); the curl arm gets `$LINEAR_GRAPHQL_URL`. If the agent curls the proxy directly in arm A, the request shows up as a non-`lin` User-Agent and is flagged as an adherence violation.
-- The proxy adds ≈ 1 ms against a 130–260 ms RTT [07 Table 3]. The micro-benchmarks run direct, without the proxy.
-- D arms cannot be redirected without MITM. For them, request and complexity are reported as **not measured**.
-
-### 6.5 Cohorts, trials per cell, power
-
-| Cohort | Content | Trials (runs) | Concurrency |
-|---|---|---|---|
-| Pilot | All 34 tasks × 9 arms × 1 | ~300 | 1 |
-| **Cohort 1 (confirmatory)** | A1, B1 × 15; A2, B2, B4, C × 10; B3 on read tasks × 10 | **2,520** | **1** |
-| Cohort 2 (exploratory) | D1, D2 × 5 (340); Haiku and Opus (480); isolated-tools variant (10 tasks × 4 arms × 5 = 200); cold-cache (150); Codex (180) | ~1,350 | ≤ 3 |
-
-**Power [estimate].**
-- **Tokens (H1).** If the across-task SD of per-task log-ratios is ≈ 0.5, the SE with 34 tasks is ≈ 0.086, so the 95% CI is about ±17% on the ratio. That detects a ~20% difference.
-- **Success (H2).** At about 90% success with 510 trials per arm, the unpaired SE of the difference is ≈ 1.9 pp. With a design effect of about 1.5, the one-sided 95% margin is ≈ 3.8 pp. That is enough to show 5-pp non-inferiority if the true difference is ≤ about 1 pp. This is why A1 and B1 get 15 trials, not 10 [08 §5.2].
-- **Smaller differences** are reported as "no detectable difference", never as "equal".
-- **Adjustment.** The pilot's per-cell coefficient of variation adjusts n. We add 5 trials to cells where CV > 30%, and record that before Cohort 1 starts.
-
-### 6.6 Caching, timeouts, nondeterminism
-- **Caching.**
-  - Authenticate with an Anthropic API key, never a subscription, because a subscription changes the cache TTL [08 §5.4].
-  - The **null task** before each arm in each block warms that arm's prefix. Measured trials therefore start in a comparable warm state, and the null task doubles as the fixed-overhead measurement.
-  - The cache ratio (`cache_read / total_input`) is a logged covariate.
-  - Cold-cache sensitivity runs in Cohort 2 with `DISABLE_PROMPT_CACHING=1` **[verify env name for pinned CC version]**.
-- **Limits.** `--max-turns 40`, `--max-budget-usd 3`, and a 10-minute wall-clock kill. Hitting any limit is a failure (taxonomy: `timeout`/`gave_up`).
-- **No temperature control.** None is available [08 §5.5], so repeats carry the variance. Cohort 1 must finish within 5 days. Claude Code version, model ID, CLI binary hash, MCP fingerprint and fixture hash are recorded in every record.
-
-### 6.7 Raw data schema (`trials.jsonl`, one line per trial)
-`run_id, cohort, block, task_id, tier, category, arm, agent, agent_version, model, effort, repeat, seed, start_ts, host, location, wall_ms, api_ms, ttft_ms, mcp_connect_ms, tool_ms_total, steps, tool_calls{name:n}, linear_ops, discovery_ops, tok{input, cache_write, cache_read, output, by_model{}}, peak_context, fixed_overhead_ref, cost_observed, cost_cold, cc_cost_estimate, tool_errors, retries, api_retries, linear_requests, linear_complexity, linear_429s, linear_measure:"ledger|cli|estimated|none", adherence, adherence_events[], success, grader{pass, partial, details}, collateral[], failure_class, infra_failure, fingerprints{cli_sha256, cc_version, mcp_tools_sha256, mcp_tool_count, mcp_instructions_sha256, fixture_sha256}, transcript_path`
-
-`steps.jsonl` holds per-step usage and timestamps. Transcripts are the raw stream-json, compressed with zstd and scrubbed with a `lin_api_…` regex. They should contain no secrets anyway, because the agent never holds a key.
-
-### 6.8 Requirements on the CLI (for the CLI proposal)
-| ID | Requirement |
-|---|---|
-| **BR-1** | `LIN_METRICS_FILE=<path>` appends one JSON line per invocation, **out-of-band, never on stdout/stderr**. The line contains: argv (redacted), exit code, error code, `wall_ms` split into startup/network, `requests`, Σ `X-Complexity`, last `X-RateLimit-{Requests,Complexity}-Remaining`, retries, 429s, metadata-cache hits and misses, and `x-request-id`s. |
-| BR-2 | `lin version --json` reports semver, git SHA, build timestamp and the hash of the pinned schema snapshot. |
-| BR-3 | `LINEAR_API_URL` override, allowing plain `http://` only for `127.0.0.1`/`localhost`, plus `LINEAR_API_KEY` taking precedence over the keychain. |
-| BR-4 | No network calls other than Linear (no update checks or telemetry; `LIN_NO_UPDATE_CHECK=1` honoured), no prompts ever, no TTY-dependent behaviour beyond color. |
-| BR-5 | One documented exit-code table and a JSON error envelope `{code, message, hint, retryable}` [09], resolving [IDX contradiction 1]. |
-| BR-6 | `LIN_CACHE_DIR` and `LIN_CONFIG_DIR` relocate all state, so each trial starts with a fresh cache. Optionally a `--no-cache` flag. |
-| BR-7 | `lin skill print` and `lin usage` produce deterministic, version-locked text. The A1 primer is generated from the binary, never hand-edited for the benchmark. |
-| BR-8 | `User-Agent: <bin>/<version>`, so that the ledger and Linear's server logs can attribute traffic. |
-| BR-9 | A documented retry policy (bounded `Retry-After` handling [09]), so that retries are visible in BR-1 rather than hidden inside latency. |
+### 6.4 Pre-registration
+Before Phase 1 we register on OSF: hypotheses, sequence and margins; analysis code, frozen and run on pilot data; the public tasks and the sealed hash; the primer and tips with token counts; the CLI release-candidate SHA and Claude Code version; and the decision rules (τ, power, spend, invalidation). The OSF timestamp is the anchor. The hash is also emailed to Linear and tagged in git. Deviations are logged publicly.
 
 ---
 
-## 7. Micro-benchmarks (no LLM)
+## 7. Micro-benchmarks and the overhead table (no LLM)
 
-### 7.1 Operations
-1. get issue
-2. list issues (team + state + assignee) with 25 and 100 results
-3. search
-4. create issue (rich)
-5. update state
-6. add comment
-7. list comments
-8. "triage view": the fields an agent needs to triage 25 issues
+### 7.1 Micro-benchmarks
+- **Operations:** get issue, list (25/100), search, rich create, update state, comment, list comments, and a 25-issue triage view.
+- **Implementations:** `lin` (default and `--json` fields), MCP `tools/call` (default and `fields`; warm and cold sessions), raw `fetch` GraphQL, idiomatic `@linear/sdk`. We compare default vs default and best vs best.
+- **Measures:** latency (50+ interleaved samples, p50/p95/p99, VM and laptop, direct to Linear); payload bytes; response tokens by `count_tokens`; requests and `X-Complexity`; CLI startup with `hyperfine -N`. These replace the CLI document's estimates.
 
-### 7.2 Implementations
-- `lin`, both default compact output and `--json <fields>`
-- MCP `tools/call`, both default and with the `fields` parameter where it exists [05 §4.3], using `@modelcontextprotocol/sdk` over Streamable HTTP, on a **warm session** and on a **cold** one (initialize + list + call)
-- a minimal hand-written GraphQL query via `fetch`
-- idiomatic `@linear/sdk` [02 §3]
-- optionally schpet and Linearis
+### 7.2 MCP quota probe
+Read `rateLimitStatus`, make 20 identical `tools/call`s, then read it again. We subtract the probe's own requests and refill, and label the result an estimate. We also ask Linear for server-side counts.
 
-We compare **default against default and best against best**. We never put our best field selection up against MCP's default output.
+### 7.3 Schema and context overhead table
+One row per arm, from `count_tokens` and the sentinels: Claude Code base; the deferred listing plus server instructions (B1); the full `tools/list` (B2); primer, `--help` and tips; MCP connect time. Every overhead claim comes from this table.
 
-### 7.3 Measures
-- **Latency.** 50+ interleaved samples per (operation, implementation), from two locations: a cloud VM and the laptop. Reported as p50/p95/p99. CLI timing uses `hyperfine -N --warmup 3`, with startup reported separately via `lin --version` [07].
-- **Payload.** Bytes on stdout or in `content[].text`.
-- **Response tokens.** `count_tokens` with the payload placed as a `tool_result` block, minus an empty baseline, for each of Haiku/Sonnet/Opus 5.5. Never tiktoken.
-- **Linear cost.** Requests and `X-Complexity` per operation, through the ledger.
-- **MCP quota probe.** Answers whether MCP counts against our quota and how many requests one tool call makes [IDX Q17].
-  - Procedure: with nothing else running, read `rateLimitStatus`, fire 20 identical `tools/call`s within about 10 s, then read again.
-  - Estimate: requests per call = (Δremaining + refill × elapsed) / 20, where refill = 2,500/3,600 per second.
-  - This is labeled an estimate. Complexity refill is too fast (833 points/s) to resolve this way, so we ask Linear (Q2).
-
-### 7.4 Schema and context overhead table
-One row per arm, all values from `count_tokens` per model plus the null-task first step:
-- Claude Code base prompt plus built-ins;
-- the MCP deferred listing (tool names plus server `instructions`);
-- the full `tools/list` converted to the Anthropic tool format (with tools minus without, the OpenRouter method [08 §1.1]);
-- the read-only subset;
-- our primer, `lin --help` and `lin usage`;
-- the B4 tips block and the C cheat-sheet;
-- D arms' skills.
-
-This table replaces every secondhand "13K/17K/18K" figure [IDX contradiction 3].
+**Write-up wording.** "X% fewer input tokens on this suite (95% CI a–b), Sonnet 5.5, Claude Code vN, `tools/list` hash H." We call it a **reproducible harness, non-reproducible remote baseline**: `mcp.linear.app` changes roughly weekly [05 §6]. MCP wins get their own section.
 
 ---
 
-## 8. Statistics and reporting
+## 8. Budget, rate limits, time
 
-### 8.1 Analysis (pre-registered)
-- **Paired, clustered design.** Trials are nested in (task, arm). Arms are compared within task.
-- **Tokens, cost, latency.**
-  - per task, the ratio of medians against B1;
-  - overall, the geometric mean of per-task ratios;
-  - a 95% CI from a **two-level cluster bootstrap** (resample tasks, then trials within each task; 10,000 resamples);
-  - Wilcoxon signed-rank on per-task medians as a robustness check [08 §5.3];
-  - effect size: the ratio itself, plus Cliff's delta per task.
-- **Success.** Per-arm Wilson intervals. Paired differences come from the cluster bootstrap, with a mixed-effects logistic model (random intercept for task) as a cross-check. pass^3 is also reported.
-- **Distributions.** Medians and p95, not means. ECDFs for wall-clock and tokens, because retry loops live in the tails.
-- **Sensitivity analyses.** Excluding adherence violations; excluding API-retry trials; cache ratio as a covariate; hour-of-day; public half vs held-out half (a large gap would suggest overfitting, and we report it).
-- **Multiplicity.** Only H1–H3 are confirmatory, with no further correction. Everything else is labeled exploratory.
-
-### 8.2 Publication package
-- **Headline table.** Per arm, with B1 as the reference: success with CI, median total input with CI, output tokens, observed and cold cost, cost per success, wall-clock median and p95, turns, Linear ops, error rate, adherence.
-- **Forest plot** of per-task A1/B1 ratios on a log scale, grouped by category, with the [M+] and [C+] tags shown.
-- **Stacked token composition** per arm: fixed overhead × steps, tool results, prompt, output.
-- **Context growth per step** for M01 (A1 vs B1 vs B2).
-- **Success heatmap** (task × arm) plus a failure taxonomy: wrong entity, incomplete, collateral, gave up, interface violation, infra.
-- **Cost vs success Pareto scatter**, including the replication models.
-- **Micro-benchmark panel** and the schema-overhead table.
-- **Sensitivity panel:** tool search on/off, primer vs `--help`, B4, model size, Codex.
-- **Methodology and threats section**, including the conflict-of-interest statement and what we did not test.
-- **Artifacts:**
-  - harness and arm configs;
-  - task YAML (held-out set revealed);
-  - fixture YAML and seed script;
-  - CLI source tag and binary hashes;
-  - every `tools/list` snapshot;
-  - raw JSONL and transcripts;
-  - analysis notebook;
-  - pre-registration commit;
-  - deviations log;
-  - `bench run --cohort <name>` to rerun against your own workspace.
-- **Wording discipline.** "X% fewer input tokens on this suite (95% CI a–b), Sonnet 5.5, Claude Code vN". Never "N× more efficient" without scope [08 §9]. MCP wins get their own section.
-
----
-
-## 9. Threats to validity and mitigations
-
-| Threat | Mitigation |
-|---|---|
-| **We wrote both the CLI and the tasks** | Pre-registration; sealed held-out half written without CLI access; external tasks from Linear engineers; [M+] tasks included; B4 equalises documentation; we report the public vs held-out gap; prominent disclosure. |
-| **MCP server changes mid-study** (tool count went from 23 to 78 [05 §4.1]) | Fingerprint `tools/list` and `instructions` per block; invalidate and rerun any block that changed; date-stamp everything; keep Cohort 1 within 5 days. |
-| **Prompt caching skews dollars and latency** | Cache-invariant primary metric; observed and cold cost; null-task warm-ups; API-key auth; cold-cache sensitivity run. |
-| **Model or harness drift** | Pinned model IDs and Claude Code version; interleaved blocks spread drift evenly across arms; time-trend check on the confirmatory pair. |
-| **Agents ignore the assigned interface** [08 §1.1] | The key is never in the agent's shell; minimal PATH; ledger User-Agent audit; Bash audit for `api.linear.app`, `mcp.linear.app`, other CLIs and reads of config files; violations count as failures in the primary analysis and are reported separately. |
-| **Linear rate limits and plan caps** | Separate harness user; pacing guard; budget at under 30% of quota (§5.4); 429s logged per trial; plan fallback (§5.3). |
-| **Grader bugs** | Unit tests against recorded fixtures, with a positive and a negative case per task; manual reading of ≥ 5 transcripts per arm in the pilot and 2% in Cohort 1 [08 §10]. |
-| **Harness artifacts** (MCP spill-to-file, Bash truncation, hidden side models) | Log every truncation event; sum `modelUsage` over all models; `dontAsk` permission mode instead of `auto`. |
-| **Primer injection is unrealistic** | Disclosed; an exploratory real-skill-discovery variant (Q8); A2 bounds the effect. |
-| **Network topology** (MCP adds a hop) | Inherent to the product, so fair to measure. We test from two locations and say so [08 §6.6]. |
-| **CLI cache carries state between trials** | Fresh `LIN_CACHE_DIR` per trial (BR-6); a warm-cache variant only as exploratory. |
-| **Nondeterministic server content** (AI suggestions, search ranking) | Disable workspace AI features; search tasks have a single unique target. |
-
----
-
-## 10. Budget and phased plan
-
-### 10.1 Model spend [estimate]
-Assumptions per trial: 5–8 steps of 15–30K input tokens each, i.e. 100–250K total input, mostly cache reads, plus 1.5–4K output tokens. On Sonnet 5.5 that is about **$0.15 observed** (range $0.08–0.40), and about $0.30–0.60 cold. B2 runs higher. The pilot replaces these guesses.
+### 8.1 Phase 1 model spend (Anthropic only)
+Per-run assumptions: $0.20 expected and $0.50 high. This includes the first-step prefix write, now that there are no warm-ups. B2 is $0.30 and $0.70 because of its larger prefix.
 
 | Item | Runs | $ expected | $ high |
 |---|---|---|---|
-| Pilot (Sonnet) | 300 | 45 | 120 |
-| Cohort 1 (Sonnet) | 2,520 | 380 | 1,000 |
-| Null-task warm-ups | ~2,500 | 25 | 75 |
-| Cohort 2: D arms, isolated variant, cold-cache (Sonnet) | 690 | 140 | 350 |
-| Haiku 5.5 / Opus 5.5 replication | 240 / 240 | 5 / 75 | 10 / 200 |
-| Codex replication | 180 | 50 | 150 |
-| `count_tokens` | free | 0 | 0 |
-| **Total model spend** | ~6,700 | **≈ $720** | **≈ $1,900** |
+| Phase 0 development and gate checks | 150 | 30 | 75 |
+| Equal tuning: A1 primer and B4 tips (3 × 20 × 2) | 120 | 24 | 60 |
+| Pilot, public half: A1/B1/B4 × 3, B2/A2 × 1 | 220 | 45 | 110 |
+| Phase 1: A1, B1, B4 (36 × 6 × 3) | 648 | 130 | 324 |
+| Phase 1: B2 (36 × 6) | 216 | 65 | 151 |
+| Phase 1: A2 (36 × 3) | 108 | 22 | 54 |
+| Sentinels (18 rounds × 5 arms) | 90 | 5 | 10 |
+| Infra retries and invalidated blocks (10%) | ~110 | 22 | 53 |
+| Agent-session evaluation (§12) | 100 | 25 | 60 |
+| **Total** | **~1,760** | **≈ $370** | **≈ $900** |
 
-Other costs:
-- Linear plan: $0, or about $130 for Basic for one month.
-- Cloud VM for about 2 weeks: about $40.
-- **Proposed hard cap: $2,000.** The runner enforces it with a running cost meter.
+**Hard cap: $1,000 of Anthropic model spend for Phase 1**, enforced by the runner's meter, not by `--max-budget-usd`. The reserve above the high estimate is about 10%; above the expected spend it is about 2.7×.
 
-### 10.2 Time and phases
+**Spend priority** (pre-registered). If the meter forecasts an overrun at the pilot or at the 50% mark, we cut the agent-session evaluation first, then A2, then B2 down to 3 trials. A1, B1 and B4 are never cut. Non-model costs, listed separately: Linear Basic for a month (~$90–130) and a VM for ~2 weeks (~$40). Phase 2 has its own budget (§9).
 
-| Phase | Duration | Exit criteria |
-|---|---|---|
-| **0. Setup** | 1–1.5 weeks | Workspace seeded; live `tools/list` captured and counted; plan limit and `permanentlyDelete` verified; harness, ledger and graders with unit tests; micro-benchmark v0 published internally. |
-| **1. Pilot** | 3–4 days | All tasks × all arms × 1 run; graders validated by reading transcripts; CV per cell → final n; analysis code frozen on pilot data; **pre-registration tag** (hypotheses, tasks, analysis plan, held-out hash); CLI binary frozen. |
-| **2. Cohort 1** | ~3 days of running (≈ 66 h at concurrency 1) + 3 days of analysis | No unresolved fingerprint invalidations; adherence ≥ 95% per arm, or investigated. |
-| **3. Cohort 2** | ~1 week | Exploratory results, robustness paraphrases (1 paraphrase per task on A1 and B1, 5 trials each, if budget allows). |
-| **4. Publish and replicate** | 1 week + 4–6 weeks later | Write-up and artifacts; invite a third party (ideally Linear) to rerun a 10-task subset; our own rerun of the A1/B1 pair 4–6 weeks later to quantify MCP drift, published as an addendum. |
+### 8.2 Rate limits and time
+Per trial: the agent makes 5–15 requests; the harness makes ~20 (setup, two scoped snapshots, grading, teardown). At ~28 trials/h that is ~250/h for `bench-agent` and ~600/h for `bench-admin`, 10% and 24% of the 2,500/h per-user quota. Complexity is tighter. The target is ≤ 25K points per trial (≈ 0.7M/h, 23% of 3M), measured in Phase 0. A pacing guard pauses below 25% remaining, and every 429 is logged against its trial. Time: pilot ~8 h; Phase 1 (~1,100 runs at ~130 s all-in, concurrency 1) ~40–48 h, inside a 5-day window.
 
 ---
 
-## 11. Open questions for the user
+## 9. Phase 2 (extended arms, after Phase 1 is published)
 
-1. **Workspace plan.** Free (250-issue cap, unverified behaviour for deleted issues), Basic (~$130 for a month), or ask Linear for a sponsored sandbox? *Recommendation:* start on Free for Phase 0. At the same time, ask Linear for a sandbox **and** a methodology review. That builds credibility and creates a natural contact with the team.
-2. **Contact Linear before publishing?** *Recommendation:* yes. Share the pre-registration, invite task submissions, and ask whether they can report server-side GraphQL request counts and complexity per MCP tool call for the bench workspace. That would turn our MCP "estimated" column into "measured".
-3. **Primary model.** *Recommendation:* Sonnet 5.5 at effort medium, with Haiku 5.5 and Opus 5.5 as replication. Upgrading the primary model to Opus would double cost for little gain in credibility.
-4. **Codex replication in v1?** *Recommendation:* yes, on 12 tasks, reported separately. "Agent-first" claims should not rest on one harness.
-5. **Community CLIs (D arms).** *Recommendation:* include schpet and Linearis at 5 trials each, with their unmodified skills, and give the maintainers a heads-up so they can flag any misconfiguration before we publish.
-6. **Who writes the held-out tasks?** *Recommendation:* a person with no CLI involvement, ideally a Linear engineer. Fallback: a fresh agent session that has only this document and the fixture, sealed by hash.
-7. **CLI metadata cache.** Fresh per trial or warm? *Recommendation:* fresh (cold) for the primary analysis, because it is the honest first-contact number. Warm cache as an exploratory row.
-8. **Primer delivery.** Injection or real skill discovery? *Recommendation:* injection for the primary analysis (deterministic and measurable), with a 10-task exploratory variant that uses real skill discovery without `--bare` under a clean `HOME`.
-9. **Budget approval.** *Recommendation:* approve a $2,000 hard cap with about $720 expected. Revisit after the pilot.
-10. **Run location.** *Recommendation:* a cloud VM as the primary location, because it is reproducible and stays up for the 3-day run, plus a laptop subset for the latency panel only.
-11. **Pre-registration venue.** *Recommendation:* a signed, dated git tag in the public repo is enough. OSF is optional.
-12. **Should a 15-trial A1/B1 core be the only confirmatory comparison?** Arguments exist for adding A1 vs B2 as a confirmatory claim. *Recommendation:* no. B2 numbers are exploratory, because headlining them would repeat the strawman we criticise [05 §9.1].
+Same frozen harness. Every result is labelled exploratory and published as an addendum. Recommended order:
+1. **Codex replication.** A1, A2 and B1 on 12 tasks × 5 trials, reported separately. Settings: `codex exec --json --ephemeral --ignore-user-config --sandbox workspace-write` with network on; MCP via `-c mcp_servers.linear.url=…` and `bearer_token_env_var`; `startup_timeout_sec` matched to Claude Code; tool approval set so writes are allowed; A1 primed with `lin skill print --agents-md`; tool-search default recorded.
+2. **B3:** the read-only MCP endpoint on read tasks.
+3. **D1/D2:** community CLIs (schpet/linear-cli, Linearis), pinned, with their own unmodified skills. Maintainers get a heads-up and can review their configs before we publish.
+4. **C:** raw GraphQL through `curl`, with a cheat-sheet token-matched to the primer.
+5. **Haiku 5.5 and Opus 5.5** on a 12-task subset.
+6. **Coverage probes:** milestones, relations, project updates, due-date filters, documents, sub-issues and branch context, through each interface (including `lin api`).
+7. **Small variants:** NDJSON default output (`LIN_FORMAT`), real skill discovery, warm CLI cache, an isolated tool set, paraphrases.
+8. **Drift rerun** of A1/B1, 4–6 weeks later.
+
+Indicative budget: $500–900 of Anthropic spend plus $50–150 of OpenAI spend, under its own cap, decided after Phase 1.
+
+---
+
+## 10. CLI contract (what the CLI proposal must satisfy)
+
+| ID | Requirement | Expected interface |
+|---|---|---|
+| C1 | Out-of-band per-invocation trace | `LIN_TRACE_FILE=<path>` appends one NDJSON record per invocation, **including `--help`, `usage`, `skill print`** (`requests: 0`). It never writes to stdout or stderr. Fields: `cmd` ID, argv (secrets removed, flags kept), exit code, `error_code` (always, in any output mode), requests, Σ `X-Complexity`, ms (startup, network, total), retries, 429s, cache hits and misses, request IDs, binary SHA |
+| C2 | Endpoint override for agent runs | `LIN_API_URL`; plain `http` only to loopback; response headers read normally |
+| C3 | Credentials from env, opaque | `LINEAR_API_KEY` beats the keychain. No local format validation. No keychain access when it is set |
+| C4 | Relocatable state | `LIN_CACHE_DIR`, `LIN_CONFIG_DIR`; `LIN_NO_CACHE=1` |
+| C5 | Primer | `lin skill print` (no flags): deterministic per version, ≤ 500 tokens by Anthropic `count_tokens` (enforced in CI), no agent-session or permissions material. `lin usage` is a subset |
+| C6 | Version identity | `lin --version --json` → `version`, `buildSha`, `buildTime`, `graphqlSchemaSha` |
+| C7 | Errors | One documented exit-code table. Codes `not_found`, `ambiguous` (with candidates), `unknown_state`, `forbidden`, `usage`. `--priority 7` rejected before any request |
+| C8 | Hermetic behaviour | No network except Linear (no update check, no telemetry), no prompts, deterministic non-TTY output |
+| C9 | Attribution | `User-Agent: lin/<version>` |
+| C10 | Bounded retries | `Retry-After` honoured up to `LIN_MAX_WAIT`. Retries are visible in C1 |
+| C11 | Phase-1 capabilities | **list** filtered by team, state (name or type), assignee, label, project, current cycle, priority, with pagination; **search** of title and description; **view** with byte-faithful Markdown and comments; **create** (team, title, description from stdin, assignee, state, priority, labels, project, cycle, estimate); **update** of one or more refs (same fields, add/remove label); **comment** from stdin; name resolution for users, states, labels, projects, cycles |
+| C12 | Escape hatch | `lin api` exists. It counts as on-interface |
+| C13 | Frozen binary | A tagged release candidate whose SHA is pinned at pre-registration. v1.0 is the same commit plus signing |
+| C14 | Agent-session evaluation only | `lin agent start` / hooks install (Claude Code), trace records for `agent.*` commands, and a way to install or omit hooks per run |
+
+---
+
+## 11. Timeline (shared with the CLI plan)
+
+| Step | Gate |
+|---|---|
+| 1. CLI contract v0 frozen: command IDs, flags, C1–C10 | Public tasks released to the tuner |
+| 2. Phase 0 harness, built in parallel with CLI M2 and agent-session work | Workspace seeded; all §3.3 gates pass; graders unit-tested; snapshot complexity measured; micro-benchmark v0 |
+| 3. Equal tuning of the A1 primer and B4 tips on the public half | Logs committed |
+| 4. **CLI release candidate frozen** (SHA recorded) | Sealed-task author starts |
+| 5. Sealed half written, validated on B1/B2 only, hash recorded | — |
+| 6. Pilot, public half only | τ, SD(d_t), time per trial; normaliser tested on A1 and B1 outputs; power tables recomputed |
+| 7. Pre-registration on OSF, plus hash emailed to Linear | — |
+| 8. Phase 1 run (≤ 5 days), then analysis | Gates clean; adherence ≥ 95% per arm or investigated |
+| 9. Draft results to Linear, **≥ 2 weeks before publishing** | Corrections or comments incorporated or published alongside |
+| 10. Publish write-up, harness and raw data; then Phase 2 | — |
+
+---
+
+## 12. Agent-session evaluation (separate from the headline)
+
+**Purpose.** Show that the D1 feature works and say what it costs. No comparison with MCP. Results go in their own section and never in the headline table. The evaluation runs only if the spike in [10 §5] passes. If it fails, the same evaluation covers the comment-mirror fallback.
+
+**Qualitative demo.** A scripted run on 3 issues, screen-recorded with the Linear UI beside the terminal. Each checklist item gets pass/fail and a timestamp: session visible within 10 s; the first `thought` names the human and harness; the plan mirrors Claude Code's task list live; activities are throttled; the heartbeat prevents `stale`; `stop` in Linear halts the agent and posts a final response; the PR link lands in `externalUrls`; the comment-mirror fallback works with a user key.
+
+**Overhead measurement.**
+- **Design.** A1 configuration, 10 public W/M tasks × 5 trials × {hooks installed, hooks absent} = 100 interleaved runs. It uses a separate app user with its own quota.
+- **Metrics** (paired per-task differences, bootstrap CI): added agent time; added model tokens (any hook output entering the context); hook execution time from trace `agent.*` records; Linear requests and complexity per run; activities per minute; task success as a sanity check.
+- **Grading.** The app user's sessions, activities and session thread are in `allowed_changes`.
+- **Expected** (stated in advance): ~0 added model tokens (async hooks), < 1 s added agent time, ≤ 1 activity request per 30–60 s.
+- **Budget:** ~$25 (high $60). First in the cut order (§8.1).
+
+---
+
+## Decisions for the user
+
+1. **Phase 1 scope:** A1, B1 and B4 confirmatory; B2 at 6 trials, reported separately; A2 at 3; 36 tasks. *Recommend: yes.*
+2. **Budget:** a $1,000 hard cap on Anthropic spend (≈ $370 expected, ≈ $900 high), plus ~$130–170 of non-model costs. Phase 2 approved separately later. *Recommend: yes.*
+3. **Sealed-task author:** *Recommend:* ask a Linear engineer. Fallback: a named colleague with no CLI access. An agent author only as a last resort, labelled "non-independent".
+4. **One outreach to Linear** at contract-v0 freeze: methodology review, up to 5 tasks, sealed authorship, review of the B4 tips, server-side counts per MCP call, and a promise of draft results ≥ 2 weeks before publishing. *Recommend: yes, without a sandbox request.*
+5. **Workspace:** a dedicated `acme-bench` on Basic, separate from the dev and spike workspace. *Recommend: yes.*
+6. **Success margin:** 10 pp (81% power) rather than 5 pp (29%). *Recommend: 10 pp.*
+7. **Latency:** keep H3 last in the sequence with a 25% margin. *Recommend: keep.*
+8. **Model and harness:** Sonnet 5.5 at Claude Code's default effort (`medium`), no `--bare`, Linux VM, pinned container. *Recommend: yes.*
+9. **Pre-registration:** OSF, plus the hash emailed to Linear and a git tag. *Recommend: OSF.*
+10. **Agent-session evaluation:** 100 runs plus a demo, only after the spike passes, outside the headline. *Recommend: yes.*
+11. **Phase 2 order:** Codex → read-only MCP → community CLIs → curl → Haiku/Opus → coverage probes → variants → drift rerun. *Recommend: as listed.*
+
+---
+
+### Sources (verified 2026-12-12)
+- Claude Code CLI reference: https://code.claude.com/docs/en/cli-reference (`--tools`, `--bare`, `--mcp-config` wait, `--max-budget-usd`, `--permission-mode`, `--disable-slash-commands`)
+- Claude Code MCP, "Scale with MCP tool search" / "Configure tool search" / output limits: https://code.claude.com/docs/en/mcp
+- Headless mode, bare mode and `system/init` fields: https://code.claude.com/docs/en/headless
+- Tools reference (`ToolSearch`; "Bare mode loads only shell and file tools"): https://code.claude.com/docs/en/tools-reference
+- Model configuration (Sonnet 5.5 default effort `medium`): https://code.claude.com/docs/en/model-config
