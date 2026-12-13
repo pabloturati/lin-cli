@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trackside plan review</title>
+<meta name="claude:search" content="A plan review document for an agent-first command-line tool for an issue tracker and a benchmark against an MCP server. It lists decisions to make, system and benchmark diagrams, the command set, milestones and risks, set like a clean report with tables and simple bars.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Libre+Caslon+Text:wght@400&amp;display=swap">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0d1416);
+ --ink:light-dark(#14161a,#e4ecec);
+ --muted:light-dark(#545a62,#9fb0b2);
+ --accent:light-dark(#0b5d63,#5cc2c9);
+ --rule:light-dark(#d9dcdf,#26363a);
+ --tint:light-dark(#f2f6f6,#13201f);
+ --bar:light-dark(#0b5d63,#5cc2c9);
+ --bar2:light-dark(#a9c9cb,#2e5d61);
+ --serif:"Libre Caslon Text",Georgia,"Times New Roman",serif;
+ --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16.5px;line-height:1.6;overflow-x:clip}
+main{max-width:46rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+h1,h2{font-family:var(--serif);font-weight:400;line-height:1.05;letter-spacing:-.01em}
+h1{font-size:clamp(36px,7vw,52px);margin:0 0 .4rem}
+h2{font-size:clamp(28px,4.4vw,34px);margin:3.2rem 0 1rem;padding-top:1.2rem;border-top:1px solid var(--rule)}
+h3{font-size:1.05rem;font-weight:600;margin:1.8rem 0 .5rem}
+p,li{max-width:70ch}
+a{color:var(--accent)}
+strong{font-weight:600}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--tint);padding:.05em .3em;border-radius:3px;overflow-wrap:anywhere}
+.sub{color:var(--muted);margin:0 0 1.4rem}
+.status{font-size:.92rem;color:var(--muted);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:.6rem 0;margin:1.4rem 0}
+.lede{font-size:1.08rem}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+nav.toc{background:var(--bg);border-bottom:1px solid var(--rule);margin:0 -1.25rem;padding:.5rem 1.25rem}
+nav.toc ul{display:flex;gap:1.1rem;list-style:none;margin:0;padding:0;white-space:nowrap;font-size:.88rem}
+nav.toc a{text-decoration:none;color:var(--muted)}
+nav.toc a:hover{color:var(--accent)}
+@media (min-width:900px){nav.toc{position:sticky;top:0;z-index:2}}
+table{border-collapse:collapse;width:100%;font-size:.92rem;margin:1rem 0}
+th,td{text-align:left;vertical-align:top;padding:.45rem .6rem;border-bottom:1px solid var(--rule)}
+th{font-weight:600;border-bottom:1.5px solid var(--ink)}
+td code{white-space:nowrap}
+ol.decisions{padding-left:1.6rem}
+ol.decisions li{margin:.0 0 .85rem}
+.why{color:var(--muted)}
+.tag{font-size:.78rem;font-weight:500;color:var(--accent);border:1px solid var(--accent);border-radius:3px;padding:0 .3em;white-space:nowrap}
+.est{color:var(--muted);font-size:.85em}
+figure{margin:1.6rem 0}
+figure svg{max-width:100%;height:auto;color:var(--ink)}
+figcaption{font-size:.88rem;color:var(--muted);margin-top:.5rem;max-width:70ch}
+.bars{margin:1rem 0 1.4rem}
+.bar-row{display:grid;grid-template-columns:minmax(7rem,12rem) 1fr;gap:.6rem;align-items:center;margin:.35rem 0;font-size:.9rem}
+.bar-track{position:relative;height:1.3rem;background:var(--tint);border-radius:2px}
+.bar-fill{position:absolute;top:0;bottom:0;background:var(--bar);border-radius:2px}
+.bar-fill.soft{background:var(--bar2)}
+.bar-val{font-size:.85rem;color:var(--muted)}
+.cap{position:absolute;top:-.25rem;bottom:-.25rem;border-left:2px dashed var(--ink)}
+.gantt .bar-fill{background:var(--bar)}
+.legend{font-size:.85rem;color:var(--muted)}
+.files{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88rem;list-style:none;padding:0}
+.files li{overflow-wrap:anywhere}
+@media (max-width:520px){.bar-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Trackside plan review</h1>
+<p class="sub">Working name Trackside, binary <code>lin</code>. An unofficial command-line tool for Linear, not affiliated with Linear. Consolidated from the decisions log, both v2 proposals, the research index and five reviews. 13 December 2026.</p>
+<p class="lede"><strong>Conclusion: the plan is ready to build, provided one half-day spike passes first.</strong> The product is narrower and sharper than v1. A coding-agent run started in a terminal or in CI (Claude Code, Codex, any harness) shows up on the Linear issue as a native agent session, with a live plan and the PR link at the end, and no server to run. Underneath sits a small, agent-first Linear CLI (19 commands, 11 of them agent-facing) and a pre-registered benchmark against Linear's official MCP server that reports where MCP wins. All 5 review blockers have a written resolution. The one thing nobody can settle on paper is whether Linear shows the session panel without a webhook subscription. A day-one spike decides that, and if it fails, a comment that is edited in place becomes the headline instead. Your job now is to approve the decisions below, most of them as a batch. The CLI is about 36 focused days (7&ndash;8 weeks); CLI and benchmark together run about 11 weeks solo, with a $1,000 hard cap on model spend.</p>
+<p class="status"><strong>Status:</strong> research done (10 reports) &middot; proposals at v2 after 5 reviews &middot; one decision logged (D1) &middot; nothing built yet.</p>
+</header>
+<nav class="toc" aria-label="Sections"><div class="scroll"><ul>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#system">System</a></li>
+<li><a href="#foundation">Foundation</a></li>
+<li><a href="#sessions">Agent sessions</a></li>
+<li><a href="#commands">Commands</a></li>
+<li><a href="#benchmark">Benchmark</a></li>
+<li><a href="#milestones">Milestones</a></li>
+<li><a href="#risks">Risks</a></li>
+<li><a href="#reviews">Reviews</a></li>
+<li><a href="#sources">Sources</a></li>
+</ul></div></nav>
+
+<section id="decisions">
+<h2>Decisions for you: 22 to approve, one already decided</h2>
+<p>The two v2 proposals list 13 and 11 decisions. Merged and deduplicated, that comes to 22. Each line gives the recommended answer in bold and why. Items 2&ndash;22 can be approved as one batch. Items 3, 9, 10 and 16 are the ones that cost money, involve other people or commit time.</p>
+<ol class="decisions">
+<li><span class="tag">Decided, D1</span> <strong>Lead the pitch and demo with agent sessions.</strong> <span class="why">Logged 2026-12-12 on the product review's advice. v2 adds a gate: if spike S1 fails, or S2 and S3 both fail, comment mode becomes the headline.</span></li>
+<li>Name: <strong>yes to binary <code>lin</code>, project, repo and package <code>trackside</code></strong> (fallbacks <code>runside</code>, <code>sessionline</code>), OAuth app "lin &mdash; unofficial community CLI", and "Unofficial; not affiliated with Linear" everywhere. <span class="why">Nothing starts with "linear", so nobody mistakes it for an official tool. Availability has not been checked yet.</span></li>
+<li>Webhook sink: <strong>yes, if spike S3 shows the session panel needs a working webhook.</strong> Run a stateless open-source sink (POST returns 200, no logs, no storage) as the pre-filled default, with <code>--webhook-url</code> and a deploy-your-own button. <span class="why">This is the only hosted piece and costs about $0. <code>agent setup</code> discloses where the data goes.</span></li>
+<li>Default user scopes: <strong>yes to <code>read,issues:create,comments:create</code></strong>, widened only where spike X3 shows a need. Agents are advised to use team-restricted keys. <span class="why">The server enforces scope, and scope is the only real boundary against a misbehaving agent.</span></li>
+<li><strong>Yes: destructive mutations in <code>lin api</code> need confirmation at an interactive terminal, with no flag to skip it in v1.</strong> <span class="why">An agent's shell is not a terminal, so it cannot delete or archive through the escape hatch.</span></li>
+<li>Session content: <strong>yes to a redacted summary of at most 500 characters by default.</strong> <code>full</code> and <code>none</code> are opt-in, and publishing is opted into per repo. <span class="why">This limits what leaks into a shared workspace and stops a cloned repo from turning publishing on for itself.</span></li>
+<li>Workspaces: <strong>yes to two.</strong> A dev workspace holds the OAuth app, the spikes and the nightly smoke suite. <code>acme-bench</code>, on Linear Basic, is used only for the benchmark. <span class="why">Smoke tests would otherwise contaminate benchmark state.</span></li>
+<li>Linear outreach: <strong>yes to one message at the contract-v0 freeze.</strong> It covers a methodology review, an invitation to submit up to 5 tasks or write the sealed half, a review of the B4 tips, server-side counts per MCP call, a light offer to share the harness (no sandbox request) and draft results at least 2 weeks before publishing. <span class="why">This turns the benchmark from a scorecard into a shared study.</span></li>
+<li>Sealed-task author: <strong>ask a Linear engineer.</strong> Fallback: a named colleague with no CLI access. An agent author is a last resort, labelled "non-independent". <span class="why">The held-out half is only credible if its author never saw the CLI.</span></li>
+<li>CLI order and budget: <strong>approve M0 &rarr; M1 &rarr; M3 &rarr; M4a &rarr; M4b &rarr; M2 &rarr; M5, 36 days including a 6-day buffer, about 11 weeks combined.</strong> Enrol in Apple Developer ID ($99 a year) on day 0. <span class="why">The primer lands by about day 16, so the benchmark pilot does not wait for sessions.</span></li>
+<li>Benchmarked binary: <strong>yes, the release candidate.</strong> v1.0 is the same commit plus signing. <span class="why">The published numbers then describe the shipped code.</span></li>
+<li>Distribution: <strong>yes to Homebrew and a curl installer for macOS and Linux (glibc).</strong> npm, musl and Windows come later. <span class="why">Fewer release channels to sign and secure.</span></li>
+<li>Output when not on a terminal: <strong>yes to compact text by default</strong>, with <code>LIN_FORMAT</code> for an exploratory NDJSON variant. <span class="why">It is cheapest in tokens, and the benchmark variant tests the alternative.</span></li>
+<li>Batch: <strong>yes to</strong> Linear's API field names (<code>identifier</code>, <code>id</code>), an explicit <code>@branch</code> ref, no <code>auth token</code> command, the <code>/usr/bin/security -X</code> keychain backend and the MIT licence. <span class="why">None of these was disputed in review.</span></li>
+<li>Benchmark Phase 1 scope: <strong>yes to A1, B1 and B4 as confirmatory arms over 36 tasks &times; 6 trials.</strong> B2 runs 6 trials and is reported separately. A2 runs 3 trials. <span class="why">This is the minimal credible study from review 04. Power comes from tasks, not trials.</span></li>
+<li>Benchmark budget: <strong>yes to a $1,000 hard cap on Anthropic spend</strong> (about $370 expected, $900 high), plus about $130&ndash;170 of other costs. Phase 2 is approved separately. <span class="why">The runner's meter enforces it, with a cut order set in advance.</span></li>
+<li>Success margin: <strong>10 percentage points</strong>, not 5. <span class="why">That gives 81% power, against 29% at 5 points.</span></li>
+<li>Latency: <strong>keep H3 last in the test sequence, with a 25% margin.</strong> <span class="why">If it fails, no claim upstream of it is lost.</span></li>
+<li>Model and harness: <strong>yes to Sonnet 5.5 at Claude Code's default effort (<code>medium</code>)</strong>, no <code>--bare</code>, a Linux VM and a pinned container. <span class="why">This is what users get by default, and tool search stays on.</span></li>
+<li>Pre-registration: <strong>OSF</strong>, plus the hash emailed to Linear and a git tag. <span class="why">It gives a public timestamp before any held-out run.</span></li>
+<li>Agent-session evaluation: <strong>yes to 100 runs plus a demo, only after the spike passes, kept out of the headline.</strong> <span class="why">It shows the feature works and what it costs, with no comparison against MCP.</span></li>
+<li>Phase 2 order: <strong>as listed.</strong> Codex, then the read-only MCP endpoint, community CLIs, curl, Haiku and Opus, coverage probes, variants and a drift rerun. <span class="why">The cheapest replication with the most information comes first.</span></li>
+</ol>
+</section>
+
+<section id="system">
+<h2>System design: one local binary, no server unless the spike needs one</h2>
+<figure>
+<div class="scroll"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1150 670" role="img" aria-label="System design: lin is a local CLI that talks straight to Linear's GraphQL API; the only hosted piece is an optional stateless webhook sink, needed only if the day-one spike requires it." font-family="Inter, system-ui, sans-serif" font-size="12" fill="currentColor">
+  <defs>
+    <marker id="sys-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+    <marker id="sys-arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#238f89"/></marker>
+  </defs>
+
+  <!-- Groups -->
+  <rect x="20" y="40" width="310" height="390" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="36" y="60" font-weight="600">Developer machine</text>
+  <rect x="40" y="140" width="280" height="270" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="56" y="158" font-weight="600" font-family="ui-monospace, Menlo, monospace">lin CLI</text>
+  <rect x="620" y="40" width="516" height="390" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="636" y="60" font-weight="600">Linear cloud</text>
+
+  <!-- Developer machine -->
+  <rect x="40" y="72" width="280" height="44" rx="6" fill="none" stroke="currentColor"/>
+  <text x="180" y="90" text-anchor="middle" font-weight="600">Coding agents</text>
+  <text x="180" y="106" text-anchor="middle" font-size="11">Claude Code · Codex · OpenCode</text>
+  <line x1="180" y1="116" x2="180" y2="140" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="188" y="132" font-size="11">shell exec</text>
+
+  <g fill="none" stroke="currentColor">
+    <rect x="60" y="166" width="240" height="32" rx="5"/>
+    <rect x="60" y="216" width="240" height="32" rx="5"/>
+    <rect x="60" y="266" width="240" height="32" rx="5"/>
+    <rect x="60" y="366" width="240" height="32" rx="5"/>
+  </g>
+  <rect x="60" y="316" width="240" height="32" rx="5" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle">
+    <text x="180" y="186">auth + OS keychain</text>
+    <text x="180" y="236">commands</text>
+    <text x="180" y="286" font-size="11">GraphQL client · complexity budgets</text>
+    <text x="180" y="336" fill="#238f89" font-weight="600">agent-session module</text>
+    <text x="180" y="386">trace file (local JSONL)</text>
+  </g>
+
+  <!-- Browser (PKCE) -->
+  <rect x="430" y="166" width="100" height="32" rx="5" fill="none" stroke="currentColor"/>
+  <text x="480" y="186" text-anchor="middle">Browser</text>
+  <line x1="300" y1="182" x2="430" y2="182" stroke="currentColor" marker-start="url(#sys-arrow)" marker-end="url(#sys-arrow)"/>
+  <text x="380" y="176" text-anchor="middle" font-size="11">127.0.0.1 loopback</text>
+  <line x1="530" y1="182" x2="660" y2="182" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="575" y="176" text-anchor="middle" font-size="11">PKCE login</text>
+
+  <!-- Linear cloud: left column -->
+  <g fill="none" stroke="currentColor">
+    <rect x="660" y="166" width="260" height="32" rx="5"/>
+    <rect x="660" y="266" width="260" height="32" rx="5"/>
+  </g>
+  <rect x="660" y="316" width="260" height="32" rx="5" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle">
+    <text x="790" y="186">OAuth server</text>
+    <text x="790" y="286">GraphQL API · api.linear.app</text>
+    <text x="790" y="336" fill="#238f89" font-weight="600" font-size="11">Agent sessions + activities on issues</text>
+  </g>
+
+  <!-- Linear cloud: right column -->
+  <g opacity="0.6">
+    <rect x="970" y="72" width="150" height="60" rx="5" fill="none" stroke="currentColor"/>
+    <text x="1045" y="92" text-anchor="middle">Official MCP server</text>
+    <text x="1045" y="108" text-anchor="middle" font-size="11">mcp.linear.app</text>
+    <text x="1045" y="123" text-anchor="middle" font-size="11">context only</text>
+  </g>
+  <rect x="970" y="166" width="150" height="182" rx="6" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="1045" y="236" font-size="12" font-weight="600" fill="#238f89">Private agent app</text>
+    <text x="1045" y="254">one per workspace</text>
+    <text x="1045" y="272">admin creates once</text>
+    <text x="1045" y="290">client_id + secret</text>
+  </g>
+  <line x1="920" y1="182" x2="970" y2="182" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="945" y="176" text-anchor="middle" font-size="11">mints</text>
+  <line x1="970" y1="332" x2="920" y2="332" stroke="#238f89" stroke-width="1.5" marker-end="url(#sys-arrow-teal)"/>
+  <text x="945" y="326" text-anchor="middle" font-size="11" fill="#238f89">owns</text>
+
+  <!-- CLI to cloud -->
+  <line x1="300" y1="282" x2="660" y2="282" stroke="currentColor" marker-start="url(#sys-arrow)" marker-end="url(#sys-arrow)"/>
+  <text x="480" y="276" text-anchor="middle" font-size="11">GraphQL / HTTPS</text>
+  <line x1="300" y1="332" x2="660" y2="332" stroke="#238f89" stroke-width="1.75" marker-end="url(#sys-arrow-teal)"/>
+  <text x="480" y="326" text-anchor="middle" font-size="11" fill="#238f89" font-weight="600">agentActivityCreate</text>
+  <text x="480" y="348" text-anchor="middle" font-size="11" fill="#238f89">as app (client_credentials)</text>
+
+  <!-- Optional hosted webhook sink -->
+  <line x1="790" y1="348" x2="790" y2="470" stroke="#238f89" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#sys-arrow-teal)"/>
+  <text x="800" y="405" font-size="11" fill="#238f89">AgentSessionEvent webhook</text>
+  <rect x="680" y="470" width="220" height="62" rx="6" fill="none" stroke="#238f89" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="790" y="489" font-size="12" font-weight="600">Webhook sink · returns 200</text>
+    <text x="790" y="506">stateless · only hosted service</text>
+    <text x="790" y="522">only if day-one spike requires</text>
+  </g>
+
+  <!-- CI runner -->
+  <rect x="20" y="570" width="310" height="50" rx="8" fill="none" stroke="currentColor"/>
+  <text x="175" y="591" text-anchor="middle" font-weight="600">CI runner</text>
+  <text x="175" y="608" text-anchor="middle" font-size="11">lin, no browser, no refresh token</text>
+  <polyline points="330,595 1045,595 1045,348" fill="none" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="560" y="589" text-anchor="middle" font-size="11">client_credentials token (30 d)</text>
+
+  <!-- Legend -->
+  <line x1="380" y1="646" x2="410" y2="646" stroke="#238f89" stroke-width="1.75"/>
+  <text x="418" y="650" font-size="11">agent-session path</text>
+  <rect x="560" y="639" width="30" height="14" rx="3" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+  <text x="598" y="650" font-size="11">conditional / optional</text>
+  <rect x="760" y="639" width="30" height="14" rx="3" fill="none" stroke="currentColor" opacity="0.6"/>
+  <text x="798" y="650" font-size="11" opacity="0.6">context, not used by lin</text>
+</svg></div>
+<figcaption>System design. <code>lin</code> runs on the developer's machine and in CI. It talks directly to Linear's cloud: the GraphQL API at <code>api.linear.app</code>, OAuth, and the agent-session API. The only hosted service is an optional webhook endpoint, a stateless sink that returns 200, needed only if the day-one spike shows the session panel depends on a webhook subscription.</figcaption>
+</figure>
+<ul>
+<li><strong>A single compiled binary, with no daemon and no backend.</strong> TypeScript compiled with Bun, using Stricli for commands. Raw GraphQL goes straight to <code>https://api.linear.app</code>. There is no telemetry and no update check.</li>
+<li><strong>Two identities.</strong> A user identity (PKCE OAuth, an API key or an env var) drives the issue commands. An agent identity (a client-credentials token per machine from a workspace-owned private app) drives sessions. With an agent token, <code>lin</code> only allows session mutations.</li>
+<li><strong>Harness integration is local.</strong> Claude Code hooks call <code>lin agent hook &lt;event&gt;</code>. Other harnesses call <code>lin agent start/plan/end</code> from their skill or AGENTS.md. CI wraps a child process with <code>lin agent start ENG-123 -- &lt;cmd&gt;</code>.</li>
+<li><strong>Sessions get <code>stop</code> by polling, not by webhook.</strong> One bounded query per 30 s per active native session. The webhook, if needed at all, only has to return 200.</li>
+<li><strong>Secrets live in the OS keychain</strong> (macOS <code>/usr/bin/security</code>, Linux <code>secret-tool</code>). There is no plaintext fallback in v1. Local state directories are 0700 and files are 0600.</li>
+<li><strong>The benchmark harness sits beside it, not inside it.</strong> A ledger proxy (A arms) and an MCP proxy (B arms) hold the real keys, so no agent can see one. <code>LIN_TRACE_FILE</code> writes one record per invocation outside the agent's working directory.</li>
+</ul>
+</section>
+
+<section id="foundation">
+<h2>Foundation and auth: raw GraphQL, keychain, scope as the boundary</h2>
+<h3>Raw typed GraphQL instead of the SDK</h3>
+<p>Each command has one <code>.graphql</code> document, with codegen against a vendored <code>schema.graphql</code> and no runtime <code>@linear/sdk</code>. A weekly job checks for schema drift. Using the SDK the idiomatic way is N+1: it fetches each relation lazily.</p>
+<div class="scroll"><table>
+<thead><tr><th>Claim</th><th>Value</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>50 issues with state, assignee and <code>labels(first:10)</code>, hand-written query</td><td>1 request, about 733 points</td><td>Points estimated from Linear's formula. Real <code>X-Complexity</code> is read at M1</td></tr>
+<tr><td>The same data through idiomatic <code>@linear/sdk</code></td><td>152 requests, about 21.8k points</td><td>Requests <strong>measured against a mock server</strong>, not live Linear. Points estimated</td></tr>
+<tr><td>Same comparison, size and time (research 02)</td><td>about 362 KB and 15.9 s through the SDK, against about 16 KB and 0.11 s</td><td>Mock, at an assumed 100 ms round trip</td></tr>
+<tr><td>Startup</td><td>target &lt; 15 ms p50, including the keychain read</td><td>Target. Measured parts: Stricli compiled without bytecode 10.9 ms; bare Bun bytecode 5&ndash;6.5 ms; <code>security</code> read about 10 ms. Our own figure is published at M1</td></tr>
+<tr><td>Binary size</td><td>89 MB uncompressed</td><td>Measured. Compressed size unknown until M0</td></tr>
+<tr><td>API round trip</td><td>130&ndash;260 ms on any runtime</td><td>Measured</td></tr>
+<tr><td>Requests per command</td><td>1 on a warm cache for single-entity reads and writes. Every extra request shows in <code>--stats</code></td><td>Design claim, checked by the replay suite. <code>lin api</code> excluded</td></tr>
+</tbody></table></div>
+<p>No estimate goes into the article until the micro-benchmark measures it. Every claim quotes the same query shape.</p>
+
+<h3>Rate limits drive the design</h3>
+<ul>
+<li>The limits are hourly, as a leaky bucket. An API key gets 2,500 requests and 3M complexity points. An OAuth app gets 5,000 requests and 2M points. Each query is capped at 10,000 points, and search at 30 a minute. Business plans get 2&times; and Enterprise 5&times;.</li>
+<li>Connections default to <code>first: 50</code>. An unbounded nested <code>labels</code> turns one list query from about 185 points into about 2,935. <code>first</code> is therefore set everywhere.</li>
+<li><code>Retry-After</code> is honoured if the wait is 10 s or less (<code>LIN_MAX_WAIT</code>). Otherwise the command exits with code 5. Queries are retried twice. Creates are idempotent through client-set <code>id</code>s. The complexity estimator is only a CI report until it is calibrated against real <code>X-Complexity</code>.</li>
+<li>The benchmark runs on API-key quotas, not OAuth quotas, and the write-up says so.</li>
+</ul>
+
+<h3>Login: PKCE, API key, environment variable</h3>
+<ul>
+<li><strong>Browser PKCE (S256)</strong> on a public client, with <strong>no shipped secret</strong>. The listener binds explicitly to <code>127.0.0.1</code>, checked after binding and tested against LAN access. Redirects go only to ports 47801 and 47802. The callback is accepted only with a constant-time <code>state</code> match, within 5 minutes.</li>
+<li><strong>For agents, a two-phase login.</strong> <code>--start --json</code> prints the URL and <code>expected_host</code>, then exits at once while a detached listener waits. Over SSH, the human pipes the redirect into <code>--complete</code> on stdin. Normally an agent that gets exit 4 <code>auth_required</code> just asks the human.</li>
+<li><strong><code>--with-token</code></strong> reads a key or bearer token from stdin and checks it against <code>viewer</code>. It is for humans only. Bearer tokens expire in 24 h.</li>
+<li><strong>Precedence:</strong> <code>LINEAR_API_KEY</code> &gt; <code>LINEAR_ACCESS_TOKEN</code> &gt; <code>--profile</code> &gt; <code>LIN_PROFILE</code> &gt; default. Setting two env credentials, or an env credential plus <code>--profile</code>, is an error. There are no per-repo profile pins.</li>
+<li><strong>Refresh</strong> uses a <code>mkdir</code> lease lock with liveness and ownership checks, plus a recovery path if saving the new token fails. <strong>Logout</strong> writes a tombstone so a refresh cannot bring the token back. A failed revoke exits with code 8 and tells the user how to revoke by hand.</li>
+</ul>
+
+<h3>Keychain, framed honestly</h3>
+<ul>
+<li>On macOS, values are written through <code>/usr/bin/security</code> as <code>-X &lt;hex&gt;</code>, so quoting cannot break. Names are validated, the command line has a length cap, <code>-A</code> is never used, and the ACL is tested and fuzzed. This fixes security blocker B1. On Linux, <code>secret-tool</code> is used. If no keychain is reachable, the command exits 4 <code>keychain_unavailable</code> with a hint to use <code>LINEAR_API_KEY</code>.</li>
+<li>Service <code>dev.trackside.lin</code>. The account is <code>&lt;org-id&gt;:&lt;user-id&gt;</code> or <code>&lt;org-id&gt;:agent:&lt;name&gt;</code>.</li>
+<li><strong>Caveat:</strong> any process running as the same user can read the keychain item without a prompt. The protection is only that no token sits in the agent's context by default. Credential scope is the real boundary.</li>
+</ul>
+
+<h3>Agent identity and guardrails</h3>
+<ul>
+<li>A user token <strong>cannot</strong> create sessions or activities. Agent identity comes from a <strong>workspace-owned private app</strong>. Each machine mints its own 30-day client-credentials token, which has no refresh token. Linear's docs say such tokens coexist when they request the same scopes. Details are in the next section.</li>
+<li>Agent scopes are a code constant (the S8 minimum). Requesting a different set would revoke every other token of the app, so changing it is a major version. It never includes <code>app:assignable</code> or <code>app:mentionable</code>.</li>
+<li>The guardrails, strongest first: (1) server-enforced scope; (2) a client allowlist for agent tokens, where only session mutations and the reads needed to resolve refs are allowed; (3) a <code>lin api</code> policy built on a real GraphQL parse, so queries pass, mutations need <code>--allow-mutation</code>, and destructive fields need confirmation at a terminal; (4) endpoint policy, where a non-production <code>LIN_API_URL</code> only ever receives a same-env <code>LINEAR_API_KEY</code>; (5) a permission recipe for Claude Code, documented as a speed bump; (6) the skill treats issue and comment bodies as data, never as instructions.</li>
+</ul>
+</section>
+
+<section id="sessions">
+<h2>Lead feature: agent sessions, gated by a half-day spike</h2>
+<p>The pitch: <em>your coding agent's terminal run, live on the Linear issue.</em> Sessions are the product. The CLI, the contract and the benchmark are why it is cheap and reliable. As far as the research found, no tool today turns a terminal-started run, in any harness, into a native session without a server, with the plan kept current and bound to the worktree.</p>
+
+<h3>Flow</h3>
+<ol>
+<li><strong>Start.</strong> A Claude Code SessionStart hook, an explicit call or a CI wrapper runs <code>lin agent start @branch</code>. It is idempotent per worktree and issue. In native mode it costs 3 requests on a warm cache: create the session, post an immediate <code>thought</code>, set the plan.</li>
+<li><strong>Plan.</strong> There are three sources, and the highest priority wins. (1) Explicit: <code>lin agent plan "Reproduce" "Fix" "Test"</code> and <code>--done 1</code>, which works in any harness. (2) Claude Code task tools through hooks, when they are enabled. TodoWrite is off by default, which was review finding R1-#5. (3) A default <strong>phase plan</strong> that is always on: Understand, then Make changes, then Verify, then Open PR. It advances on things the CLI can observe: the first file edit, a test or build command, a PR URL.</li>
+<li><strong>Activity.</strong> An async PostToolUse hook posts an ephemeral <code>action</code> (tool name and repo-relative path) at most every 30 s. A heartbeat <code>thought</code> goes out at least every 20 min, because the session goes <code>stale</code> after 30 min idle and stale clears the plan. Spike S12 sets the exact interval.</li>
+<li><strong>Stop.</strong> A PreToolUse hook checks a local timestamp and polls the network at most every 30 s. When <code>stop</code> arrives, it blocks the tool and posts a <code>response</code>.</li>
+<li><strong>End.</strong> <code>lin agent end --summary … --pr &lt;url&gt;</code> posts a <code>response</code> with the summary, the PR link and the completed plan.</li>
+</ol>
+<p><strong>What leaves the machine:</strong> plan text, tool names, repo-relative paths, phase changes and a summary. Never command text, file contents or absolute paths. A redaction pass removes stored secrets and known patterns (<code>lin_api_</code>, <code>sk-</code>, <code>ghp_</code>, <code>AKIA</code>, PEM blocks, <code>password=</code>, high-entropy strings). <code>LIN_AGENT_DRY_RUN=1</code> prints what would be sent instead of sending it. App-created sessions have a null <code>creator</code>, so the first <code>thought</code> names the human: their Linear profile if a user token exists, otherwise <code>git config user.email</code> marked "(unverified)".</p>
+
+<h3>Setup and join</h3>
+<div class="scroll"><table>
+<thead><tr><th>Who</th><th>Command</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>An admin, once per workspace</td><td><code>lin agent setup [--name "Claude Code"]</code></td><td>If spike S11 passes, the app is created programmatically through <code>oauthApplicationCreate</code> (an alpha mutation). Otherwise the command opens Linear's pre-filled creation URL, the admin clicks Create and pipes the id and secret in on stdin. It then mints a token and advises restricting team access</td></tr>
+<tr><td>An admin, sharing the secret</td><td><code>lin agent setup --reveal</code></td><td>Prints the secret only to a terminal, for a password manager. An agent's shell is not a terminal</td></tr>
+<tr><td>A member, or CI</td><td><code>lin agent join</code> (stdin), or <code>LIN_AGENT_CLIENT_ID</code> and <code>LIN_AGENT_CLIENT_SECRET</code></td><td>Mints this machine's own token. It re-mints 3 days before expiry or on a 401. No lock is needed</td></tr>
+<tr><td>Someone leaving</td><td><code>lin auth logout --agent</code></td><td>Revokes only this machine's token. To offboard someone, rotate the secret and have the remaining machines re-join</td></tr>
+</tbody></table></div>
+<p>Running <code>--name Codex</code> creates a second app, so sessions read "Claude Code" or "Codex". <strong>Quota:</strong> all runs share the app user's 5,000 requests an hour. That is about 80 parallel runs at about 60 activities per run-hour (<span class="est">estimate</span>). Linear keeps about 1,000 tokens per app, and an evicted machine re-mints on its next 401.</p>
+
+<h3>Fallback that never blocks the run</h3>
+<ol>
+<li><strong>Native session (Option A)</strong> when an agent identity exists for the issue's workspace.</li>
+<li><strong>Comment mode (Option D)</strong> when only a user token with <code>comments:create</code> exists. It posts one comment and edits it in place: a disclosure line naming the agent and the human, a plan checklist, a status line, and finally the summary and PR link. Edits are at least 60 s apart, and there are no replies, so notifications stay quiet. It needs no admin.</li>
+<li><strong>Local only</strong> when neither exists. A warning goes to stderr and the command exits 0. A problem on the Linear side never blocks the coding run.</li>
+</ol>
+
+<h3>The webhook question is still open, and spike S2/S3 settles it</h3>
+<p>Linear's docs say the session UI appears "once you subscribe to <code>AgentSessionEvent</code> webhooks", and webhook URLs must be public HTTPS. <code>lin</code> needs nothing from the webhook, but the panel may be gated on it. That is <strong>unknown</strong> until tested. The test takes half a day on day one, in the dev workspace.</p>
+<ul>
+<li>S1: does a client-credentials token return an app user?
+ <ul>
+ <li><strong>No:</strong> Option A is dead. Comment mode becomes the headline ("your agent's plan, live on the issue"). Stop here.</li>
+ <li><strong>Yes:</strong> S2 creates a session and posts a thought, plan, action and response with webhooks off.
+  <ul>
+  <li><strong>The mutations work and the panel renders:</strong> ship A with no server.</li>
+  <li><strong>The mutations fail, or no panel appears:</strong> S3 turns on "Agent session events" pointed at a logging HTTPS sink.
+   <ul>
+   <li><strong>The panel renders:</strong> re-point the webhook at a 404. If the panel still renders and Linear does not disable the webhook, ship A with any stable URL the user brings and no sink to run. If not, ship A plus C1: a stateless open-source sink (POST returns 200, no logs, no storage), pre-filled by setup, overridable with <code>--webhook-url</code>, and monitored.</li>
+   <li><strong>Still no panel:</strong> comment mode is the headline, and A ships behind <code>--experimental</code>.</li>
+   </ul></li>
+  </ul></li>
+ </ul></li>
+</ul>
+<p>Spikes on the same day: S4 (tokens coexist, revocation is per token), S7 (which user-token errors trigger comment mode), S8 (minimum scopes), S9 (<code>stop</code> through polling), S11 (programmatic app creation), S12 (stale clears the plan), S13 (noise from edits). <strong>Exit rule:</strong> if S1 passes and either S2 or S3 passes, sessions lead v1 and the demo.</p>
+
+<h3>Linear Workbench is adjacent, not overlapping</h3>
+<div class="scroll"><table>
+<thead><tr><th></th><th>Linear Workbench local agents</th><th>Trackside (<code>lin</code>)</th></tr></thead>
+<tbody>
+<tr><td>Where a run starts</td><td>Linear's desktop app</td><td>A terminal, SSH session, CI job or wrapper script</td></tr>
+<tr><td>Harnesses</td><td>Claude Code, Codex</td><td>Any harness that can run shell commands, with hooks for Claude Code</td></tr>
+<tr><td>Visibility</td><td>Private chats by default</td><td>A team-visible session on the issue</td></tr>
+<tr><td>Status and API</td><td>Opt-in beta, no public API</td><td>Linear's public Agent API, open source</td></tr>
+</tbody></table></div>
+<p>The positioning line: "Start work from Linear? Use Workbench. Start in a terminal, in CI, or with a harness Linear doesn't drive? <code>lin</code> makes that run a first-class session on the issue." Cyrus also produces native sessions, but it runs the other way (Linear to a local run after delegation) and needs a server.</p>
+</section>
+
+<section id="commands">
+<h2>Final v1 command set: 19 commands, 11 for agents</h2>
+<p>There are 19 leaf commands, down from 26 in v1. <strong>11 are agent-facing</strong> (8 work commands and 3 session commands). The other 8 are for humans and mostly run once. Principles: no prompts (missing input exits with code 2 and names the flag); <code>-</code> reads stdin; each <code>--help</code> is at most 40 lines, examples first; no <code>--all</code>; <code>--limit</code> is at most 250, with cursors; an omitted ref never means the current branch.</p>
+<div class="scroll"><table>
+<thead><tr><th>Command</th><th>Purpose and key flags</th><th>Who</th><th>Requests (warm)</th></tr></thead>
+<tbody>
+<tr><td><code>lin</code> (bare)</td><td>On a terminal: my active issues (at most 25). Otherwise: prints the primer</td><td>both</td><td>1 / 0</td></tr>
+<tr><td><code>lin issue list</code></td><td>Filters: <code>--assignee me|none|&lt;user&gt;</code>, <code>--state</code>, <code>--team</code>, <code>--label</code>, <code>--project</code>, <code>--milestone</code>, <code>--cycle</code>, <code>--priority urgent,high</code>, <code>--parent</code>, due dates, <code>--updated-since 7d</code>, <code>--search</code> (limited to 30 a minute), <code>--limit</code>, <code>--after</code></td><td>agent</td><td>1</td></tr>
+<tr><td><code>lin issue view &lt;ref&gt;</code></td><td>Relations, milestone and branch name by default. <code>--comments</code>, <code>--comments-limit</code>, <code>--sessions</code></td><td>agent</td><td>1</td></tr>
+<tr><td><code>lin issue create</code></td><td>Team, title, description (or <code>-</code>), every field, and relations</td><td>agent</td><td>1</td></tr>
+<tr><td><code>lin issue update &lt;ref&gt;…</code></td><td>Same fields, plus add/remove label, <code>--delegate</code>, <code>--duplicate-of</code>. Several refs and teams at once</td><td>agent</td><td>1, or 2 for several refs</td></tr>
+<tr><td><code>lin issue comment &lt;ref&gt;</code></td><td><code>--body &lt;md&gt;|-</code>, <code>--reply-to</code></td><td>agent</td><td>1</td></tr>
+<tr><td><code>lin issue start &lt;ref&gt;</code></td><td>Assign to me, move to the first started state, print the branch name. <code>--checkout</code></td><td>agent</td><td>1</td></tr>
+<tr><td><code>lin team [&lt;key&gt;]</code></td><td>Lists teams. With a key: states, labels, members, cycles, milestones</td><td>agent</td><td>1</td></tr>
+<tr><td><code>lin api &lt;query|-&gt;</code></td><td>Raw GraphQL. Read-only unless <code>--allow-mutation</code>. Destructive operations need terminal confirmation</td><td>agent</td><td>whatever is sent</td></tr>
+<tr><td><code>lin open &lt;ref&gt;</code></td><td>Opens the desktop app or browser. Off a terminal, prints the URL</td><td>human</td><td>&mdash;</td></tr>
+<tr><td><code>lin agent start &lt;ref&gt;</code></td><td>Creates or reuses the session (or comment). <code>--plan</code>. <code>-- &lt;cmd…&gt;</code> wraps a child process</td><td>agent/hooks</td><td>3 native / 1 comment</td></tr>
+<tr><td><code>lin agent plan &lt;step&gt;…</code></td><td>Replaces the plan. <code>--done</code>, <code>--active</code>, <code>--note</code></td><td>agent/hooks</td><td>1</td></tr>
+<tr><td><code>lin agent end</code></td><td><code>--summary</code> or <code>--error</code>, plus <code>--pr &lt;url&gt;</code></td><td>agent/hooks</td><td>1</td></tr>
+<tr><td><code>lin skill</code> / <code>skill install</code></td><td>Prints the primer (at most 500 tokens). <code>--topic agent|permissions</code>, <code>--format agents-md</code>. <code>install &lt;claude-code|codex|opencode&gt; [--session]</code></td><td>human</td><td>0</td></tr>
+<tr><td><code>lin auth login</code></td><td>PKCE, <code>--start</code>/<code>--complete</code>, <code>--with-token</code>, <code>--scopes</code>, <code>--profile</code></td><td>human</td><td>&mdash;</td></tr>
+<tr><td><code>lin auth status</code></td><td>Profile, credential source, scopes, endpoint, agent mode and the reason for it, quota</td><td>both</td><td>&mdash;</td></tr>
+<tr><td><code>lin auth logout</code></td><td><code>--agent</code>, <code>--local-only</code>, <code>--profile</code></td><td>human</td><td>&mdash;</td></tr>
+<tr><td><code>lin agent setup</code> / <code>join</code></td><td>Creates the agent app, or mints this machine's token</td><td>human</td><td>&mdash;</td></tr>
+</tbody></table></div>
+<p>A cold cache adds one metadata request when a name needs resolving. <code>--assignee me</code> needs no lookup. <strong>Global flags:</strong> <code>--json</code>, <code>--fields</code> (resolved on the server through <code>@include</code>), <code>--profile</code>, <code>--stats</code>, <code>--fresh</code>, <code>--dry-run</code>, <code>--timeout</code>, <code>--no-color</code>, <code>--debug</code>. <strong>Exit codes:</strong> 0 ok, 1 internal, 2 usage, 3 not found or not accessible, 4 auth, 5 rate-limited, 6 rejected by the API, 7 network, 8 partial, 130 interrupted. Every error has an <code>error[code]</code>, a hint and an exact <code>try:</code> command. Updating several refs runs one aliased batch per team. It is atomic only within a team, and a partial result exits with code 8.</p>
+
+<h3>Out of v1</h3>
+<ul>
+<li><strong>Moved to v1.1:</strong> <code>issue search</code> (now <code>--search</code>), <code>user list</code>, <code>project list</code>, <code>lin schema</code> (schemas ship in <code>schemas/v1/</code>), <code>lin usage</code> (now <code>skill</code>), <code>agent emit/link/log/hooks</code>, <code>auth switch</code>, per-repo profile pins, <code>--read-only</code>, <code>--insecure-storage</code>, <code>--all</code>, adaptive page sizes, the search memo, the quota file, npm, musl, Windows, shell completions, and Codex hooks.</li>
+<li><strong>Never:</strong> <code>auth token</code>, a webhook daemon, telemetry and update checks.</li>
+</ul>
+</section>
+
+<section id="benchmark">
+<h2>Benchmark plan: which interface fits which task, capped at $1,000</h2>
+<p>The plan is a small, pre-registered study graded on Linear's actual state: 36 tasks &times; 6 trials, three confirmatory arms, and a separately reported "all schemas upfront" arm. The question is <em>which interface fits which agent task, at what cost</em>, not "beat Linear's MCP". MCP is a peer: hosted, no install, OAuth, and it works in every MCP client. The README will recommend MCP wherever the data says it wins. Everything is published: the harness, arm configs, tasks, fixture, <code>tools/list</code> snapshots, raw JSONL, transcripts and the notebook.</p>
+
+<figure>
+<div class="scroll"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" role="img" aria-label="Benchmark harness: one runner drives headless Claude Code through five Phase 1 arms that differ only in Linear access, against one seeded workspace, graded on resulting state with no LLM judge, into JSONL results." font-family="Inter, system-ui, sans-serif" font-size="12" fill="currentColor">
+  <defs>
+    <marker id="bench-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+  </defs>
+
+  <!-- Runner -->
+  <rect x="20" y="150" width="120" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="80" y="178" font-size="12" font-weight="600">Runner</text>
+    <text x="80" y="196">36 tasks × 6 trials</text>
+    <text x="80" y="212">fresh HOME each</text>
+  </g>
+  <line x1="140" y1="190" x2="190" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="165" y="184" text-anchor="middle" font-size="11">prompt</text>
+
+  <!-- Claude Code -->
+  <rect x="190" y="150" width="120" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="250" y="178" font-size="12" font-weight="600">Claude Code</text>
+    <text x="250" y="196">headless (-p)</text>
+    <text x="250" y="212">pinned version</text>
+  </g>
+  <line x1="310" y1="190" x2="380" y2="190" stroke="currentColor"/>
+  <text x="345" y="184" text-anchor="middle" font-size="11">arm config</text>
+
+  <!-- Fan-out bus -->
+  <line x1="380" y1="86" x2="380" y2="294" stroke="currentColor"/>
+  <g stroke="currentColor" marker-end="url(#bench-arrow)">
+    <line x1="380" y1="86" x2="422" y2="86"/>
+    <line x1="380" y1="138" x2="422" y2="138"/>
+    <line x1="380" y1="190" x2="422" y2="190"/>
+    <line x1="380" y1="242" x2="422" y2="242"/>
+    <line x1="380" y1="294" x2="422" y2="294"/>
+  </g>
+
+  <!-- Arms -->
+  <rect x="410" y="40" width="240" height="290" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="422" y="57" font-size="11" font-weight="600">Phase 1 arms · same prompt + model</text>
+  <g fill="none" stroke="currentColor">
+    <rect x="422" y="66" width="216" height="40" rx="5"/>
+    <rect x="422" y="118" width="216" height="40" rx="5"/>
+    <rect x="422" y="170" width="216" height="40" rx="5"/>
+    <rect x="422" y="222" width="216" height="40" rx="5"/>
+    <rect x="422" y="274" width="216" height="40" rx="5" stroke-dasharray="4 3"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="530" y="83" font-weight="600">A1 · lin CLI + primer</text>
+    <text x="530" y="99" font-size="11">confirmatory · 36 × 6</text>
+    <text x="530" y="135" font-weight="600">B1 · MCP, tool search on</text>
+    <text x="530" y="151" font-size="11">confirmatory baseline</text>
+    <text x="530" y="187" font-weight="600">B4 · MCP + equal tips</text>
+    <text x="530" y="203" font-size="11">confirmatory (H1′)</text>
+    <text x="530" y="239" font-weight="600">B2 · MCP, all schemas upfront</text>
+    <text x="530" y="255" font-size="11">reported separately</text>
+    <text x="530" y="291" font-weight="600">A2 · lin, --help only</text>
+    <text x="530" y="307" font-size="11">exploratory · 36 × 3</text>
+  </g>
+
+  <!-- Merge bus -->
+  <g stroke="currentColor">
+    <line x1="638" y1="86" x2="690" y2="86"/>
+    <line x1="638" y1="138" x2="690" y2="138"/>
+    <line x1="638" y1="190" x2="690" y2="190"/>
+    <line x1="638" y1="242" x2="690" y2="242"/>
+    <line x1="638" y1="294" x2="690" y2="294"/>
+    <line x1="690" y1="86" x2="690" y2="294"/>
+  </g>
+  <line x1="690" y1="190" x2="760" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="725" y="184" text-anchor="middle" font-size="11">Linear API</text>
+
+  <!-- Workspace -->
+  <rect x="760" y="150" width="140" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="830" y="178" font-size="12" font-weight="600">acme-bench</text>
+    <text x="830" y="196">seeded test workspace</text>
+    <text x="830" y="212">~160 issues · 2 teams</text>
+  </g>
+  <line x1="900" y1="190" x2="960" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="930" y="184" text-anchor="middle" font-size="11">snapshot</text>
+
+  <!-- Grader -->
+  <rect x="960" y="150" width="130" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="1025" y="178" font-size="12" font-weight="600">State grader</text>
+    <text x="1025" y="196">no LLM judge</text>
+    <text x="1025" y="212">round-trip oracle</text>
+  </g>
+  <line x1="1025" y1="230" x2="1025" y2="355" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="1033" y="296" font-size="11">pass / fail</text>
+
+  <!-- Results -->
+  <rect x="960" y="355" width="130" height="50" rx="6" fill="none" stroke="currentColor"/>
+  <text x="1025" y="376" text-anchor="middle" font-weight="600">results.jsonl</text>
+  <text x="1025" y="393" text-anchor="middle" font-size="11">one row per trial</text>
+
+  <!-- Usage stream -->
+  <polyline points="250,230 250,380 960,380" fill="none" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="600" y="374" text-anchor="middle" font-size="11">stream-json: tokens, turns, cost</text>
+
+  <!-- Legend -->
+  <rect x="20" y="398" width="30" height="14" rx="3" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
+  <text x="58" y="409" font-size="11">exploratory arm</text>
+</svg></div>
+<figcaption>Benchmark design. Five arms run the same tasks in one pinned container, in Claude Code with Sonnet 5.5. A arms reach Linear through <code>lin</code> and a ledger proxy. B arms reach <code>mcp.linear.app</code> through an MCP proxy. Grading reads the state of the <code>acme-bench</code> workspace, not the agent's answer text.</figcaption>
+</figure>
+
+<h3>Hypotheses, tested in a fixed sequence (&alpha; = 0.05)</h3>
+<p>A claim is made only if every earlier test passed.</p>
+<ol>
+<li><strong>H2, success is not worse (A1 vs B1).</strong> The mean per-task difference in success rate. Supported if the lower bound of the 95% task-bootstrap CI is above &minus;10 pp.</li>
+<li><strong>H1, fewer input tokens (A1 vs B1).</strong> The geometric mean of per-task ratios of median total input tokens. Supported if the upper CI bound is below 1. It is gated by H2, so an arm cannot look cheap by failing early.</li>
+<li><strong>H1&prime;, fewer input tokens against documentation-equalised MCP (A1 vs B4).</strong> The headline names both baselines.</li>
+<li><strong>H3, latency is not worse (A1 vs B1).</strong> Measured from the first model request to the result. Supported if the upper CI bound is below 1.25. MCP connect time is reported separately.</li>
+</ol>
+<p><strong>Predictions that may go against us, published either way:</strong> P4, A1 takes more turns than B1. P5, tool search closes most of the schema gap (B1 is much closer to A1 than B2 is). P6, on the rich single-shot create (W02), B1 uses no more tokens than A1. P7, B4 recovers a large share of the A1&ndash;B1 gap. P8, A2 (<code>--help</code> only) succeeds less often than B1. P9, latency is roughly a tie. Public evidence so far is weak: most CLI-vs-MCP numbers come from one task and 1&ndash;3 runs. Scale Labs found frontier models roughly equal, with the CLI taking 2&ndash;3&times; more turns and running 20&ndash;40% slower.</p>
+
+<h3>Arms</h3>
+<div class="scroll"><table>
+<thead><tr><th>Arm</th><th>Linear access and instructions</th><th>Tasks &times; trials</th><th>Role</th></tr></thead>
+<tbody>
+<tr><td><strong>A1</strong></td><td><code>lin</code> plus its primer (at most 500 tokens, measured)</td><td>36 &times; 6</td><td>Confirmatory</td></tr>
+<tr><td><strong>B1</strong></td><td>MCP with Claude Code defaults (tool search on), one-line instruction</td><td>36 &times; 6</td><td>Confirmatory baseline</td></tr>
+<tr><td><strong>B4</strong></td><td>MCP plus tips within &plusmn;10% of the primer's token count, tuned equally (3 rounds &times; 20 tasks, logged)</td><td>36 &times; 6</td><td>Confirmatory (H1&prime;)</td></tr>
+<tr><td>B2</td><td>MCP with all schemas upfront (<code>ENABLE_TOOL_SEARCH=false</code>)</td><td>36 &times; 6</td><td>Reported separately. Never used for a headline ratio</td></tr>
+<tr><td>A2</td><td><code>lin</code> with <code>--help</code> only</td><td>36 &times; 3</td><td>Exploratory</td></tr>
+</tbody></table></div>
+<p>The arms differ only in their Linear access and instruction block. Every arm uses <code>--tools "Bash,Read,ToolSearch"</code> and leaves out <code>--bare</code>. This fixes benchmark blocker R04 #1: omitting <code>ToolSearch</code> silently turned B1 into B2. Automatic gates check that deferral is on in B1 and B4 and off in B2. Sentinel tasks run every 12 blocks, and MCP fingerprint hashes are taken per block.</p>
+
+<h3>Phase 1 tasks and grading</h3>
+<ul>
+<li><strong>36 tasks:</strong> Read, Write, Multi-step and Error, 9 of each. There is a public half of 20 tasks (5 per category), plus 4 sealed tasks per category. Each task is feasible through both interfaces using core capabilities only. Milestones, relations, due dates, documents, sub-issues and branch context are left to Phase 2.</li>
+<li><strong>The sealed half</strong> is written <strong>after</strong> the CLI release candidate is frozen, by someone with no CLI access. It is sealed by hash and never piloted with a CLI arm. This fixes blocker R04 #2. A pre-registered test checks for overfitting.</li>
+<li><strong>Error tasks have feasible twins</strong>, so a false-refusal rate is reported per arm.</li>
+<li><strong>Grading:</strong> checked through the API, with a Markdown round-trip oracle. The collateral check is a semantic diff that includes archived items and compares ID sets, so it catches deletes. Concurrency is 1. Success means the grader passes, nothing collateral changed, and the agent stayed on its interface.</li>
+<li><strong>Workspace:</strong> <code>acme-bench</code> on Linear Basic, with AI features off. The fixture has 2 teams, 9 members (including two Alexes), about 160 issues and about 300 comments.</li>
+</ul>
+
+<h3>Metrics</h3>
+<ul>
+<li><strong>Primary:</strong> total input tokens (input plus cache write plus cache read, from <code>modelUsage</code>, reconciled to within &plusmn;1%), success, single-session cost, and agent time.</li>
+<li><strong>Co-reported:</strong> tokens and cost per success, warm and cold cost, output tokens, peak context, turns, tool calls split into Linear operations and discovery, errors and retries, Linear requests and complexity, connect time, and the infra-failure rate.</li>
+<li><strong>An overhead table without an LLM</strong> (from <code>count_tokens</code>) and micro-benchmarks (latency, bytes, tokens, requests for <code>lin</code>, MCP, raw fetch and the SDK). These replace the CLI document's estimates.</li>
+</ul>
+
+<h3>Statistics</h3>
+<ul>
+<li><strong>The unit of analysis is the task.</strong> Percentile bootstrap over tasks (10,000 resamples), checked with a t-interval, BCa and a mixed model. If the methods disagree in sign, the claim is withheld.</li>
+<li><strong>Token power</strong> (<span class="est">assumed between-task SD &tau;</span>): at 36 tasks and &tau; = 0.8, the 95% CI on the ratio is &times;/&divide; 1.32, and the minimum detectable effect is &minus;33%. Going from 6 to 15 trials changes the SE by less than 0.01. If the pilot's &tau; is above 0.8, up to 12 tasks are added, not trials.</li>
+<li><strong>Success power:</strong> with a 10 pp margin and a true difference of 0, power is 81%. At &minus;3 pp it is 51%. With a 5 pp margin it would be 29%. If the pilot puts power below 70%, tasks are added.</li>
+<li><strong>Latency power:</strong> 81% if latency is truly equal, 37% if A1 is truly 10% slower.</li>
+<li><strong>Pre-registration on OSF</strong> before Phase 1. It records the hypotheses, frozen analysis code, the public tasks and sealed hash, the primer and tips with token counts, the release candidate SHA and the decision rules.</li>
+</ul>
+
+<h3>Budget: about $370 expected, $900 high, $1,000 hard cap</h3>
+<p class="legend">The dark bar is expected spend and the light bar is the high estimate. The totals use a $1,000 scale, and the dashed line marks the cap.</p>
+<div class="bars">
+<div class="bar-row"><span>Total, expected $370</span><div class="bar-track"><div class="bar-fill" style="width:37%"></div><div class="cap" style="left:100%"></div></div></div>
+<div class="bar-row"><span>Total, high $900</span><div class="bar-track"><div class="bar-fill soft" style="width:90%"></div><div class="cap" style="left:100%"></div></div></div>
+</div>
+<p class="legend">Line items use a $350 scale. Each row shows expected and high spend, and the number of runs.</p>
+<div class="bars">
+<div class="bar-row"><span>Phase 1 A1, B1, B4 (648 runs): $130 / $324</span><div class="bar-track"><div class="bar-fill soft" style="width:92.6%"></div><div class="bar-fill" style="width:37.1%"></div></div></div>
+<div class="bar-row"><span>Phase 1 B2 (216): $65 / $151</span><div class="bar-track"><div class="bar-fill soft" style="width:43.1%"></div><div class="bar-fill" style="width:18.6%"></div></div></div>
+<div class="bar-row"><span>Pilot, public half (220): $45 / $110</span><div class="bar-track"><div class="bar-fill soft" style="width:31.4%"></div><div class="bar-fill" style="width:12.9%"></div></div></div>
+<div class="bar-row"><span>Phase 0 development and gates (150): $30 / $75</span><div class="bar-track"><div class="bar-fill soft" style="width:21.4%"></div><div class="bar-fill" style="width:8.6%"></div></div></div>
+<div class="bar-row"><span>Equal tuning (120): $24 / $60</span><div class="bar-track"><div class="bar-fill soft" style="width:17.1%"></div><div class="bar-fill" style="width:6.9%"></div></div></div>
+<div class="bar-row"><span>Agent-session evaluation (100): $25 / $60</span><div class="bar-track"><div class="bar-fill soft" style="width:17.1%"></div><div class="bar-fill" style="width:7.1%"></div></div></div>
+<div class="bar-row"><span>Phase 1 A2 (108): $22 / $54</span><div class="bar-track"><div class="bar-fill soft" style="width:15.4%"></div><div class="bar-fill" style="width:6.3%"></div></div></div>
+<div class="bar-row"><span>Infra retries, 10% (~110): $22 / $53</span><div class="bar-track"><div class="bar-fill soft" style="width:15.1%"></div><div class="bar-fill" style="width:6.3%"></div></div></div>
+<div class="bar-row"><span>Sentinels (90): $5 / $10</span><div class="bar-track"><div class="bar-fill soft" style="width:2.9%"></div><div class="bar-fill" style="width:1.4%"></div></div></div>
+</div>
+<ul>
+<li>About 1,760 runs in total, at an assumed $0.20 per run expected and $0.50 high ($0.30 and $0.70 for B2). <span class="est">All estimates.</span> The runner's meter enforces the cap, not <code>--max-budget-usd</code>, which can overshoot.</li>
+<li><strong>Cut order</strong> if the meter forecasts an overrun at the pilot or the 50% mark: the agent-session evaluation goes first, then A2, then B2 drops to 3 trials. A1, B1 and B4 are never cut.</li>
+<li>Costs outside the model: Linear Basic for a month (about $90&ndash;130) and a VM for about 2 weeks (about $40). Phase 2 is budgeted separately: $500&ndash;900 of Anthropic spend plus $50&ndash;150 of OpenAI spend.</li>
+<li><strong>Time and quota:</strong> the pilot takes about 8 h. Phase 1 is about 1,100 runs at about 130 s each, roughly 40&ndash;48 h, inside a 5-day window. Agent traffic uses about 10% of the per-user request quota and harness traffic about 24%. The complexity target is 25K points or fewer per trial, to be measured in Phase 0.</li>
+</ul>
+
+<h3>Threats to validity</h3>
+<ul>
+<li><strong>A moving baseline.</strong> <code>mcp.linear.app</code> changes roughly weekly, from 23 tools to 78 so far. Each block is fingerprinted, and the write-up calls it a "reproducible harness, non-reproducible remote baseline". A drift rerun follows 4&ndash;6 weeks later.</li>
+<li><strong>A strawman baseline.</strong> Tool search stays on in B1, and B2 is never used for a headline number.</li>
+<li><strong>Author bias.</strong> The sealed half has an independent author. Predicted winners are tagged by someone else. A vocabulary audit checks that prompts do not leak <code>lin</code>'s terms. The normaliser is tested on outputs from both arms.</li>
+<li><strong>Unequal effort.</strong> B4 gets the same logged tuning budget as the primer, and Linear may write the tips.</li>
+<li><strong>Task mix.</strong> The estimand depends on the tasks we chose. Categories are weighted equally, and external tasks are reported as their own subset.</li>
+<li><strong>Scope of the claims.</strong> Results apply only to the tested combination of interface, harness and model. There is no LLM judge, and OAuth quotas are not exercised.</li>
+<li><strong>Infrastructure.</strong> Plain-http loopback MCP URLs are undocumented and get tested in Phase 0, with a TLS proxy as the fallback. Infra failures are handled the same way for every arm.</li>
+</ul>
+</section>
+
+<section id="milestones">
+<h2>Milestones: 36 days for the CLI, about 11 weeks with the benchmark</h2>
+<p>One engineer, working in focused engineer-days (<span class="est">estimates</span>). The bars run sequentially on a 36-day scale. The order is set so the benchmark primer is frozen by about day 16, and the agent work and the harness can then proceed in parallel.</p>
+<div class="bars gantt">
+<div class="bar-row"><span>M0 spikes, 3 d</span><div class="bar-track"><div class="bar-fill" style="left:0;width:8.33%"></div></div></div>
+<div class="bar-row"><span>M1 transport, list/view, api, trace, 5 d</span><div class="bar-track"><div class="bar-fill" style="left:8.33%;width:13.89%"></div></div></div>
+<div class="bar-row"><span>M3 issue workflow, 6 d</span><div class="bar-track"><div class="bar-fill" style="left:22.22%;width:16.67%"></div></div></div>
+<div class="bar-row"><span>M4a skill, schemas, contract v0, 2 d</span><div class="bar-track"><div class="bar-fill" style="left:38.89%;width:5.56%"></div></div></div>
+<div class="bar-row"><span>M4b agent sessions, 7 d</span><div class="bar-track"><div class="bar-fill" style="left:44.44%;width:19.44%"></div></div></div>
+<div class="bar-row"><span>M2 PKCE, lock, logout, 4 d</span><div class="bar-track"><div class="bar-fill" style="left:63.89%;width:11.11%"></div></div></div>
+<div class="bar-row"><span>M5 signing, install, README, 3 d</span><div class="bar-track"><div class="bar-fill" style="left:75%;width:8.33%"></div></div></div>
+<div class="bar-row"><span>Buffer (20%), 6 d</span><div class="bar-track"><div class="bar-fill soft" style="left:83.33%;width:16.67%"></div></div></div>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Milestone</th><th>Exit criterion</th></tr></thead>
+<tbody>
+<tr><td>M0 (3 d)</td><td>Spike report, with the webhook branch chosen. Developer ID enrolment and OAuth app registration on day 0</td></tr>
+<tr><td>M1 (5 d)</td><td><code>issue list</code> takes 1 request, and real <code>X-Complexity</code> is recorded</td></tr>
+<tr><td>M3 (6 d)</td><td>The issue workflow passes in replay and in a live smoke test</td></tr>
+<tr><td>M4a (2 d)</td><td><strong>Contract v0 frozen</strong> at about day 16. The benchmark pilot can start</td></tr>
+<tr><td>M4b (7 d, +1 if a sink is needed)</td><td>A Claude Code run and a CI <code>codex exec</code> run both show live sessions. Comment mode works with no app</td></tr>
+<tr><td>M2 (4 d)</td><td>A 20-process race test passes, including a slow server, a killed lock holder and a failed keychain write</td></tr>
+<tr><td>M5 (3 d)</td><td><code>brew install</code>, then login, then the first session, in under 2 minutes. The release candidate is tagged</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>30 days plus a 6-day buffer = 36 days, about 7&ndash;8 weeks</strong></td></tr>
+</tbody></table></div>
+<p><strong>Combined critical path (solo), about 11 weeks:</strong> M0, M1, M3, then M4a (weeks 3&ndash;4). The harness is built during M4b and M2. Then come the public-half pilot, M5 and the release candidate, pre-registration, Phase 1, analysis, draft results to Linear (at least 2 weeks before publishing), and publication. The drift rerun comes 4&ndash;6 weeks later. <strong>Demo assets:</strong> a 60-second cold open on the Linear UI (the session panel fills in beside Claude Code, then a CI run), the comment-mode fallback, a 30-second GIF, a 90-second video and the article.</p>
+</section>
+
+<section id="risks">
+<h2>Risks and open questions: the webhook is the biggest unknown</h2>
+<div class="scroll"><table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>The session UI needs a webhook (S2/S3)</td><td>The decision tree above. In the worst case, comment mode is the headline</td></tr>
+<tr><td>Client-credentials tokens do not yield an app user (S1)</td><td>Option A is dead, and comment mode leads. Found on day one, before any build</td></tr>
+<tr><td>Admin friction blocks trials</td><td>Comment mode works on day one. Setup is one click (manifest) or zero clicks (if S11 passes)</td></tr>
+<tr><td>Linear or schpet/linear-cli ships terminal-started sessions</td><td>This is prior art, open source on the public API. Re-check before publishing</td></tr>
+<tr><td>Claude Code hook events change</td><td>The phase plan and explicit commands do not depend on hooks. Spike X12 pins versions. The SessionEnd event name is still to be verified</td></tr>
+<tr><td>The shared app-user quota (5,000 an hour)</td><td>Activity throttled to at least 30 s apart, and stop-polling is bounded</td></tr>
+<tr><td>Unverified API facts</td><td>14 M0 spikes (X1&ndash;X14), each with a fallback</td></tr>
+<tr><td>The MCP baseline drifts while the benchmark runs</td><td>Per-block fingerprints. A block is invalidated and rerun if the fingerprint changes mid-block</td></tr>
+<tr><td>The benchmark overspends</td><td>A $1,000 hard cap metered by the runner, with a cut order set in advance</td></tr>
+</tbody></table></div>
+
+<h3>Open questions</h3>
+<ul>
+<li><strong>Agent platform, all [UNVERIFIED]:</strong> whether a third-party app may call <code>oauthApplicationCreate</code> (S11). Whether the 10-second "unresponsive" rule applies to proactive sessions; probably not. Whether an <code>actor=user</code> OAuth token is refused for activities (S7). How subscriptions authenticate. Whether a user token can read other apps' sessions (X11).</li>
+<li><strong>API:</strong> real <code>X-Complexity</code> on authenticated responses (X4). The effect of <code>@include</code> on complexity (X6). The error on a duplicate client <code>id</code> (X5). Whether search covers descriptions, the default state on create, and the compressed binary size (X14).</li>
+<li><strong>Auth and distribution:</strong> exact-port loopback redirects (X1). Linear's third-party approval gate (X2). Concurrent refresh and second-machine re-login (X7, X8). Notarisation with minimum entitlements from CI (X9). The desktop URL scheme (X13).</li>
+<li><strong>Naming:</strong> whether <code>trackside</code>, <code>runside</code> and <code>sessionline</code> are available is unchecked. Linear's brand guidelines need reading before publishing.</li>
+</ul>
+
+<h3>Inconsistencies still left between the two v2 documents</h3>
+<p>These are small, but each should be fixed on paper before contract v0:</p>
+<ul>
+<li><strong>Primer command.</strong> The CLI uses <code>lin skill</code> with no flags and drops <code>lin usage</code>. The benchmark still says <code>lin skill print</code>, keeps <code>lin usage</code> as a subset, and uses <code>skill print --agents-md</code> for Codex, where the CLI has <code>--format agents-md</code>. The discovery <code>cmd</code> sets differ too: CLI {root, skill, help}, benchmark {help, usage, skill.print}.</li>
+<li><strong>Task split and sealing time.</strong> The CLI's freeze timeline says 17 public tasks and 17 held-out tasks, sealed by hash at M4a. The benchmark says 20 public and 16 sealed, written <em>after</em> the release candidate freeze.</li>
+<li><strong>Version JSON.</strong> The CLI says <code>gitSha</code>, the benchmark's C6 says <code>buildSha</code>, and C6 leaves out <code>outputSchema</code>.</li>
+<li><strong>State directory.</strong> The CLI adds <code>LIN_STATE_DIR</code>, but the benchmark's C4 lists only the cache and config directories.</li>
+</ul>
+</section>
+
+<section id="reviews">
+<h2>Review trail: 5 blockers raised, all resolved on paper</h2>
+<p>Five reviews of the v1 proposals, all dated 2026-12-12. Both v2 documents open with a table mapping each finding to its resolution.</p>
+<div class="scroll"><table>
+<thead><tr><th>Review</th><th>Verdict</th><th>Blockers / majors / minors</th><th>Resolution in v2</th></tr></thead>
+<tbody>
+<tr><td>01 CLI, technical</td><td>Ready with changes. Agent mode not ready</td><td>1 / 6 / 7</td><td>The agent identity blocker is fixed by Option A, with per-machine client-credentials tokens, setup/join, comment fallback and the spike decision tree. Also: two-phase headless login, an honest numbers table, three plan sources, cross-team batches, scope cut from 26 to 19 commands with a 20% buffer</td></tr>
+<tr><td>02 CLI, product</td><td>The engineering is strong, the product is blurry, and the best idea is buried</td><td>0 / 8 / 10</td><td>The pitch and demo lead with sessions (D1). Name changed to Trackside / <code>lin</code> with "unofficial" labels. Novelty table corrected (joa23, linctl, Cyrus, Workbench). Benchmark framed as complementary. Demo opens cold on the Linear UI. Linear field names adopted</td></tr>
+<tr><td>03 CLI, security</td><td>Approve with changes. Two blockers before M2/M3</td><td>2 / 8 / 8</td><td>B1: keychain writes via <code>security -X &lt;hex&gt;</code>, validated and fuzzed. B2: scope is the boundary, <code>lin api</code> is read-only by default, destructive operations need terminal confirmation, plus an agent-token allowlist. Also: narrower scopes, binding to <code>127.0.0.1</code>, a lease lock, tombstone logout, redaction, minimum entitlements</td></tr>
+<tr><td>04 Benchmark, methodology</td><td>Not ready to run as written. Fixable</td><td>2 / 12 / 12</td><td>ToolSearch is kept in every arm and <code>--bare</code> dropped. The sealed half is written after the release candidate freeze. Task is the unit of analysis, with honest power tables. Fixed test sequence. Collateral check catches deletes. Scope cut to the minimal credible study and the budget rebuilt</td></tr>
+<tr><td>05 Cross-proposal consistency</td><td>Fit in spirit, not in the letter. Fixable on paper</td><td>No severities. 23 mismatches; 5 of 9 benchmark requirements and 9 of 34 tasks mismatched</td><td>A shared contract table (<code>LIN_TRACE_FILE</code>, <code>LIN_API_URL</code>, <code>LIN_*_DIR</code>). One freeze timeline. The primer ships in M4a. Separate workspaces. The release candidate is the benchmarked binary. Tasks rewritten to core capabilities. A few naming gaps remain (see Risks)</td></tr>
+</tbody></table></div>
+<p>Across all five reviews, the totals are 5 blockers, 34 majors and 37 minors, with every blocker resolved on paper. Rejected or modified suggestions are recorded too: pre-seeding MCP's tool cache was rejected as nondeterministic, adding CLI flags just for benchmark tasks was rejected, a per-call stderr warning for <code>LIN_API_URL</code> was rejected as noise, and B2 runs 6 trials rather than 3.</p>
+</section>
+
+<section id="sources">
+<h2>Source files: three primary documents, two research files, five reviews</h2>
+<p>Paths are relative to <code>docs/</code>.</p>
+<ul class="files">
+<li>DECISIONS.md</li>
+<li>proposal/01-cli-proposal.md (v2)</li>
+<li>proposal/02-benchmark-proposal.md (v2)</li>
+<li>research/README.md (index and synthesis of reports 01&ndash;09)</li>
+<li>research/10-agent-session-feasibility.md</li>
+<li>review/01-cli-review-technical.md</li>
+<li>review/02-cli-review-product.md</li>
+<li>review/03-cli-review-security.md</li>
+<li>review/04-benchmark-review-methodology.md</li>
+<li>review/05-cross-proposal-consistency.md</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" role="img" aria-label="Benchmark harness: one runner drives headless Claude Code through five Phase 1 arms that differ only in Linear access, against one seeded workspace, graded on resulting state with no LLM judge, into JSONL results." font-family="Inter, system-ui, sans-serif" font-size="12" fill="currentColor">
+  <defs>
+    <marker id="bench-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+  </defs>
+
+  <!-- Runner -->
+  <rect x="20" y="150" width="120" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="80" y="178" font-size="12" font-weight="600">Runner</text>
+    <text x="80" y="196">36 tasks × 6 trials</text>
+    <text x="80" y="212">fresh HOME each</text>
+  </g>
+  <line x1="140" y1="190" x2="190" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="165" y="184" text-anchor="middle" font-size="11">prompt</text>
+
+  <!-- Claude Code -->
+  <rect x="190" y="150" width="120" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="250" y="178" font-size="12" font-weight="600">Claude Code</text>
+    <text x="250" y="196">headless (-p)</text>
+    <text x="250" y="212">pinned version</text>
+  </g>
+  <line x1="310" y1="190" x2="380" y2="190" stroke="currentColor"/>
+  <text x="345" y="184" text-anchor="middle" font-size="11">arm config</text>
+
+  <!-- Fan-out bus -->
+  <line x1="380" y1="86" x2="380" y2="294" stroke="currentColor"/>
+  <g stroke="currentColor" marker-end="url(#bench-arrow)">
+    <line x1="380" y1="86" x2="422" y2="86"/>
+    <line x1="380" y1="138" x2="422" y2="138"/>
+    <line x1="380" y1="190" x2="422" y2="190"/>
+    <line x1="380" y1="242" x2="422" y2="242"/>
+    <line x1="380" y1="294" x2="422" y2="294"/>
+  </g>
+
+  <!-- Arms -->
+  <rect x="410" y="40" width="240" height="290" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="422" y="57" font-size="11" font-weight="600">Phase 1 arms · same prompt + model</text>
+  <g fill="none" stroke="currentColor">
+    <rect x="422" y="66" width="216" height="40" rx="5"/>
+    <rect x="422" y="118" width="216" height="40" rx="5"/>
+    <rect x="422" y="170" width="216" height="40" rx="5"/>
+    <rect x="422" y="222" width="216" height="40" rx="5"/>
+    <rect x="422" y="274" width="216" height="40" rx="5" stroke-dasharray="4 3"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="530" y="83" font-weight="600">A1 · lin CLI + primer</text>
+    <text x="530" y="99" font-size="11">confirmatory · 36 × 6</text>
+    <text x="530" y="135" font-weight="600">B1 · MCP, tool search on</text>
+    <text x="530" y="151" font-size="11">confirmatory baseline</text>
+    <text x="530" y="187" font-weight="600">B4 · MCP + equal tips</text>
+    <text x="530" y="203" font-size="11">confirmatory (H1′)</text>
+    <text x="530" y="239" font-weight="600">B2 · MCP, all schemas upfront</text>
+    <text x="530" y="255" font-size="11">reported separately</text>
+    <text x="530" y="291" font-weight="600">A2 · lin, --help only</text>
+    <text x="530" y="307" font-size="11">exploratory · 36 × 3</text>
+  </g>
+
+  <!-- Merge bus -->
+  <g stroke="currentColor">
+    <line x1="638" y1="86" x2="690" y2="86"/>
+    <line x1="638" y1="138" x2="690" y2="138"/>
+    <line x1="638" y1="190" x2="690" y2="190"/>
+    <line x1="638" y1="242" x2="690" y2="242"/>
+    <line x1="638" y1="294" x2="690" y2="294"/>
+    <line x1="690" y1="86" x2="690" y2="294"/>
+  </g>
+  <line x1="690" y1="190" x2="760" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="725" y="184" text-anchor="middle" font-size="11">Linear API</text>
+
+  <!-- Workspace -->
+  <rect x="760" y="150" width="140" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="830" y="178" font-size="12" font-weight="600">acme-bench</text>
+    <text x="830" y="196">seeded test workspace</text>
+    <text x="830" y="212">~160 issues · 2 teams</text>
+  </g>
+  <line x1="900" y1="190" x2="960" y2="190" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="930" y="184" text-anchor="middle" font-size="11">snapshot</text>
+
+  <!-- Grader -->
+  <rect x="960" y="150" width="130" height="80" rx="6" fill="none" stroke="currentColor"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="1025" y="178" font-size="12" font-weight="600">State grader</text>
+    <text x="1025" y="196">no LLM judge</text>
+    <text x="1025" y="212">round-trip oracle</text>
+  </g>
+  <line x1="1025" y1="230" x2="1025" y2="355" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="1033" y="296" font-size="11">pass / fail</text>
+
+  <!-- Results -->
+  <rect x="960" y="355" width="130" height="50" rx="6" fill="none" stroke="currentColor"/>
+  <text x="1025" y="376" text-anchor="middle" font-weight="600">results.jsonl</text>
+  <text x="1025" y="393" text-anchor="middle" font-size="11">one row per trial</text>
+
+  <!-- Usage stream -->
+  <polyline points="250,230 250,380 960,380" fill="none" stroke="currentColor" marker-end="url(#bench-arrow)"/>
+  <text x="600" y="374" text-anchor="middle" font-size="11">stream-json: tokens, turns, cost</text>
+
+  <!-- Legend -->
+  <rect x="20" y="398" width="30" height="14" rx="3" fill="none" stroke="currentColor" stroke-dasharray="4 3"/>
+  <text x="58" y="409" font-size="11">exploratory arm</text>
+</svg>

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1150 670" role="img" aria-label="System design: lin is a local CLI that talks straight to Linear's GraphQL API; the only hosted piece is an optional stateless webhook sink, needed only if the day-one spike requires it." font-family="Inter, system-ui, sans-serif" font-size="12" fill="currentColor">
+  <defs>
+    <marker id="sys-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+    <marker id="sys-arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#238f89"/></marker>
+  </defs>
+
+  <!-- Groups -->
+  <rect x="20" y="40" width="310" height="390" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="36" y="60" font-weight="600">Developer machine</text>
+  <rect x="40" y="140" width="280" height="270" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="56" y="158" font-weight="600" font-family="ui-monospace, Menlo, monospace">lin CLI</text>
+  <rect x="620" y="40" width="516" height="390" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45"/>
+  <text x="636" y="60" font-weight="600">Linear cloud</text>
+
+  <!-- Developer machine -->
+  <rect x="40" y="72" width="280" height="44" rx="6" fill="none" stroke="currentColor"/>
+  <text x="180" y="90" text-anchor="middle" font-weight="600">Coding agents</text>
+  <text x="180" y="106" text-anchor="middle" font-size="11">Claude Code · Codex · OpenCode</text>
+  <line x1="180" y1="116" x2="180" y2="140" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="188" y="132" font-size="11">shell exec</text>
+
+  <g fill="none" stroke="currentColor">
+    <rect x="60" y="166" width="240" height="32" rx="5"/>
+    <rect x="60" y="216" width="240" height="32" rx="5"/>
+    <rect x="60" y="266" width="240" height="32" rx="5"/>
+    <rect x="60" y="366" width="240" height="32" rx="5"/>
+  </g>
+  <rect x="60" y="316" width="240" height="32" rx="5" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle">
+    <text x="180" y="186">auth + OS keychain</text>
+    <text x="180" y="236">commands</text>
+    <text x="180" y="286" font-size="11">GraphQL client · complexity budgets</text>
+    <text x="180" y="336" fill="#238f89" font-weight="600">agent-session module</text>
+    <text x="180" y="386">trace file (local JSONL)</text>
+  </g>
+
+  <!-- Browser (PKCE) -->
+  <rect x="430" y="166" width="100" height="32" rx="5" fill="none" stroke="currentColor"/>
+  <text x="480" y="186" text-anchor="middle">Browser</text>
+  <line x1="300" y1="182" x2="430" y2="182" stroke="currentColor" marker-start="url(#sys-arrow)" marker-end="url(#sys-arrow)"/>
+  <text x="380" y="176" text-anchor="middle" font-size="11">127.0.0.1 loopback</text>
+  <line x1="530" y1="182" x2="660" y2="182" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="575" y="176" text-anchor="middle" font-size="11">PKCE login</text>
+
+  <!-- Linear cloud: left column -->
+  <g fill="none" stroke="currentColor">
+    <rect x="660" y="166" width="260" height="32" rx="5"/>
+    <rect x="660" y="266" width="260" height="32" rx="5"/>
+  </g>
+  <rect x="660" y="316" width="260" height="32" rx="5" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle">
+    <text x="790" y="186">OAuth server</text>
+    <text x="790" y="286">GraphQL API · api.linear.app</text>
+    <text x="790" y="336" fill="#238f89" font-weight="600" font-size="11">Agent sessions + activities on issues</text>
+  </g>
+
+  <!-- Linear cloud: right column -->
+  <g opacity="0.6">
+    <rect x="970" y="72" width="150" height="60" rx="5" fill="none" stroke="currentColor"/>
+    <text x="1045" y="92" text-anchor="middle">Official MCP server</text>
+    <text x="1045" y="108" text-anchor="middle" font-size="11">mcp.linear.app</text>
+    <text x="1045" y="123" text-anchor="middle" font-size="11">context only</text>
+  </g>
+  <rect x="970" y="166" width="150" height="182" rx="6" fill="none" stroke="#238f89" stroke-width="1.75"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="1045" y="236" font-size="12" font-weight="600" fill="#238f89">Private agent app</text>
+    <text x="1045" y="254">one per workspace</text>
+    <text x="1045" y="272">admin creates once</text>
+    <text x="1045" y="290">client_id + secret</text>
+  </g>
+  <line x1="920" y1="182" x2="970" y2="182" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="945" y="176" text-anchor="middle" font-size="11">mints</text>
+  <line x1="970" y1="332" x2="920" y2="332" stroke="#238f89" stroke-width="1.5" marker-end="url(#sys-arrow-teal)"/>
+  <text x="945" y="326" text-anchor="middle" font-size="11" fill="#238f89">owns</text>
+
+  <!-- CLI to cloud -->
+  <line x1="300" y1="282" x2="660" y2="282" stroke="currentColor" marker-start="url(#sys-arrow)" marker-end="url(#sys-arrow)"/>
+  <text x="480" y="276" text-anchor="middle" font-size="11">GraphQL / HTTPS</text>
+  <line x1="300" y1="332" x2="660" y2="332" stroke="#238f89" stroke-width="1.75" marker-end="url(#sys-arrow-teal)"/>
+  <text x="480" y="326" text-anchor="middle" font-size="11" fill="#238f89" font-weight="600">agentActivityCreate</text>
+  <text x="480" y="348" text-anchor="middle" font-size="11" fill="#238f89">as app (client_credentials)</text>
+
+  <!-- Optional hosted webhook sink -->
+  <line x1="790" y1="348" x2="790" y2="470" stroke="#238f89" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#sys-arrow-teal)"/>
+  <text x="800" y="405" font-size="11" fill="#238f89">AgentSessionEvent webhook</text>
+  <rect x="680" y="470" width="220" height="62" rx="6" fill="none" stroke="#238f89" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <g text-anchor="middle" font-size="11">
+    <text x="790" y="489" font-size="12" font-weight="600">Webhook sink · returns 200</text>
+    <text x="790" y="506">stateless · only hosted service</text>
+    <text x="790" y="522">only if day-one spike requires</text>
+  </g>
+
+  <!-- CI runner -->
+  <rect x="20" y="570" width="310" height="50" rx="8" fill="none" stroke="currentColor"/>
+  <text x="175" y="591" text-anchor="middle" font-weight="600">CI runner</text>
+  <text x="175" y="608" text-anchor="middle" font-size="11">lin, no browser, no refresh token</text>
+  <polyline points="330,595 1045,595 1045,348" fill="none" stroke="currentColor" marker-end="url(#sys-arrow)"/>
+  <text x="560" y="589" text-anchor="middle" font-size="11">client_credentials token (30 d)</text>
+
+  <!-- Legend -->
+  <line x1="380" y1="646" x2="410" y2="646" stroke="#238f89" stroke-width="1.75"/>
+  <text x="418" y="650" font-size="11">agent-session path</text>
+  <rect x="560" y="639" width="30" height="14" rx="3" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+  <text x="598" y="650" font-size="11">conditional / optional</text>
+  <rect x="760" y="639" width="30" height="14" rx="3" fill="none" stroke="currentColor" opacity="0.6"/>
+  <text x="798" y="650" font-size="11" opacity="0.6">context, not used by lin</text>
+</svg>
