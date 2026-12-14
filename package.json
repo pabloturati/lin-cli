@@ -1,0 +1,21 @@
+{
+  "name": "trackside",
+  "version": "0.1.0",
+  "private": true,
+  "description": "lin: an unofficial, agent-first CLI for Linear (proof of concept)",
+  "type": "module",
+  "bin": {
+    "lin": "./bin/lin"
+  },
+  "scripts": {
+    "lin": "bun src/main.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build": "bun build src/main.ts --compile --bytecode --outfile bin/lin"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
