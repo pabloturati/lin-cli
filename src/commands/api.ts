@@ -174,6 +174,6 @@ This is a speed bump, not a security boundary (a fake terminal passes it): your 
     if (c.destructive.length || c.sensitive.length) await confirmDestructive(c);
 
     const data = await ctx.client.request<unknown>(source, vars, { operationName, mutation: c.kind === "mutation" });
-    ctx.out.line(process.stdout.isTTY ? JSON.stringify(data, null, 2) : JSON.stringify(data));
+    ctx.out.json(data, process.stdout.isTTY ? 2 : undefined);
   },
 };

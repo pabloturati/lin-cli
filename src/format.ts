@@ -78,9 +78,11 @@ export function issueBlock(i: IssueNode): string {
   }
   lines.push(`branch: ${i.branchName}`, `url: ${i.url}`, `created ${date(i.createdAt)}   updated ${date(i.updatedAt)}`);
   const out = lines.filter(Boolean);
-  if (i.description) out.push("", "--- description ---", i.description.trimEnd());
+  // Bodies are indented, so text in them can never pass for a `--- comment … ---` delimiter (security L6).
+  const body = (s: string) => s.trimEnd().replace(/^/gm, "  ");
+  if (i.description) out.push("", "--- description ---", body(i.description));
   for (const c of i.comments?.nodes ?? []) {
-    out.push("", `--- comment ${c.id} by ${c.user?.displayName ?? "unknown"} on ${date(c.createdAt)} ---`, c.body.trimEnd());
+    out.push("", `--- comment ${c.id} by ${c.user?.displayName ?? "unknown"} on ${date(c.createdAt)} ---`, body(c.body));
   }
   return out.join("\n");
 }

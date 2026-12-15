@@ -25,7 +25,10 @@ export const team: Command = {
     if (rest.length) throw usage(`unexpected argument: ${rest[0]}`);
     if (!key) {
       const d = await ctx.client.request<{ teams: { nodes: { id: string; key: string; name: string }[] } }>(TEAMS);
-      for (const t of d.teams.nodes) ctx.out.line(ctx.json ? JSON.stringify(t) : `${t.key}  ${t.name}`);
+      for (const t of d.teams.nodes) {
+        if (ctx.json) ctx.out.json(t);
+        else ctx.out.line(`${t.key}  ${t.name}`);
+      }
       return;
     }
     const d = await ctx.client.request<{ teams: { nodes: TeamDetail[] } }>(TEAM_DETAIL, { key });
