@@ -19,7 +19,8 @@ import { pick, selectFields, type FieldSelection } from "../fields.ts";
 import { issueBlock, issueJson, issueLine } from "../format.ts";
 import type { IssueCreateInput, IssueFilter, IssueRelationCreateInput, IssueUpdateInput } from "../gql/graphql.ts";
 import { calendarDate, isUuid, priorities, priority, since, teamKeyOf } from "../refs.ts";
-import { stateFilter } from "../resolve.ts";
+import { ListNames } from "../list-names.ts";
+import { STATE_KEYWORDS } from "../resolve.ts";
 import { Teams, type TeamInfo } from "../team-info.ts";
 
 const MAX_LIMIT = 250;
@@ -91,19 +92,32 @@ Flags:
     const v = (k: string) => str(args.values[k]);
     const filter: IssueFilter = {};
     const and: IssueFilter[] = [];
-    if (v("assignee")) filter.assignee = assigneeFilter(v("assignee")!);
-    if (v("state")) filter.state = stateFilter(v("state")!);
-    if (v("team")) filter.team = { key: { eqIgnoreCase: v("team")! } };
-    for (const l of list(args.values.label)) {
-      if (isNone(l)) and.push({ labels: { length: { eq: 0 } } });
-      else and.push({ labels: { some: { name: { eqIgnoreCase: l } } } });
-    }
+    const team = v("team")?.trim().toUpperCase();
+    const state = v("state");
+    const labels = list(args.values.label);
     const p = v("project");
-    if (p) filter.project = isNone(p) ? { null: true } : { name: { eqIgnoreCase: p } };
     const m = v("milestone");
-    if (m) filter.projectMilestone = isNone(m) ? { null: true } : { name: { eqIgnoreCase: m } };
+    // Names resolve like they do for writes (exact, then unique prefix), from one cached source.
+    const names = new ListNames(ctx, team);
+    const named = (x: string | undefined) => x !== undefined && !isNone(x);
+    await names.prepare([
+      ...(state !== undefined && !STATE_KEYWORDS.has(state.trim().toLowerCase()) ? (["states"] as const) : []),
+      ...(labels.some((l) => !isNone(l)) ? (["labels"] as const) : []),
+      ...(named(p) ? (["projects"] as const) : []),
+      ...(named(m) ? (["milestones"] as const) : []),
+    ]);
+    if (v("assignee")) filter.assignee = assigneeFilter(v("assignee")!);
+    if (state !== undefined) filter.state = await names.state(state);
+    if (team) filter.team = { key: { eqIgnoreCase: team } };
+    for (const l of labels) and.push(isNone(l) ? { labels: { length: { eq: 0 } } } : await names.label(l));
+    const project = named(p) ? await names.project(p!) : undefined;
+    if (p) filter.project = project === undefined ? { null: true } : { name: { eqIgnoreCase: project } };
+    if (m) filter.projectMilestone = isNone(m) ? { null: true } : { name: { eqIgnoreCase: await names.milestone(m, project) } };
     const c = v("cycle");
-    if (c) filter.cycle = cycleFilter(c);
+    if (c) filter.cycle = cycleFilter(c, team);
+    if (names.unresolved.length) {
+      process.stderr.write(`note: ${names.unresolved.join(", ")}: more than lin loads, so matched by exact name on Linear\n`);
+    }
     if (v("priority")) filter.priority = { in: priorities(v("priority")!) };
     const parent = v("parent");
     if (parent) filter.parent = isNone(parent) ? { null: true } : { id: { eq: await resolveRef(ctx, parent) } };
@@ -147,14 +161,18 @@ Flags:
   },
 };
 
-function cycleFilter(raw: string): IssueFilter["cycle"] {
+function cycleFilter(raw: string, team: string | undefined): IssueFilter["cycle"] {
   const v = raw.trim().toLowerCase();
   // An issue's cycle belongs to its own team, so "current" means "in its team's active cycle" without a team key.
   if (v === "current") return { isActive: { eq: true } };
   if (v === "next") return { isNext: { eq: true } };
   if (v === "none") return { null: true };
   const n = Number(v);
-  if (Number.isInteger(n) && n > 0) return { number: { eq: n } };
+  if (Number.isInteger(n) && n > 0) {
+    // Cycle numbers repeat across teams: a number alone would match cycle n of every team.
+    if (!team) throw usage(`--cycle ${n} needs --team`, "cycle numbers are per team; or use --cycle current|next");
+    return { number: { eq: n } };
+  }
   throw new LinError("unknown_cycle", EXIT.usage, `not a cycle: ${raw}`, "valid: current, next, none or a cycle number", {
     candidates: ["current", "next", "none"],
   });

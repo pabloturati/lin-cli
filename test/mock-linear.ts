@@ -5,7 +5,16 @@
  * sends the same rate-limit and complexity headers Linear does, so tests can check the trace too.
  */
 import { createMockOAuth } from "./mock-oauth.ts";
-import { Kind, parse, type FieldNode, type OperationDefinitionNode, type ValueNode } from "graphql";
+import {
+  Kind,
+  parse,
+  type FieldNode,
+  type FragmentDefinitionNode,
+  type OperationDefinitionNode,
+  type SelectionNode,
+  type SelectionSetNode,
+  type ValueNode,
+} from "graphql";
 
 export interface Recorded {
   operation: string;
@@ -158,6 +167,83 @@ function value(node: ValueNode, vars: Record<string, any>): any {
     case Kind.OBJECT:
       return Object.fromEntries(node.fields.map((f) => [f.name.value, value(f.value, vars)]));
   }
+}
+
+/** One comparator (StringComparator, NumberComparator, …): every given operator must hold. */
+function cmp(v: any, c: any): boolean {
+  if (c === undefined) return true;
+  for (const [op, x] of Object.entries<any>(c)) {
+    const ok = (() => {
+      switch (op) {
+        case "eq":
+          return v === x;
+        case "eqIgnoreCase":
+          return v !== null && String(v).toLowerCase() === String(x).toLowerCase();
+        case "in":
+          return x.includes(v);
+        case "lt":
+          return v !== null && v < x;
+        case "gt":
+          return v !== null && v > x;
+        case "gte":
+          return v !== null && v >= x;
+        default:
+          throw new Error(`mock: unsupported comparator ${op}`);
+      }
+    })();
+    if (!ok) return false;
+  }
+  return true;
+}
+
+function known(c: object, keys: string[]): boolean {
+  for (const k of Object.keys(c)) if (!keys.includes(k)) throw new Error(`mock: unsupported filter key ${k}`);
+  return true;
+}
+
+/** Linear's relative durations as lin sends them (-P7D, -PT24H, -P2W), or an ISO date. */
+function when(v: string): string {
+  const m = v.match(/^-P(T?)(\d+)([DHW])$/);
+  if (!m) return v;
+  const unit = m[3] === "H" ? 3_600_000 : m[3] === "W" ? 7 * 86_400_000 : 86_400_000;
+  return new Date(Date.now() - Number(m[2]) * unit).toISOString();
+}
+
+type Fragments = Record<string, FragmentDefinitionNode>;
+
+function included(sel: SelectionNode, vars: Record<string, any>): boolean {
+  for (const d of sel.directives ?? []) {
+    const arg = d.arguments?.find((a) => a.name.value === "if");
+    if (!arg) continue;
+    const on = Boolean(value(arg.value, vars));
+    if (d.name.value === "include" && !on) return false;
+    if (d.name.value === "skip" && on) return false;
+  }
+  return true;
+}
+
+/**
+ * Returns only what the document selected, with aliases, fragments and @include/@skip applied, the way
+ * Linear does. So a test sees exactly the shape lin would get, not every field a handler happens to build.
+ */
+function shape(v: any, set: SelectionSetNode | undefined, frags: Fragments, vars: Record<string, any>): any {
+  if (!set || v === null || v === undefined || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => shape(x, set, frags, vars));
+  const out: Record<string, any> = {};
+  const visit = (s: SelectionSetNode) => {
+    for (const sel of s.selections) {
+      if (!included(sel, vars)) continue;
+      if (sel.kind === Kind.INLINE_FRAGMENT) visit(sel.selectionSet);
+      else if (sel.kind === Kind.FRAGMENT_SPREAD) visit(frags[sel.name.value]!.selectionSet);
+      else {
+        const key = sel.alias?.value ?? sel.name.value;
+        const next = shape(v[sel.name.value], sel.selectionSet, frags, vars);
+        out[key] = out[key] && typeof out[key] === "object" && next && typeof next === "object" ? { ...out[key], ...next } : next;
+      }
+    }
+  };
+  visit(set);
+  return out;
 }
 
 export function startMockLinear() {
@@ -346,6 +432,19 @@ export function startMockLinear() {
       const i = must(v.id);
       return { issue: { id: i.id, identifier: i.identifier, url: i.url } };
     },
+    WorkspaceNames: () => {
+      const page = <T,>(nodes: T[]) => ({ nodes, pageInfo: { hasNextPage: false } });
+      const labels = [...new Map(LABELS.map((l) => [l.id, l])).values()];
+      const milestones = Object.entries(MILESTONES).flatMap(([pid, ms]) =>
+        ms.map((m) => ({ ...m, project: { name: PROJECTS.find((p) => p.id === pid)!.name } })),
+      );
+      return {
+        workflowStates: page(TEAMS.flatMap((t) => t.states)),
+        issueLabels: page(labels),
+        projects: page(PROJECTS),
+        projectMilestones: page(milestones),
+      };
+    },
     CommentById: (v) => {
       const c = comments.find((x) => x.id === v.id);
       if (!c) throw new Error("Entity not found: Comment");
@@ -401,21 +500,71 @@ export function startMockLinear() {
   };
 
   function listIssues(v: any, extra: (i: Issue) => boolean = () => true) {
-    let list = issues.filter(extra);
-    const f = v.filter ?? {};
-    const stateOf = (i: Issue) => teamOf(i.teamKey).states.find((s) => s.id === i.stateId)!;
-    if (f.assignee?.isMe) list = list.filter((i) => i.assigneeId === ME.id);
-    if (f.assignee?.null) list = list.filter((i) => !i.assigneeId);
-    if (f.state?.type?.in) list = list.filter((i) => f.state.type.in.includes(stateOf(i).type));
-    if (f.state?.type?.eq) list = list.filter((i) => stateOf(i).type === f.state.type.eq);
-    if (f.team?.key?.eqIgnoreCase) list = list.filter((i) => i.teamKey === f.team.key.eqIgnoreCase.toUpperCase());
-    if (f.priority?.in) list = list.filter((i) => f.priority.in.includes(i.priority));
+    const list = issues.filter(extra).filter((i) => matches(i, v.filter ?? {}));
     list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const nodes = list.slice(0, v.first).map(view);
     return { nodes, pageInfo: { hasNextPage: list.length > v.first, endCursor: "cursor-1" } };
   }
 
-  function runMutation(op: OperationDefinitionNode, vars: Record<string, any>) {
+  /** IssueFilter, as far as lin uses it. An unknown key fails loudly, so a filter can't be silently ignored. */
+  function matches(i: Issue, f: any): boolean {
+    const team = teamOf(i.teamKey);
+    const state = team.states.find((s) => s.id === i.stateId)!;
+    const cycle = CYCLES.find((c) => c.id === i.cycleId);
+    const milestone = Object.values(MILESTONES).flat().find((m) => m.id === i.milestoneId);
+    for (const [k, c] of Object.entries<any>(f)) {
+      const ok = (() => {
+        switch (k) {
+          case "and":
+            return c.every((g: any) => matches(i, g));
+          case "or":
+            return c.some((g: any) => matches(i, g));
+          case "assignee":
+            if (c.isMe) return i.assigneeId === ME.id;
+            if (c.null) return !i.assigneeId;
+            return cmp(i.assigneeId ? ME.displayName : null, c.displayName);
+          case "state":
+            return cmp(state.type, c.type) && cmp(state.name, c.name) && cmp(state.id, c.id) && known(c, ["type", "name", "id"]);
+          case "team":
+            return cmp(i.teamKey, c.key) && known(c, ["key"]);
+          case "priority":
+            return cmp(i.priority, c);
+          case "labels": {
+            const mine = i.labelIds.map((id) => LABELS.find((l) => l.id === id)!);
+            if (c.length) return cmp(mine.length, c.length);
+            return mine.some(
+              (l) => cmp(l.name, c.some.name) && cmp(l.id, c.some.id) && (!c.some.parent || cmp(l.parent?.name ?? null, c.some.parent.name)),
+            );
+          }
+          case "project": {
+            if (c.null) return i.projectId === null;
+            const p = PROJECTS.find((x) => x.id === i.projectId);
+            return !!p && cmp(p.name, c.name) && cmp(p.id, c.id);
+          }
+          case "projectMilestone":
+            if (c.null) return i.milestoneId === null;
+            return !!milestone && cmp(milestone.name, c.name) && cmp(milestone.id, c.id);
+          case "cycle":
+            if (c.null) return i.cycleId === null;
+            if (!cycle) return false;
+            return cmp(cycle.isActive, c.isActive) && cmp(cycle.isNext, c.isNext) && cmp(cycle.number, c.number);
+          case "parent":
+            if (c.null) return i.parentId === null;
+            return i.parentId !== null && i.parentId === byRef(c.id.eq)?.id;
+          case "dueDate":
+            return i.dueDate !== null && cmp(i.dueDate, c);
+          case "updatedAt":
+            return cmp(i.updatedAt, { gte: when(c.gte) });
+          default:
+            throw new Error(`mock: unsupported issue filter ${k}`);
+        }
+      })();
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  function runMutation(op: OperationDefinitionNode, vars: Record<string, any>, frags: Fragments) {
     // Linear applies a request with several mutations all or nothing [live]: snapshot, roll back on error.
     const snapshot = { issues: structuredClone(issues), relations: structuredClone(relations) };
     const data: Record<string, unknown> = {};
@@ -427,7 +576,7 @@ export function startMockLinear() {
       const h = mutations[name];
       try {
         if (!h) throw new Error(`mock: no mutation ${name}`);
-        data[alias] = h(args);
+        data[alias] = shape(h(args), field.selectionSet, frags, vars);
       } catch (e) {
         issues = snapshot.issues;
         relations = snapshot.relations;
@@ -452,6 +601,9 @@ export function startMockLinear() {
         (d) => d.kind === Kind.OPERATION_DEFINITION && (!operationName || d.name?.value === operationName),
       ) as OperationDefinitionNode;
       const operation = op.name?.value ?? "anonymous";
+      const frags: Fragments = Object.fromEntries(
+        doc.definitions.filter((d) => d.kind === Kind.FRAGMENT_DEFINITION).map((d) => [d.name.value, d]),
+      );
       const fields = op.selectionSet.selections.map((s) => {
         const f = s as FieldNode;
         return f.alias ? `${f.alias.value}:${f.name.value}` : f.name.value;
@@ -490,7 +642,7 @@ export function startMockLinear() {
         return Response.json(body, { status: fault.status, headers });
       }
       if (op.operation === "mutation") {
-        const result = runMutation(op, vars);
+        const result = runMutation(op, vars, frags);
         // Applied, then the answer is lost: the client times out on a write that landed.
         if (fault?.hangMs) await Bun.sleep(fault.hangMs);
         return Response.json(result, { headers });
@@ -499,7 +651,7 @@ export function startMockLinear() {
       const h = queries[operation];
       if (!h) return Response.json({ errors: [{ message: `mock: no handler for ${operation}` }] }, { status: 400, headers });
       try {
-        return Response.json({ data: h(vars) }, { headers });
+        return Response.json({ data: shape(h(vars), op.selectionSet, frags, vars) }, { headers });
       } catch (e) {
         if ((e as { status?: number }).status === 429) {
           return Response.json(

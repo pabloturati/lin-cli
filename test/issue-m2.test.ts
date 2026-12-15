@@ -61,19 +61,20 @@ async function warm(...keys: string[]) {
 }
 
 describe("issue list filters", () => {
-  test("every filter maps onto IssueFilter in one request", async () => {
+  test("every filter maps onto IssueFilter; names resolve from the team's metadata first", async () => {
     const r = await lin([
       "issue", "list", "--label", "bug", "--label", "Frontend", "--project", "Mobile App", "--milestone", "Beta",
       "--cycle", "current", "--priority", "urgent,high", "--parent", "eng-1", "--due-before", "2027-01-31",
       "--due-after", "2027-01-01", "--updated-since", "7d", "--team", "ENG",
     ]);
     expect(r.exit).toBe(0);
-    expect(ops()).toEqual(["IssueList"]);
+    // Cold: the team (states, labels, projects) and the workspace's milestones, then the list.
+    expect(ops()).toEqual(["WorkspaceNames", "TeamContext", "IssueList"]);
     expect(last().variables.filter).toEqual({
       team: { key: { eqIgnoreCase: "ENG" } },
       and: [
-        { labels: { some: { name: { eqIgnoreCase: "bug" } } } },
-        { labels: { some: { name: { eqIgnoreCase: "Frontend" } } } },
+        { labels: { some: { name: { eqIgnoreCase: "Bug" } } } },
+        { labels: { some: { name: { eqIgnoreCase: "Frontend" }, parent: { name: { eqIgnoreCase: "Area" } } } } },
       ],
       project: { name: { eqIgnoreCase: "Mobile App" } },
       projectMilestone: { name: { eqIgnoreCase: "Beta" } },
@@ -93,8 +94,8 @@ describe("issue list filters", () => {
       project: { null: true },
       parent: { null: true },
     });
-    await lin(["issue", "list", "--cycle", "12", "--updated-since", "24h"]);
-    expect(last().variables.filter).toEqual({ cycle: { number: { eq: 12 } }, updatedAt: { gte: "-PT24H" } });
+    await lin(["issue", "list", "--cycle", "12", "--team", "ENG", "--updated-since", "24h"]);
+    expect(last().variables.filter).toEqual({ cycle: { number: { eq: 12 } }, team: { key: { eqIgnoreCase: "ENG" } }, updatedAt: { gte: "-PT24H" } });
   });
 
   test("bad values are exit 2 before any request", async () => {

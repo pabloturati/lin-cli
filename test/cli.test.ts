@@ -223,7 +223,7 @@ describe("api", () => {
     const doc = "mutation React($emoji: String!) { reactionCreate(input: {emoji: $emoji}) { success } }";
     const r = await lin(["api", doc, "--var", "emoji=+1", "--allow-mutation"]);
     expect(r.exit).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual({ reactionCreate: { success: true, emoji: "+1" } });
+    expect(JSON.parse(r.stdout)).toEqual({ reactionCreate: { success: true } });
   });
 
   test("an alias does not hide a delete: no TTY means exit 4 confirmation_required", async () => {

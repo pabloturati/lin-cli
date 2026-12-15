@@ -147,6 +147,22 @@ export const TEAM_FIELDS = graphql(`
   }
 `);
 
+/**
+ * Workspace-wide names, for `issue list` filters without `--team`: the user's text is resolved with the same
+ * exact-then-unique-prefix rules as writes, then filtered by the exact name. Only the asked kinds are fetched.
+ */
+export const WORKSPACE_NAMES = graphql(`
+  query WorkspaceNames($states: Boolean!, $labels: Boolean!, $projects: Boolean!, $milestones: Boolean!) {
+    workflowStates(first: 250) @include(if: $states) { nodes { ...StateFields } pageInfo { hasNextPage } }
+    issueLabels(first: 250) @include(if: $labels) { nodes { id name isGroup parent { name } } pageInfo { hasNextPage } }
+    projects(first: 250, orderBy: updatedAt) @include(if: $projects) { nodes { id name } pageInfo { hasNextPage } }
+    projectMilestones(first: 250, orderBy: updatedAt) @include(if: $milestones) {
+      nodes { id name project { name } }
+      pageInfo { hasNextPage }
+    }
+  }
+`);
+
 /** Team keys are upper case; `in` lets one request load several teams (multi-team batch updates). */
 export const TEAM_CONTEXT = graphql(`
   query TeamContext($keys: [String!]!, $n: Int!) {

@@ -2,7 +2,7 @@
  * Regression tests for docs/review/v1/code-review.md: one describe per finding (H1 … L17).
  * Everything runs `lin` from source against the fake Linear server; no network.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,20 +11,15 @@ import { startMockLinear } from "./mock-linear.ts";
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 let mock: ReturnType<typeof startMockLinear>;
 let dir: string;
-const dirs: string[] = [];
 
-beforeAll(() => {
-  mock = startMockLinear();
-});
-afterAll(() => {
-  mock.stop();
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
-});
+// A fresh fake Linear and a fresh temp dir per test: no test depends on another's writes (L17).
 beforeEach(() => {
+  mock = startMockLinear();
   dir = mkdtempSync(join(tmpdir(), "lin-review-"));
-  dirs.push(dir);
-  mock.requests.length = 0;
-  mock.faults.length = 0;
+});
+afterEach(() => {
+  mock.stop();
+  rmSync(dir, { recursive: true, force: true });
 });
 
 interface Opts {
@@ -220,6 +215,70 @@ describe("M3: label misses share one reload", () => {
     const r = await lin(["issue", "update", "ENG-2", "--label", "nope1", "--label", "nope2", "--label", "nope3", "--json"]);
     expect(r.exit).toBe(2);
     expect(ops()).toEqual(["TeamContext"]);
+  });
+});
+
+describe("H5: list filters resolve names like writes do", () => {
+  test("a unique prefix resolves; the filter uses the exact name; names are cached", async () => {
+    const r = await lin(["issue", "list", "--state", "in prog", "--json"]);
+    expect(r.exit).toBe(0);
+    expect(ops()).toEqual(["WorkspaceNames", "IssueList"]);
+    expect(mock.requests.at(-1)!.variables.filter).toEqual({ state: { name: { eqIgnoreCase: "In Progress" } } });
+    expect(r.stdout.trim().split("\n").map((l) => JSON.parse(l).identifier)).toEqual(["ENG-1"]);
+    mock.requests.length = 0;
+    await lin(["issue", "list", "--state", "in prog"]);
+    expect(ops()).toEqual(["IssueList"]);
+  });
+
+  test("ambiguous and unknown names are exit 2 with candidates, never an empty list", async () => {
+    const p = await lin(["issue", "list", "--project", "mobile", "--json"]);
+    expect(p.exit).toBe(2);
+    expect(errorOf(p.stderr)).toMatchObject({ code: "ambiguous", candidates: ["Mobile App", "Mobile Web"] });
+    const l = await lin(["issue", "list", "--label", "nosuchlabel", "--json"]);
+    expect(l.exit).toBe(2);
+    expect(errorOf(l.stderr).code).toBe("unknown_label");
+    expect(ops()).not.toContain("IssueList");
+  });
+
+  test("with --team, names come from the team's cached metadata (shared with writes)", async () => {
+    await warm("ENG");
+    const r = await lin(["issue", "list", "--team", "eng", "--state", "in rev", "--label", "front"]);
+    expect(r.exit).toBe(0);
+    expect(ops()).toEqual(["IssueList"]);
+    expect(mock.requests.at(-1)!.variables.filter.state).toEqual({ name: { eqIgnoreCase: "In Review" } });
+  });
+
+  test("open, closed and state types are still type filters; --cycle <n> needs --team (L12)", async () => {
+    await lin(["issue", "list", "--state", "started"]);
+    expect(ops()).toEqual(["IssueList"]);
+    expect(mock.requests[0]!.variables.filter.state).toEqual({ type: { eq: "started" } });
+    const c = await lin(["issue", "list", "--cycle", "7"]);
+    expect(c.exit).toBe(2);
+  });
+
+  test("an ambiguous state lists only its matches (L4)", async () => {
+    await warm("ENG");
+    const r = await lin(["issue", "update", "ENG-2", "--state", " in ", "--json"]);
+    expect(r.exit).toBe(2);
+    expect(errorOf(r.stderr)).toMatchObject({ code: "ambiguous", candidates: ["In Progress", "In Review"] });
+  });
+});
+
+describe("M10: the fake Linear honours @include and name filters", () => {
+  test("list --json only carries the selected fields", async () => {
+    const r = await lin(["issue", "list", "--json"]);
+    const first = JSON.parse(r.stdout.trim().split("\n")[0]!);
+    expect(first).not.toHaveProperty("description");
+    expect(first).not.toHaveProperty("relations");
+    expect(first).toHaveProperty("labels");
+    const narrow = await lin(["issue", "view", "ENG-1", "--fields", "identifier,state"]);
+    expect(JSON.parse(narrow.stdout)).toEqual({ identifier: "ENG-1", state: "In Progress" });
+  });
+
+  test("label, project and milestone filters narrow the result", async () => {
+    const r = await lin(["issue", "list", "--label", "feature", "--json"]);
+    expect(r.exit).toBe(0);
+    expect(r.stdout.trim()).toBe("");
   });
 });
 

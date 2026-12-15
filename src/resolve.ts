@@ -6,23 +6,28 @@ const CLOSED = new Set(["completed", "canceled"]);
 const TYPES = new Set([...OPEN, ...CLOSED]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** What `issue list --state` takes besides names: open, closed and the state types. */
+export const STATE_KEYWORDS = new Set(["open", "closed", ...TYPES]);
+
 /** Exact name, then state type, then unique prefix. Ambiguity is an error, never a guess. */
 export function resolveState(states: StateNode[], raw: string): StateNode {
-  const v = raw.toLowerCase();
+  const v = raw.trim().toLowerCase();
   const exact = states.filter((s) => s.name.toLowerCase() === v);
   if (exact.length === 1) return exact[0]!;
   if (TYPES.has(v)) {
     const ofType = states.filter((s) => s.type === v).sort((a, b) => a.position - b.position);
     if (ofType[0]) return ofType[0];
   }
-  const prefix = states.filter((s) => s.name.toLowerCase().startsWith(v));
+  const prefix = v ? states.filter((s) => s.name.toLowerCase().startsWith(v)) : [];
   if (prefix.length === 1) return prefix[0]!;
-  const candidates = states.map((s) => s.name);
+  const ambiguous = prefix.length > 1;
+  // An ambiguous name lists only what it matched; an unknown one lists every state.
+  const candidates = (ambiguous ? prefix : states).map((s) => s.name);
   throw new LinError(
-    prefix.length > 1 ? "ambiguous" : "unknown_state",
+    ambiguous ? "ambiguous" : "unknown_state",
     EXIT.usage,
-    `${prefix.length > 1 ? "ambiguous" : "unknown"} state: ${raw}`,
-    `valid: ${candidates.join(", ")}`,
+    `${ambiguous ? "ambiguous" : "unknown"} state: ${raw}`,
+    `${ambiguous ? "candidates" : "valid"}: ${candidates.join(", ")}`,
     { candidates },
   );
 }

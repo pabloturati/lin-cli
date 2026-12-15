@@ -3180,6 +3180,16 @@ export type StateFieldsFragment = { id: string, name: string, type: string, posi
 
 export type TeamFieldsFragment = { id: string, key: string, states: { nodes: Array<{ id: string, name: string, type: string, position: number }> }, labels: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }> }, projects: { nodes: Array<{ id: string, name: string }> }, activeCycle: { id: string, number: number, name: string | null } | null, cycles: { nodes: Array<{ id: string, number: number, name: string | null, isActive: boolean, isNext: boolean }> } };
 
+export type WorkspaceNamesQueryVariables = Exact<{
+  states: boolean;
+  labels: boolean;
+  projects: boolean;
+  milestones: boolean;
+}>;
+
+
+export type WorkspaceNamesQuery = { workflowStates?: { nodes: Array<{ id: string, name: string, type: string, position: number }>, pageInfo: { hasNextPage: boolean } }, issueLabels?: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects?: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, projectMilestones?: { nodes: Array<{ id: string, name: string, project: { name: string } }>, pageInfo: { hasNextPage: boolean } } };
+
 export type TeamContextQueryVariables = Exact<{
   keys: Array<string> | string;
   n: number;
@@ -3757,6 +3767,57 @@ fragment CommentFields on Comment {
     displayName
   }
 }`) as unknown as TypedDocumentString<IssueViewQuery, IssueViewQueryVariables>;
+export const WorkspaceNamesDocument = new TypedDocumentString(`
+    query WorkspaceNames($states: Boolean!, $labels: Boolean!, $projects: Boolean!, $milestones: Boolean!) {
+  workflowStates(first: 250) @include(if: $states) {
+    nodes {
+      ...StateFields
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+  issueLabels(first: 250) @include(if: $labels) {
+    nodes {
+      id
+      name
+      isGroup
+      parent {
+        name
+      }
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+  projects(first: 250, orderBy: updatedAt) @include(if: $projects) {
+    nodes {
+      id
+      name
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+  projectMilestones(first: 250, orderBy: updatedAt) @include(if: $milestones) {
+    nodes {
+      id
+      name
+      project {
+        name
+      }
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+}
+    fragment StateFields on WorkflowState {
+  id
+  name
+  type
+  position
+}`) as unknown as TypedDocumentString<WorkspaceNamesQuery, WorkspaceNamesQueryVariables>;
 export const TeamContextDocument = new TypedDocumentString(`
     query TeamContext($keys: [String!]!, $n: Int!) {
   viewer {
