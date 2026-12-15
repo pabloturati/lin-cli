@@ -333,6 +333,68 @@ describe("M2: field flags reject empty values and --state none", () => {
   });
 });
 
+describe("M4: lin open @branch", () => {
+  test("@branch:<name> and @branch resolve; the URL uses the cached workspace", async () => {
+    await warm("ENG");
+    const r = await lin(["open", "@branch:me/eng-2-fix", "--json"]);
+    expect(r.exit).toBe(0);
+    expect(JSON.parse(r.stdout).url).toBe("https://linear.app/test/issue/ENG-2");
+    expect(ops()).toEqual(["Viewer"]);
+    Bun.spawnSync(["git", "init", "-q", "-b", "feat/eng-1-login", dir], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" } });
+    const b = await lin(["open", "@branch"]);
+    expect(b.exit).toBe(0);
+    expect(b.stdout.trim()).toBe("https://linear.app/test/issue/ENG-1");
+  });
+});
+
+describe("M11, M12, M13, L3: command-line seams", () => {
+  test("a mistyped subcommand is an error on stderr with candidates, JSON with --json", async () => {
+    const r = await lin(["issue", "lst"]);
+    expect(r.exit).toBe(2);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("unknown subcommand: issue lst");
+    const j = await lin(["issue", "--json"]);
+    expect(j.exit).toBe(2);
+    expect(errorOf(j.stderr)).toMatchObject({ code: "usage", candidates: ["list", "view", "create", "update", "start", "comment"] });
+    const help = await lin(["issue", "--help"]);
+    expect(help.exit).toBe(0);
+    expect(help.stdout).toContain("lin issue list");
+  });
+
+  test("--fields exists only where issues are printed; under --fields, errors are JSON", async () => {
+    const t = await lin(["team", "--fields", "key"]);
+    expect(t.exit).toBe(2);
+    expect(errorOf(t.stderr).message).toContain("--fields");
+    const c = await lin(["issue", "comment", "ENG-1", "--body", "hi", "--fields", "id"]);
+    expect(c.exit).toBe(2);
+    const v = await lin(["issue", "view", "ENG-99", "--fields", "identifier"]);
+    expect(v.exit).toBe(3);
+    expect(errorOf(v.stderr).code).toBe("not_found");
+  });
+
+  test("commands that take no positionals reject them", async () => {
+    for (const args of [
+      ["issue", "list", "ENG-1"],
+      ["issue", "create", "Title here", "--team", "ENG", "--title", "t"],
+      ["agent", "end", "done", "--summary", "x"],
+      ["skill", "extra"],
+    ]) {
+      const r = await lin(args);
+      expect(r.exit).toBe(2);
+      expect(r.stderr).toContain("unexpected argument");
+    }
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("global flags may come before the command path", async () => {
+    const r = await lin(["--json", "issue", "list"]);
+    expect(r.exit).toBe(0);
+    expect(JSON.parse(r.stdout.trim().split("\n")[0]!)).toHaveProperty("identifier");
+    const t = await lin(["--timeout", "5", "team"]);
+    expect(t.exit).toBe(0);
+  });
+});
+
 describe("H2: a 5xx with a JSON error body is exit 7 and retried", () => {
   test("queries retry and then report server_error, retryable", async () => {
     for (let i = 0; i < 3; i++) mock.faults.push({ operation: "IssueList", status: 503 });

@@ -31,19 +31,22 @@ export interface Command {
   /** Help text: examples first, under 40 lines. */
   help: string;
   options: Options;
+  /** The command takes no positional arguments: any is exit 2 instead of being ignored. */
+  noPositionals?: boolean;
   run(ctx: Context, args: Parsed): Promise<void>;
 }
 
-/** Valid on every command, before or after its own flags. */
+/** Valid on every command, before or after the command path and its own flags. */
 export const GLOBAL_OPTIONS: Options = {
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   fresh: { type: "boolean" },
   timeout: { type: "string" },
   debug: { type: "boolean" },
-  /** JSON fields to print (issue list/view/create/update/start); implies --json. */
-  fields: { type: "string" },
 };
+
+/** `--fields a,b` (implies --json): only on the commands that print issues (list/view/create/update/start). */
+export const FIELDS_OPTION: Options = { fields: { type: "string" } };
 
 export function parse(cmd: Command, argv: string[]): Parsed {
   try {

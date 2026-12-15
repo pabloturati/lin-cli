@@ -13,7 +13,7 @@ import {
   type IssueNode,
 } from "../api/queries.ts";
 import { checkout, checkoutPreflight, resolveRef } from "../branch.ts";
-import { one, required, str, type Command, type Context, type Parsed } from "../context.ts";
+import { FIELDS_OPTION, one, required, str, type Command, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage, type ExitCode } from "../errors.ts";
 import { pick, selectFields, type FieldSelection } from "../fields.ts";
 import { issueBlock, issueJson, issueLine } from "../format.ts";
@@ -55,7 +55,9 @@ export const issueList: Command = {
   id: "issue.list",
   path: ["issue", "list"],
   summary: "List issues, newest activity first",
+  noPositionals: true,
   options: {
+    ...FIELDS_OPTION,
     assignee: { type: "string" },
     state: { type: "string" },
     team: { type: "string" },
@@ -185,7 +187,7 @@ export const issueView: Command = {
   id: "issue.view",
   path: ["issue", "view"],
   summary: "Show one issue: description, relations, project, cycle",
-  options: { comments: { type: "boolean" }, "comments-limit": { type: "string" } },
+  options: { ...FIELDS_OPTION, comments: { type: "boolean" }, "comments-limit": { type: "string" } },
   help: `Examples:
   lin issue view ENG-123
   lin issue view @branch                    the issue of the current git branch
@@ -478,7 +480,9 @@ export const issueCreate: Command = {
   id: "issue.create",
   path: ["issue", "create"],
   summary: "Create an issue",
+  noPositionals: true,
   options: {
+    ...FIELDS_OPTION,
     team: { type: "string" },
     title: { type: "string" },
     description: { type: "string" },
@@ -570,6 +574,7 @@ export const issueUpdate: Command = {
   path: ["issue", "update"],
   summary: "Change one or more issues (state, assignee, labels, project, cycle, relations...)",
   options: {
+    ...FIELDS_OPTION,
     title: { type: "string" },
     description: { type: "string" },
     "add-label": { type: "string", multiple: true },
@@ -727,7 +732,7 @@ export const issueStart: Command = {
   id: "issue.start",
   path: ["issue", "start"],
   summary: "Assign an issue to me, move it to started, print its branch",
-  options: { checkout: { type: "boolean" }, "dry-run": { type: "boolean" } },
+  options: { ...FIELDS_OPTION, checkout: { type: "boolean" }, "dry-run": { type: "boolean" } },
   help: `Examples:
   lin issue start ENG-123              prints the branch name
   lin issue start ENG-123 --checkout   also creates or switches to that git branch

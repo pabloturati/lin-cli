@@ -7,10 +7,6 @@
       "type": "boolean"
     },
     {
-      "name": "fields",
-      "type": "string"
-    },
-    {
       "name": "fresh",
       "type": "boolean"
     },
@@ -244,6 +240,10 @@
           "type": "string"
         },
         {
+          "name": "fields",
+          "type": "string"
+        },
+        {
           "name": "id",
           "type": "string"
         },
@@ -316,6 +316,10 @@
           "type": "string"
         },
         {
+          "name": "fields",
+          "type": "string"
+        },
+        {
           "name": "label",
           "type": "string",
           "multiple": true
@@ -373,6 +377,10 @@
         {
           "name": "dry-run",
           "type": "boolean"
+        },
+        {
+          "name": "fields",
+          "type": "string"
         }
       ]
     },
@@ -421,6 +429,10 @@
         },
         {
           "name": "estimate",
+          "type": "string"
+        },
+        {
+          "name": "fields",
           "type": "string"
         },
         {
@@ -478,6 +490,10 @@
         },
         {
           "name": "comments-limit",
+          "type": "string"
+        },
+        {
+          "name": "fields",
           "type": "string"
         }
       ]

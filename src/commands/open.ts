@@ -3,10 +3,10 @@ import { ISSUE_ID, VIEWER } from "../api/queries.ts";
 import { HOUR } from "../cache.ts";
 import { one, type Command, type Context } from "../context.ts";
 import { EXIT, LinError } from "../errors.ts";
-import { issueRef } from "../refs.ts";
+import { resolveRef } from "../branch.ts";
+import { isUuid, issueRef } from "../refs.ts";
 
 const URL_WORKSPACE = /linear\.app\/([^/?#]+)\/issue\//;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Runs the OS opener; true when it says it worked. Injected in tests so nothing is ever launched. */
 export type Launcher = (target: string) => boolean;
@@ -42,12 +42,15 @@ async function workspaceKey(ctx: Context): Promise<string> {
   });
 }
 
-/** Builds the web URL with no request for an issue URL, one cached lookup for ENG-123, one request for a UUID. */
+/**
+ * Builds the web URL with no request for an issue URL, one cached lookup for ENG-123 or @branch (plus
+ * issueVcsBranchSearch while the team key isn't cached), one request for a UUID.
+ */
 export async function issueWebUrl(ctx: Context, raw: string): Promise<string> {
-  const ref = issueRef(raw);
   const fromUrl = raw.match(URL_WORKSPACE)?.[1];
+  const ref = fromUrl ? issueRef(raw) : await resolveRef(ctx, raw);
   if (fromUrl) return `https://linear.app/${fromUrl}/issue/${ref}`;
-  if (UUID.test(ref)) {
+  if (isUuid(ref)) {
     // No identifier to build from: ask Linear for the issue's own URL.
     const d = await ctx.client.request<{ issue: { identifier: string; url: string } | null }>(ISSUE_ID, { id: ref });
     if (!d.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${raw}`);
@@ -70,12 +73,13 @@ export const open: Command = {
   lin open ENG-123 --web      always the browser
   lin open ENG-123 --print    print the URL, open nothing
   lin open https://linear.app/acme/issue/ENG-123/title
+  lin open @branch            the issue of the current git branch
 
 Without a terminal (agents, pipes) it only prints the URL: opening windows from an agent is a surprise.
 The URL is built locally (the workspace key is cached for a day), so a typo'd ID is not checked.
 With --json: {"url": "...", "opened": "app"|"browser"|null}.`,
   async run(ctx, args) {
-    const url = await issueWebUrl(ctx, one(args, "issue reference (ENG-123, a UUID or an issue URL)"));
+    const url = await issueWebUrl(ctx, one(args, "issue reference (ENG-123, a UUID, an issue URL or @branch)"));
     const show = (opened: "app" | "browser" | null) =>
       ctx.out.line(ctx.json ? JSON.stringify({ url, opened }) : url);
     if (args.values.print || !process.stdout.isTTY) return show(null);

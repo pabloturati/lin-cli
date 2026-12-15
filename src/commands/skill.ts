@@ -13,6 +13,7 @@ export { PRIMER };
 export const skill: Command = {
   id: "skill",
   path: ["skill"],
+  noPositionals: true,
   summary: "Print the short guide for agents",
   options: { topic: { type: "string" } },
   help: `Examples:

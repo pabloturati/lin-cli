@@ -138,6 +138,7 @@ Your plan wins over the automatic one from hooks and harness task lists.`,
 export const agentEnd: Command = {
   id: "agent.end",
   path: ["agent", "end"],
+  noPositionals: true,
   summary: "Finish the run with a summary (or an error)",
   options: { summary: { type: "string" }, error: { type: "string" }, pr: { type: "string" } },
   help: `Examples:

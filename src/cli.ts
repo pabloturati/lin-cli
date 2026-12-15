@@ -6,8 +6,8 @@ import { open } from "./commands/open.ts";
 import { runHook } from "./commands/hook.ts";
 import { PRIMER, skill, skillInstall, skillUninstall } from "./commands/skill.ts";
 import { team } from "./commands/team.ts";
-import { makeContext, Output, parse, type Command } from "./context.ts";
-import { EXIT, LinError } from "./errors.ts";
+import { GLOBAL_OPTIONS, makeContext, Output, parse, type Command } from "./context.ts";
+import { EXIT, LinError, usage } from "./errors.ts";
 import { redact } from "./redact.ts";
 import { newStats } from "./trace.ts";
 import { VERSION, versionInfo } from "./version.ts";
@@ -33,19 +33,33 @@ export const COMMANDS: Command[] = [
   authLogout,
 ];
 
+/** Global flags may come before the command path (`lin --json issue list`): skip them when matching it. */
+const GLOBAL_FLAGS = new Set(Object.keys(GLOBAL_OPTIONS).map((k) => `--${k}`).concat("-h"));
+const takesValue = (flag: string) => GLOBAL_OPTIONS[flag.slice(2)]?.type === "string";
+
 function find(argv: string[]): { cmd?: Command; rest: string[]; prefix: string[] } {
-  // Longest path match: "issue list" before "issue".
-  const words: string[] = [];
-  for (const a of argv) {
+  // The command path: leading words, skipping global flags (and the value of one that takes a value).
+  const words: { word: string; at: number }[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    const name = a.split("=")[0]!;
+    if (GLOBAL_FLAGS.has(name)) {
+      if (takesValue(name) && !a.includes("=")) i++;
+      continue;
+    }
     if (a.startsWith("-")) break;
-    words.push(a);
+    words.push({ word: a, at: i });
   }
+  // Longest path match: "issue list" before "issue".
   for (let n = Math.min(words.length, 2); n > 0; n--) {
-    const path = words.slice(0, n);
+    const path = words.slice(0, n).map((w) => w.word);
     const cmd = COMMANDS.find((c) => c.path.join(" ") === path.join(" "));
-    if (cmd) return { cmd, rest: argv.slice(n), prefix: path };
+    if (cmd) {
+      const used = new Set(words.slice(0, n).map((w) => w.at));
+      return { cmd, rest: argv.filter((_, i) => !used.has(i)), prefix: path };
+    }
   }
-  return { rest: argv, prefix: words.slice(0, 1) };
+  return { rest: argv, prefix: words.slice(0, 2).map((w) => w.word) };
 }
 
 function overview(prefix: string[]): string {
@@ -64,7 +78,8 @@ function overview(prefix: string[]): string {
 export async function main(argv: string[]): Promise<{ exit: number; cmd: string; errorCode: string | null; out: Output }> {
   const out = new Output();
   const stats = newStats();
-  const json = argv.includes("--json");
+  // --fields implies --json, errors included.
+  const json = argv.includes("--json") || argv.some((a) => a === "--fields" || a.startsWith("--fields="));
 
   if (argv[0] === "--version" || argv[0] === "version") {
     const v = versionInfo();
@@ -90,12 +105,13 @@ export async function main(argv: string[]): Promise<{ exit: number; cmd: string;
       return { exit: 0, cmd: "root", errorCode: null, out };
     }
     const help = argv.includes("--help") || argv.includes("-h");
-    const known = COMMANDS.some((c) => c.path[0] === prefix[0]);
-    if (help || known) {
+    const group = prefix[0];
+    const known = group !== undefined && COMMANDS.some((c) => c.path[0] === group);
+    if (help) {
       out.line(overview(known ? prefix : []));
-      return { exit: help ? 0 : EXIT.usage, cmd: "help", errorCode: help ? null : "usage", out };
+      return { exit: 0, cmd: "help", errorCode: null, out };
     }
-    const err = new LinError("usage", EXIT.usage, `unknown command: ${argv[0]}`, "run lin --help");
+    const err = known ? unknownSubcommand(group, prefix[1]) : new LinError("usage", EXIT.usage, `unknown command: ${group ?? argv[0]}`, "run lin --help");
     report(err, json);
     return { exit: err.exit, cmd: "unknown", errorCode: err.code, out };
   }
@@ -105,6 +121,9 @@ export async function main(argv: string[]): Promise<{ exit: number; cmd: string;
     if (args.values.help) {
       out.line(`lin ${cmd.path.join(" ")}: ${cmd.summary}\n\n${cmd.help}`);
       return { exit: 0, cmd: "help", errorCode: null, out };
+    }
+    if (cmd.noPositionals && args.positionals.length) {
+      throw usage(`unexpected argument: ${args.positionals[0]}`, `try: lin ${cmd.path.join(" ")} --help`);
     }
     const ctx = makeContext(stats, args, out);
     stats.cache = ctx.cache;
@@ -118,6 +137,13 @@ export async function main(argv: string[]): Promise<{ exit: number; cmd: string;
   } finally {
     lastStats = stats;
   }
+}
+
+/** `lin issue lst` or a bare `lin issue`: say so on stderr, with the valid subcommands as candidates. */
+function unknownSubcommand(group: string, sub: string | undefined): LinError {
+  const candidates = COMMANDS.filter((c) => c.path[0] === group && c.path[1]).map((c) => c.path[1]!);
+  const message = sub ? `unknown subcommand: ${group} ${sub}` : `lin ${group} needs a subcommand`;
+  return new LinError("usage", EXIT.usage, message, `valid: ${candidates.join(", ")} (lin ${group} --help)`, { candidates });
 }
 
 /** Kept outside main() so the trace sees requests even when a command throws. */

@@ -209,6 +209,7 @@ async function loginComplete(ctx: Context, value: string, sessionId: string | un
 export const authLogin: Command = {
   id: "auth.login",
   path: ["auth", "login"],
+  noPositionals: true,
   summary: "Log in: browser (OAuth), or an API key on stdin (humans only)",
   options: {
     "with-token": { type: "boolean" },
@@ -255,6 +256,7 @@ For agents, prefer a key limited to Read, Create issues and Create comments.`,
 export const authStatus: Command = {
   id: "auth.status",
   path: ["auth", "status"],
+  noPositionals: true,
   summary: "Show who you are logged in as, the credential type, scopes and expiry",
   options: {},
   help: `Examples:
@@ -317,6 +319,7 @@ export const authStatus: Command = {
 export const authLogout: Command = {
   id: "auth.logout",
   path: ["auth", "logout"],
+  noPositionals: true,
   summary: "Revoke the stored login at Linear and remove it from the keychain",
   options: { "local-only": { type: "boolean" } },
   help: `Examples:
