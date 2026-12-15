@@ -454,6 +454,26 @@ describe("M5: --dry-run on agent start, plan and end", () => {
   });
 });
 
+describe("M14: secrets in run text never reach Linear", () => {
+  test("summary, notes and plan steps are redacted with the shared patterns", async () => {
+    await lin(["agent", "start", "ENG-1", "--plan", "use sk-ant-abcdefghijk1234; ok"]);
+    await lin(["agent", "plan", "--note", "password=hunter2 and ghp_abcdefghijklmnopqrstuvwxyz"]);
+    await lin(["agent", "end", "--summary", "rotated key AKIAABCDEFGHIJKLMNOP"]);
+    const body = mock.comments.at(-1)!.body;
+    expect(body).not.toMatch(/AKIAABCDEFGHIJKLMNOP|hunter2|ghp_abc|sk-ant-abc/);
+    expect(body).toContain("rotated key [redacted]");
+    expect(body).toContain("password=[redacted]");
+  });
+
+  test("one pattern list: redact() covers what hook.log used to cover alone", async () => {
+    const { redact } = await import("../src/redact.ts");
+    expect(redact("x sk-abcdefgh12 y")).toBe("x [redacted] y");
+    expect(redact("task-abcdefghij")).toBe("task-abcdefghij"); // not an sk- key
+    expect(redact("-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----")).toBe("[redacted private key]");
+    expect(redact("xoxb-1234567890-abc")).toBe("[redacted]");
+  });
+});
+
 describe("H2: a 5xx with a JSON error body is exit 7 and retried", () => {
   test("queries retry and then report server_error, retryable", async () => {
     for (let i = 0; i < 3; i++) mock.faults.push({ operation: "IssueList", status: 503 });

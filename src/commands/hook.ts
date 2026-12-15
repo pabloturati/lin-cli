@@ -19,6 +19,7 @@ import {
   type Run,
   type Step,
 } from "../state.ts";
+import { redact } from "../redact.ts";
 import { readStdin, stdinIsTTY } from "../stdin.ts";
 import { knownTeamKeys } from "../team-info.ts";
 import { newStats } from "../trace.ts";
@@ -83,7 +84,6 @@ function parseFlags(argv: string[]): Flags {
 
 // ---- logging (never stdout/stderr) ----
 
-const SECRET = /(lin_(?:api|oauth)_[A-Za-z0-9]+|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]+|AKIA[A-Z0-9]{12,})/g;
 
 export function hookLog(line: string) {
   try {
@@ -93,7 +93,7 @@ export function hookLog(line: string) {
     } catch {
       // no log yet
     }
-    appendFileSync(file, `${new Date().toISOString()} ${line.replace(SECRET, "[redacted]").slice(0, 500)}\n`, { mode: 0o600 });
+    appendFileSync(file, `${new Date().toISOString()} ${redact(line).slice(0, 500)}\n`, { mode: 0o600 });
   } catch {
     // logging must never break a hook
   }

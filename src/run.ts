@@ -4,6 +4,7 @@ import { AGENT_START, COMMENT_CREATE, COMMENT_UPDATE } from "./api/queries.ts";
 import { resolveRef } from "./branch.ts";
 import type { Context } from "./context.ts";
 import { LinError } from "./errors.ts";
+import { redact } from "./redact.ts";
 import { getRun, updateMeta, updateRun, type Run, type Step } from "./state.ts";
 
 /**
@@ -45,7 +46,8 @@ export function render(run: Run, final?: Final, now: Date | null = new Date()): 
   if (final?.kind === "done") lines.push("", "**Summary**", final.summary);
   if (final?.kind === "failed") lines.push("", "**Why it stopped**", final.error);
   if (run.pr) lines.push("", `**Pull request:** ${run.pr}`);
-  return lines.join("\n");
+  // Plan text, notes, the summary and the error are the agent's words: keys pasted there never reach Linear.
+  return redact(lines.join("\n"));
 }
 
 /** What Linear would show, minus the timestamp: equal hashes mean an edit would change nothing. */
