@@ -179,7 +179,7 @@ Measured `X-Complexity` [live]:
 
 What this means:
 1. **Cost scales with `first` on the connection, not with how many rows came back.** `teams(first:250)` cost 375 with one team returned. So the cost of a query is predictable from the document alone and does not depend on workspace size.
-2. Nesting multiplies: a connection inside a connection costs (outer first) x (inner first) x per-node. The rejected 14,815-point query was a `teams` list at the default 50 with five nested default-50 connections (`states`, `labels`, `members`, `cycles`, `projects`): roughly 50 x 5 x 50 x 1.2. The fix in c168b78 (`teams(first:1, filter:{key})`) is right; `team(id:KEY)` is simpler and cost 317 at defaults [live].
+2. Nesting multiplies: a connection inside a connection costs (outer first) x (inner first) x per-node. The rejected 14,815-point query was a `teams` list at the default 50 with five nested default-50 connections (`states`, `labels`, `members`, `cycles`, `projects`): roughly 50 x 5 x 50 x 1.2. The fix in 017cb81 (`teams(first:1, filter:{key})`) is right; `team(id:KEY)` is simpler and cost 317 at defaults [live].
 3. **The root `issues` connection behaves differently**: cost did not move with `first` (3 at 1, 50 and 250) and nested objects added little (12 for 250 rows with seven nested objects). I could not explain it from the docs; do not build on it as a guarantee, but it means a plain `issue list` is nearly free in practice. `team.issues(first:250)` is **not** free (1,126). Prefer the root `issues(filter:{team:...})` form for lists.
 4. Hard cap per query is 10,000. Quota is 3,000,000 per hour, so even 1,000-point queries allow ~3,000 per hour; the 2,500 requests/h limit is hit first.
 
