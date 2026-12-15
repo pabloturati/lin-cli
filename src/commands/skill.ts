@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { one, str, type Command, type Context, type Parsed } from "../context.ts";
+import { one, str, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
 import { PRIMER, TOPICS } from "../install/content.ts";
 import { apply, HARNESS_IDS, plan, unifiedDiff, type FileResult, type HarnessId, type InstallOptions } from "../install/install.ts";
@@ -9,27 +9,14 @@ import { codexHome, home } from "../paths.ts";
 import { gitInfo } from "../git.ts";
 import { clearEnabledRepos } from "../state.ts";
 
-export { PRIMER };
-
-export const skill: Command = {
-  id: "skill",
-  path: ["skill"],
-  noPositionals: true,
-  summary: "Print the short guide for agents",
-  options: { topic: { type: "string" } },
-  help: `Examples:
-  lin skill                        print the primer (paste it into CLAUDE.md or AGENTS.md)
-  lin skill --topic agent          showing a coding run on its issue, and what the hooks do
-  lin skill --topic permissions    allow/ask/deny recipes for Claude Code, Codex and OpenCode
-  lin skill install claude-code --global    install the skill (and hooks) for a harness`,
-  async run(ctx, args) {
-    const topic = str(args.values.topic);
-    if (topic === undefined) return ctx.out.line(PRIMER);
-    const text = TOPICS[topic];
-    if (!text) throw new LinError("usage", EXIT.usage, `unknown topic: ${topic}`, `topics: ${Object.keys(TOPICS).join(", ")}`);
-    ctx.out.line(text);
-  },
-};
+/** `lin skill`: flags and help are in src/commands/index.ts (skill). */
+export async function runShow(ctx: Context, args: Parsed): Promise<void> {
+  const topic = str(args.values.topic);
+  if (topic === undefined) return ctx.out.line(PRIMER);
+  const text = TOPICS[topic];
+  if (!text) throw new LinError("usage", EXIT.usage, `unknown topic: ${topic}`, `topics: ${Object.keys(TOPICS).join(", ")}`);
+  ctx.out.line(text);
+}
 
 // ---- install / uninstall ----
 
@@ -123,87 +110,44 @@ function nextSteps(o: InstallOptions): string[] {
   return steps;
 }
 
-const FLAGS = {
-  global: { type: "boolean" },
-  "no-hooks": { type: "boolean" },
-  permissions: { type: "boolean" },
-  "hooks-in-settings": { type: "boolean" },
-  "agents-md": { type: "boolean" },
-  force: { type: "boolean" },
-  "dry-run": { type: "boolean" },
-} as const;
+/** `lin skill install`: flags and help are in src/commands/index.ts (skillInstall). */
+export async function runInstall(ctx: Context, args: Parsed): Promise<void> {
+  const harness = harnessArg(args);
+  const o = options(args, harness, true);
+  const dryRun = Boolean(args.values["dry-run"]);
+  const results = plan(o, false);
+  print(ctx, results, dryRun);
+  const refused = results.filter((r) => r.action === "refused");
+  if (refused.length) {
+    throw new LinError("install_refused", EXIT.usage, `nothing written: ${refused.length} file(s) refused`, "see the reasons above; --force overwrites lin's own files");
+  }
+  if (dryRun) return;
+  apply(o, results, false);
+  if (!ctx.json) {
+    ctx.out.line("");
+    for (const s of nextSteps(o)) ctx.out.line(s);
+  }
+}
 
-export const skillInstall: Command = {
-  id: "skill.install",
-  path: ["skill", "install"],
-  summary: "Install the linear-cli skill (and hooks) for a coding agent",
-  options: FLAGS,
-  help: `Examples:
-  lin skill install claude-code --global          skill + hooks for your user account
-  lin skill install codex --global --dry-run      show every change as a diff, write nothing
-  lin skill install opencode                       project skill in this repo (no hooks)
-
-Then, in each repo whose runs should show on Linear: lin agent hook enable
-
-Flags:
-  --global              user level (~/.claude, ~/.codex + ~/.agents, ~/.config/opencode); default: this repo
-  --no-hooks            skill and instructions only
-  --permissions         Claude Code: merge the allow/ask/deny recipe into settings
-  --hooks-in-settings   Claude Code: hooks in ~/.claude/settings.json instead of a skills-dir plugin
-  --agents-md           Codex project install: add the lin block to the repo's AGENTS.md
-  --force               overwrite files lin wrote that someone has since edited
-  --dry-run             print diffs, change nothing
-
-Re-running is safe: unchanged files stay untouched. For humans: agents should not run this.`,
-  async run(ctx, args) {
-    const harness = harnessArg(args);
-    const o = options(args, harness, true);
-    const dryRun = Boolean(args.values["dry-run"]);
-    const results = plan(o, false);
-    print(ctx, results, dryRun);
-    const refused = results.filter((r) => r.action === "refused");
-    if (refused.length) {
-      throw new LinError("install_refused", EXIT.usage, `nothing written: ${refused.length} file(s) refused`, "see the reasons above; --force overwrites lin's own files");
-    }
-    if (dryRun) return;
-    apply(o, results, false);
-    if (!ctx.json) {
-      ctx.out.line("");
-      for (const s of nextSteps(o)) ctx.out.line(s);
-    }
-  },
-};
-
-export const skillUninstall: Command = {
-  id: "skill.uninstall",
-  path: ["skill", "uninstall"],
-  summary: "Remove what lin skill install wrote",
-  options: { global: FLAGS.global, "dry-run": FLAGS["dry-run"] },
-  help: `Examples:
-  lin skill uninstall claude-code --global
-  lin skill uninstall codex --global --dry-run
-
-Removes lin's files, its entries in shared config and its AGENTS.md block. Files you edited are kept
-(and listed). Shared files are never deleted. Running it twice is a no-op.`,
-  async run(ctx, args) {
-    const harness = harnessArg(args);
-    const global = Boolean(args.values.global);
-    const o: InstallOptions = { ...options(args, harness, false), hooks: global, lin: process.env.LIN_BIN ?? Bun.which("lin") ?? "lin" };
-    o.agentsMd = true; // marker removal never needs to parse anything; recorded permissions come from the manifest
-    const dryRun = Boolean(args.values["dry-run"]);
-    const results = plan(o, true);
-    print(ctx, results, dryRun);
-    const refused = results.filter((r) => r.action === "refused");
-    if (refused.length) {
-      throw new LinError("install_refused", EXIT.usage, `nothing removed: ${refused.length} file(s) refused`, "fix or remove lin's entries by hand");
-    }
-    if (dryRun) return;
-    apply(o, results, true);
-    const kept = results.filter((r) => r.action === "kept");
-    if (global && !hooksInstalled().length) clearEnabledRepos();
-    if (!ctx.json && kept.length) {
-      ctx.out.line("");
-      ctx.out.line(`Kept ${kept.length} file(s) you edited; delete them yourself if you don't need them.`);
-    }
-  },
-};
+/** `lin skill uninstall`: flags and help are in src/commands/index.ts (skillUninstall). */
+export async function runUninstall(ctx: Context, args: Parsed): Promise<void> {
+  const harness = harnessArg(args);
+  const global = Boolean(args.values.global);
+  const o: InstallOptions = { ...options(args, harness, false), hooks: global, lin: process.env.LIN_BIN ?? Bun.which("lin") ?? "lin" };
+  o.agentsMd = true; // marker removal never needs to parse anything; recorded permissions come from the manifest
+  const dryRun = Boolean(args.values["dry-run"]);
+  const results = plan(o, true);
+  print(ctx, results, dryRun);
+  const refused = results.filter((r) => r.action === "refused");
+  if (refused.length) {
+    throw new LinError("install_refused", EXIT.usage, `nothing removed: ${refused.length} file(s) refused`, "fix or remove lin's entries by hand");
+  }
+  if (dryRun) return;
+  apply(o, results, true);
+  const kept = results.filter((r) => r.action === "kept");
+  if (global && !hooksInstalled().length) clearEnabledRepos();
+  if (!ctx.json && kept.length) {
+    ctx.out.line("");
+    ctx.out.line(`Kept ${kept.length} file(s) you edited; delete them yourself if you don't need them.`);
+  }
+}

@@ -595,3 +595,26 @@ describe("L14: issue update prints the same shape for one ref and for several", 
     expect(lines(r.stdout)).toEqual([expect.stringMatching(/^ENG-2  Todo  Low  test  Crash on save/), "relation: ENG-2 blocks ENG-3"]);
   });
 });
+
+describe("L15: command modules load on dispatch", () => {
+  const SRC = join(import.meta.dir, "..", "src");
+  /** Static `import ... from "x"` specifiers (not `import("x")`, not type-only imports). */
+  const staticImports = (file: string) =>
+    [...readFileSync(join(SRC, file), "utf8").matchAll(/^import (?!type )[^;]*? from "([^"]+)";/gms)].map((m) => m[1]!);
+
+  test("cli.ts and the registry import no command module, the primer or the hooks statically", () => {
+    expect(staticImports("cli.ts").filter((s) => s.startsWith("./commands/"))).toEqual(["./commands/index.ts"]);
+    expect(staticImports("cli.ts")).not.toContain("./install/content.ts");
+    expect(staticImports("commands/index.ts")).toEqual(["../context.ts"]);
+  });
+
+  test("every command runs through a lazy loader; the default plan in help matches src/run.ts", async () => {
+    const { COMMANDS } = await import("../src/cli.ts");
+    const { DEFAULT_PLAN_TEXT } = await import("../src/commands/index.ts");
+    const { PHASES } = await import("../src/run.ts");
+    expect(DEFAULT_PLAN_TEXT).toBe(PHASES.join("; "));
+    expect(COMMANDS.find((c) => c.id === "agent.start")!.help).toContain(`(default: ${DEFAULT_PLAN_TEXT})`);
+    const src = readFileSync(join(SRC, "commands", "index.ts"), "utf8");
+    expect(src.match(/run: lazy\(load\.\w+, \(m\) => m\.\w+\)/g)!.length).toBe(COMMANDS.length);
+  });
+});

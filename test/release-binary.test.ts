@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { autoloadProblems } from "../scripts/autoload-check.ts";
 import { NO_AUTOLOAD_FLAGS, buildArgs } from "../scripts/build.ts";
+import { startMockLinear } from "./mock-linear.ts";
 
 const ROOT = join(import.meta.dir, "..");
 let dir: string;
@@ -29,5 +30,45 @@ describe("release binary", () => {
 
   test("ignores bunfig.toml preload and .env files in the working directory (B1, B2)", async () => {
     expect(await autoloadProblems(bin)).toEqual([]);
+  }, 30_000);
+
+  test("loads each command's module on dispatch (review v1 L15): every kind of command still runs", async () => {
+    const mock = startMockLinear();
+    // Async: the fake server runs in this process, so a blocking spawn would never get an answer.
+    const run = async (args: string[]) => {
+      const proc = Bun.spawn([bin, ...args], {
+        cwd: dir,
+        env: {
+          PATH: process.env.PATH!,
+          HOME: dir,
+          LIN_API_URL: mock.url,
+          LINEAR_API_KEY: "lin_api_placeholder",
+          LIN_STATE_DIR: join(dir, "state"),
+          LIN_CACHE_DIR: join(dir, "cache"),
+        },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [stdout, exit] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+      return { exit, stdout };
+    };
+    try {
+      expect((await run(["--version"])).stdout).toStartWith("lin ");
+      expect((await run([])).stdout).toContain("Linear from the shell"); // no TTY: the primer, loaded on demand
+      expect((await run(["skill"])).stdout).toContain("lin issue list");
+      expect((await run(["issue", "update", "--help"])).stdout).toContain("--assignee me|none|<user>");
+      const list = await run(["issue", "list", "--assignee", "me", "--json"]);
+      expect(list.exit).toBe(0);
+      expect(JSON.parse(list.stdout.split("\n")[0]!).identifier).toMatch(/^ENG-\d+$/);
+      expect((await run(["issue", "update", "ENG-2", "--assignee", "bob"])).stdout).toStartWith("ENG-2  Todo");
+      expect((await run(["team", "ENG"])).stdout).toContain("members: test, jane, janet, bob");
+      expect((await run(["api", "{ viewer { name } }"])).stdout).toContain("Test User");
+      expect((await run(["api", 'mutation { issueDelete(id: "x") { success } }', "--allow-mutation", "--json"])).exit).toBe(4);
+      expect((await run(["agent", "hook", "session-start"])).exit).toBe(0);
+      expect((await run(["nope"])).exit).toBe(2);
+    } finally {
+      mock.stop();
+    }
   }, 30_000);
 });

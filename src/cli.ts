@@ -1,11 +1,25 @@
-import { api } from "./commands/api.ts";
-import { agentEnd, agentPlan, agentStart } from "./commands/agent.ts";
-import { authLogin, authLogout, authStatus } from "./commands/auth.ts";
-import { issueComment, issueCreate, issueList, issueStart, issueUpdate, issueView } from "./commands/issue.ts";
-import { open } from "./commands/open.ts";
-import { runHook } from "./commands/hook.ts";
-import { PRIMER, skill, skillInstall, skillUninstall } from "./commands/skill.ts";
-import { team } from "./commands/team.ts";
+// Command modules are not imported here: src/commands/index.ts holds their flags and help, and each
+// command's code loads when it is dispatched (review v1 L15).
+import {
+  agentEnd,
+  agentPlan,
+  agentStart,
+  api,
+  authLogin,
+  authLogout,
+  authStatus,
+  issueComment,
+  issueCreate,
+  issueList,
+  issueStart,
+  issueUpdate,
+  issueView,
+  open,
+  skill,
+  skillInstall,
+  skillUninstall,
+  team,
+} from "./commands/index.ts";
 import { GLOBAL_OPTIONS, makeContext, Output, parse, type Command } from "./context.ts";
 import { EXIT, LinError, usage } from "./errors.ts";
 import { redact } from "./redact.ts";
@@ -90,6 +104,7 @@ export async function main(argv: string[]): Promise<{ exit: number; cmd: string;
   // Harness hooks: internal, never fails (always exit 0), not in COMMANDS or the overview.
   if (argv[0] === "agent" && argv[1] === "hook") {
     try {
+      const { runHook } = await import("./commands/hook.ts");
       return { exit: await runHook(argv.slice(2), out), cmd: "agent.hook", errorCode: null, out };
     } catch (e) {
       // Only the human sub-commands (enable/disable/status) throw.
@@ -102,7 +117,7 @@ export async function main(argv: string[]): Promise<{ exit: number; cmd: string;
   if (!cmd) {
     if (!argv.length) {
       // Bare `lin`: a person gets the overview; an agent (no TTY) gets the primer.
-      out.line(process.stdout.isTTY ? overview([]) : PRIMER);
+      out.line(process.stdout.isTTY ? overview([]) : (await import("./install/content.ts")).PRIMER);
       return { exit: 0, cmd: "root", errorCode: null, out };
     }
     const help = argv.includes("--help") || argv.includes("-h");
