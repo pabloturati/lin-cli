@@ -16,6 +16,15 @@ export interface Recorded {
   fields: string[];
 }
 
+export interface Fault {
+  operation?: string;
+  /** Answer with this HTTP status (and `body`, default a JSON INTERNAL_SERVER_ERROR) without running anything. */
+  status?: number;
+  body?: unknown;
+  /** Run the request, then wait this long before answering (a lost answer, with --timeout below it). */
+  hangMs?: number;
+}
+
 const ME = { id: "user-1", name: "Test User", displayName: "test", email: "test@example.com" };
 
 const states = (p: string) => [
@@ -167,6 +176,8 @@ export function startMockLinear() {
   const softFail = new Set<string>();
   /** Set to make the next searchIssues answer 429. */
   const flags = { searchRateLimited: false };
+  /** One-shot faults, taken by the first request whose operation matches (or any, without `operation`). */
+  const faults: Fault[] = [];
 
   const teamOf = (key: string) => TEAMS.find((t) => t.key === key)!;
   const byRef = (ref: string) => issues.find((i) => i.id === ref || i.identifier === String(ref).toUpperCase());
@@ -258,6 +269,7 @@ export function startMockLinear() {
     issueCreate: ({ input }) => {
       const team = TEAMS.find((t) => t.id === input.teamId);
       if (!team) throw new Error("Entity not found in validateAccess: teamId");
+      if (input.id && issues.some((x) => x.id === input.id)) throw new Error("Entity already exists: Issue");
       const n = issues.length + 1;
       const i = issue(team.key, n, input.title, "st-todo", false);
       if (team.key !== "ENG") i.stateId = "ops-st-todo";
@@ -295,7 +307,11 @@ export function startMockLinear() {
       };
     },
     commentCreate: ({ input }) => {
-      const c = { id: input.id ?? crypto.randomUUID(), issueId: input.issueId, body: input.body, createdAt: new Date().toISOString() };
+      // Like issueCreate, the id is the client's to choose; a second create with it is refused [UNVERIFIED wording].
+      if (input.id && comments.some((c) => c.id === input.id)) throw new Error("Entity already exists: Comment");
+      // issueId takes an identifier as well as a UUID [live, research 11 §3.1].
+      const on = must(input.issueId);
+      const c = { id: input.id ?? crypto.randomUUID(), issueId: on.id, body: input.body, createdAt: new Date().toISOString() };
       comments.push(c);
       return { success: true, comment: { id: c.id, url: `https://linear.app/test/comment/${c.id}` } };
     },
@@ -329,6 +345,12 @@ export function startMockLinear() {
     IssueId: (v) => {
       const i = must(v.id);
       return { issue: { id: i.id, identifier: i.identifier, url: i.url } };
+    },
+    CommentById: (v) => {
+      const c = comments.find((x) => x.id === v.id);
+      if (!c) throw new Error("Entity not found: Comment");
+      const on = issues.find((i) => i.id === c.issueId)!;
+      return { comment: { id: c.id, url: `https://linear.app/test/comment/${c.id}`, issue: { id: on.id, identifier: on.identifier } } };
     },
     TeamContext: (v) => ({
       viewer: { id: ME.id },
@@ -461,7 +483,19 @@ export function startMockLinear() {
         if (d.defaultValue) vars[d.variable.name.value] = value(d.defaultValue, {});
       }
       Object.assign(vars, variables ?? {});
-      if (op.operation === "mutation") return Response.json(runMutation(op, vars), { headers });
+      const at = faults.findIndex((f) => !f.operation || f.operation === operation);
+      const fault = at === -1 ? undefined : faults.splice(at, 1)[0]!;
+      if (fault?.status) {
+        const body = fault.body ?? { errors: [{ message: "Internal server error", extensions: { code: "INTERNAL_SERVER_ERROR" } }] };
+        return Response.json(body, { status: fault.status, headers });
+      }
+      if (op.operation === "mutation") {
+        const result = runMutation(op, vars);
+        // Applied, then the answer is lost: the client times out on a write that landed.
+        if (fault?.hangMs) await Bun.sleep(fault.hangMs);
+        return Response.json(result, { headers });
+      }
+      if (fault?.hangMs) await Bun.sleep(fault.hangMs);
       const h = queries[operation];
       if (!h) return Response.json({ errors: [{ message: `mock: no handler for ${operation}` }] }, { status: 400, headers });
       try {
@@ -486,6 +520,7 @@ export function startMockLinear() {
     comments,
     softFail,
     flags,
+    faults,
     issue: (ref: string) => byRef(ref),
     /** Adds `count` plain issues to a team; returns their identifiers. */
     seed: (teamKey: string, count: number) =>

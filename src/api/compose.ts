@@ -15,7 +15,7 @@ import type {
   IssueUpdateInput,
   IssueUpdateMutation,
 } from "../gql/graphql.ts";
-import type { GraphQLError, LinearClient } from "./client.ts";
+import type { GraphQLError, LinearClient, RequestOptions } from "./client.ts";
 import { INCLUDE_VARS, ISSUE_FIELDS, type IncludeVar } from "./queries.ts";
 
 export type BatchPayload = IssueBatchTemplateMutation["issueBatchUpdate"];
@@ -123,9 +123,10 @@ export async function runComposed(
   client: LinearClient,
   c: Composer,
   include: Partial<Record<IncludeVar, boolean>>,
+  opts: RequestOptions = {},
 ): Promise<{ data: Record<string, unknown> | null; results: StepResult[]; errors: GraphQLError[] }> {
   const { query, variables } = c.build(include);
-  const { data, errors } = await client.requestPartial<Record<string, unknown>>(query, variables);
+  const { data, errors } = await client.requestPartial<Record<string, unknown>>(query, variables, opts);
   const failedAt = new Map<string, GraphQLError>();
   for (const e of errors) if (typeof e.path?.[0] === "string") failedAt.set(e.path[0], e);
   const results = c.steps.map(({ alias, kind }): StepResult => {

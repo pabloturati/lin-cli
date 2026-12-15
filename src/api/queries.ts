@@ -240,6 +240,11 @@ export const COMMENT_CREATE = graphql(`
   }
 `);
 
+/** `issue comment --id`: did an earlier attempt with this client-chosen id already create the comment? */
+export const COMMENT_BY_ID = graphql(`
+  query CommentById($id: String!) { comment(id: $id) { id url issue { id identifier } } }
+`);
+
 export const COMMENT_UPDATE = graphql(`
   mutation CommentUpdate($id: String!, $input: CommentUpdateInput!) {
     commentUpdate(id: $id, input: $input) { success comment { id url } }

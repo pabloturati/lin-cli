@@ -10,6 +10,13 @@ export interface RequestOptions {
   operationName?: string;
   /** Overrides the mutation check; mutations are never retried on network errors. */
   mutation?: boolean;
+  /**
+   * A mutation that is safe to send again (it sets values, or it carries a client-chosen id that makes a
+   * repeat harmless). Only then does a write that failed in flight stay `retryable: true`.
+   */
+  idempotent?: boolean;
+  /** For a non-idempotent write that failed in flight: how to retry safely, and ids to report. */
+  uncertain?: { hint?: string; extra?: Record<string, unknown> };
 }
 
 export interface GraphQLError {
@@ -48,8 +55,9 @@ export class LinearClient {
 
   /**
    * Retry policy (never blocks an agent for long):
-   * - network errors, timeouts and 5xx: retried twice with jittered backoff, but only for queries,
-   *   so a write is never sent twice by accident;
+   * - network errors and 5xx: retried twice with jittered backoff, a timeout once, but only for queries,
+   *   so a write is never sent twice by accident. A write that fails in flight may have been applied:
+   *   unless it is idempotent, the error says `retryable: false` and how to check;
    * - rate limits: waited out once if Linear says it resets within LIN_MAX_WAIT seconds (default 5),
    *   otherwise exit 5 with retry_after_s so the agent can decide;
    * - a 401 with a stored OAuth login: one refresh (under the cross-process lock) and one retry.
@@ -127,11 +135,12 @@ export class LinearClient {
           }
           throw e;
         }
-        if (e.exit === EXIT.network && isQuery && attempt < 2) {
+        if (e.exit === EXIT.network && isQuery && attempt < (e.code === "timeout" ? 1 : 2)) {
           this.stats.retries++;
           await Bun.sleep((attempt + 1) * 300 + Math.random() * 200);
           continue;
         }
+        if (e.exit === EXIT.network && !isQuery && !opts.idempotent) throw inFlightWrite(e, opts.uncertain);
         throw e;
       }
     }
@@ -161,8 +170,7 @@ export class LinearClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (e) {
-      const timeout = e instanceof Error && e.name === "TimeoutError";
-      throw new LinError(timeout ? "timeout" : "network", EXIT.network, timeout ? "request timed out" : "network error");
+      throw networkError(e, this.timeoutMs);
     }
     const text = await res.text();
     this.stats.networkMs += performance.now() - started;
@@ -177,17 +185,22 @@ export class LinearClient {
     }
     this.lastRetryAfter = retryAfter(res.headers);
 
+    const requestId = res.headers.get("x-request-id");
+    const withId = (err: LinError) => {
+      if (requestId && err.extra.requestId === undefined) err.extra.requestId = requestId;
+      return err;
+    };
     let payload: { data?: T; errors?: GraphQLError[] };
     try {
       payload = JSON.parse(text);
     } catch {
-      throw this.httpError(res.status, text.slice(0, 200));
+      throw withId(this.httpError(res.status, text.slice(0, 200)));
     }
     const errors = payload.errors ?? [];
     const fieldErrors = partial && res.ok && errors.length > 0 && errors.every((e) => e.path?.length);
-    if (errors.length && !fieldErrors) throw this.graphqlError(res.status, errors);
-    if (!res.ok) throw this.httpError(res.status, text.slice(0, 200));
-    if (payload.data === undefined && !fieldErrors) throw new LinError("internal", EXIT.internal, "empty response from Linear");
+    if (errors.length && !fieldErrors) throw withId(this.graphqlError(res.status, errors));
+    if (!res.ok) throw withId(this.httpError(res.status, text.slice(0, 200)));
+    if (payload.data === undefined && !fieldErrors) throw withId(new LinError("internal", EXIT.internal, "empty response from Linear"));
     return { data: payload.data ?? null, errors };
   }
 
@@ -226,9 +239,21 @@ export class LinearClient {
     const type = (e.extensions?.type ?? "").toLowerCase();
     const msg = e.extensions?.userPresentableMessage ?? e.message;
     if (code === "RATELIMITED" || status === 429) return this.rateLimited(msg);
+    if (type.includes("usage limit")) return new LinError("usage_limited", EXIT.rateLimited, msg, "the workspace hit a Linear usage limit");
     if (code === "AUTHENTICATION_ERROR" || type.includes("authentication") || status === 401)
       return new LinError("auth_expired", EXIT.auth, msg, "check LINEAR_API_KEY or run: lin auth login");
     if (code === "FORBIDDEN" || type.includes("forbidden")) return new LinError("forbidden", EXIT.auth, msg);
+    // Before the not-found and invalid checks: a 5xx is Linear's problem, and transient.
+    if (status >= 500 || code === "INTERNAL_SERVER_ERROR" || type.includes("lock timeout")) {
+      return new LinError("server_error", EXIT.network, status >= 500 ? `Linear returned ${status}: ${msg}` : msg);
+    }
+    // An id lin sent (often from cached team metadata) that Linear no longer knows: not "the issue doesn't exist".
+    const field = e.message.match(/validateAccess:\s*(\w+)/)?.[1];
+    if (field) {
+      return new LinError("stale_reference", EXIT.rejected, msg, "an id from cached team metadata is no longer valid; retry with --fresh", {
+        field,
+      });
+    }
     if (/not found|could not find/i.test(e.message)) return new LinError("not_found", EXIT.notFound, msg);
     return new LinError("invalid_input", EXIT.rejected, msg);
   }
@@ -243,4 +268,26 @@ function retryAfter(h: Headers): number | undefined {
     .filter((n) => Number.isFinite(n) && n > 0);
   if (!resets.length) return undefined;
   return Math.max(0, Math.ceil((Math.min(...resets) - Date.now()) / 1000));
+}
+
+/** fetch failed before any response: a timeout, or a connection problem with its cause (ECONNREFUSED, DNS, TLS). */
+function networkError(e: unknown, timeoutMs: number): LinError {
+  if (e instanceof Error && e.name === "TimeoutError") {
+    return new LinError("timeout", EXIT.network, `request timed out after ${Math.round(timeoutMs / 1000)}s`, "retry; --timeout raises the limit");
+  }
+  const cause = e instanceof Error ? ((e as { code?: string }).code ?? e.message) : String(e);
+  return new LinError("network", EXIT.network, `network error${cause ? `: ${cause}` : ""}`, "check the connection to Linear, then retry");
+}
+
+/** A write that failed in flight (timeout, lost connection, 5xx): Linear may have applied it. */
+function inFlightWrite(e: LinError, u: RequestOptions["uncertain"]): LinError {
+  const err = new LinError(
+    e.code,
+    e.exit,
+    `${e.message}; the write may have been applied`,
+    u?.hint ?? "Linear may have applied it: check (e.g. lin issue view) before retrying",
+    { ...e.extra, ...u?.extra },
+  );
+  err.retry = false;
+  return err;
 }

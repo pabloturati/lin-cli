@@ -207,6 +207,7 @@ describe("issue create and update: field flags", () => {
     expect(mock.requests.at(-1)!.variables.input).toEqual({
       teamId: "team-1",
       title: "Full",
+      id: expect.any(String),
       labelIds: ["lb-bug", "lb-frontend"],
       projectId: "pj-mobile-app",
       projectMilestoneId: "ms-beta",
@@ -230,8 +231,8 @@ describe("issue create and update: field flags", () => {
     expect(last().fields).toEqual(["issue:issueCreate", "r0:issueRelationCreate", "r1:issueRelationCreate"]);
     const id = last().variables.issue.id;
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(last().variables.r0).toEqual({ type: "blocks", issueId: "ENG-1", relatedIssueId: id });
-    expect(last().variables.r1).toEqual({ type: "related", issueId: id, relatedIssueId: "ENG-2" });
+    expect(last().variables.r0).toEqual({ id: expect.any(String), type: "blocks", issueId: "ENG-1", relatedIssueId: id });
+    expect(last().variables.r1).toEqual({ id: expect.any(String), type: "related", issueId: id, relatedIssueId: "ENG-2" });
     const out = JSON.parse(r.stdout);
     expect(out.relationsCreated).toEqual([
       { type: "blocks", issue: "ENG-1", relatedIssue: out.identifier },

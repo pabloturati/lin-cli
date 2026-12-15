@@ -7,6 +7,7 @@ export const EXIT = {
   auth: 4,
   rateLimited: 5,
   rejected: 6,
+  /** Transient: network, timeout, a 5xx from Linear, or a local lock held by another lin. */
   network: 7,
   /** Some writes landed and some did not (multi-team batch, relations after an issue write). */
   partial: 8,
@@ -15,6 +16,12 @@ export const EXIT = {
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];
 
 export class LinError extends Error {
+  /**
+   * Overrides the default (exit 5 and 7 are retryable). A write that failed in flight sets it to false:
+   * Linear may have applied it, so repeating it blindly could apply it twice.
+   */
+  retry?: boolean;
+
   constructor(
     readonly code: string,
     readonly exit: ExitCode,
@@ -26,7 +33,7 @@ export class LinError extends Error {
   }
 
   get retryable(): boolean {
-    return this.exit === EXIT.rateLimited || this.exit === EXIT.network;
+    return this.retry ?? (this.exit === EXIT.rateLimited || this.exit === EXIT.network);
   }
 
   toJSON() {

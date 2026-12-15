@@ -98,6 +98,7 @@ describe("issue", () => {
     expect(mock.requests[1]!.variables.input).toEqual({
       teamId: "team-1",
       title: "New thing",
+      id: expect.any(String),
       description: "From **stdin**",
       stateId: "st-progress", // first "started" state by position
       assigneeId: "user-1",
@@ -338,10 +339,10 @@ describe("trace", () => {
   test("one record per invocation with requests, bytes and redacted text", async () => {
     await lin(["issue", "comment", "ENG-1", "--body", "secret text"]);
     const [t] = trace();
-    expect(t).toMatchObject({ cmd: "issue.comment", exit: 0, requests: 2, complexity: 24, rate_remaining: 2499 });
+    expect(t).toMatchObject({ cmd: "issue.comment", exit: 0, requests: 1, complexity: 12, rate_remaining: 2499 });
     expect(t.argv).toEqual(["issue", "comment", "ENG-1", "--body", "<11 bytes>"]);
     expect(t.bytes_received).toBeGreaterThan(0);
     expect(t.stdout_bytes).toBeGreaterThan(0);
-    expect(t.request_ids).toEqual(["req-1", "req-2"]);
+    expect(t.request_ids).toEqual(["req-1"]);
   });
 });

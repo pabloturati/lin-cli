@@ -143,17 +143,13 @@ export async function syncRun(
       const body = render(s, final);
       let url: string;
       try {
-        const d = await client.request(COMMENT_CREATE, {
-          input: { id: s.commentId, issueId: s.issueId, body },
-        });
+        // Idempotent at this level: the id is stored in the run, and a repeat falls back to an update.
+        const d = await client.request(COMMENT_CREATE, { input: { id: s.commentId, issueId: s.issueId, body } }, { idempotent: true });
         url = d.commentCreate.comment.url;
       } catch (e) {
         // The comment id is ours: if an earlier attempt did create it, an update finishes the job.
         try {
-          const d = await client.request(COMMENT_UPDATE, {
-            id: s.commentId,
-            input: { body },
-          });
+          const d = await client.request(COMMENT_UPDATE, { id: s.commentId, input: { body } }, { idempotent: true });
           url = d.commentUpdate.comment.url;
         } catch {
           throw e;
@@ -170,7 +166,7 @@ export async function syncRun(
       throw e;
     }
   } else {
-    await client.request(COMMENT_UPDATE, { id: s.commentId, input: { body: render(s, final) } });
+    await client.request(COMMENT_UPDATE, { id: s.commentId, input: { body: render(s, final) } }, { idempotent: true });
     result = "updated";
   }
 

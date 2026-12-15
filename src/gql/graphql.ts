@@ -3292,6 +3292,13 @@ export type CommentCreateMutationVariables = Exact<{
 
 export type CommentCreateMutation = { commentCreate: { success: boolean, comment: { id: string, url: string } } };
 
+export type CommentByIdQueryVariables = Exact<{
+  id: string;
+}>;
+
+
+export type CommentByIdQuery = { comment: { id: string, url: string, issue: { id: string, identifier: string } | null } };
+
 export type CommentUpdateMutationVariables = Exact<{
   id: string;
   input: CommentUpdateInput;
@@ -4154,6 +4161,18 @@ export const CommentCreateDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<CommentCreateMutation, CommentCreateMutationVariables>;
+export const CommentByIdDocument = new TypedDocumentString(`
+    query CommentById($id: String!) {
+  comment(id: $id) {
+    id
+    url
+    issue {
+      id
+      identifier
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<CommentByIdQuery, CommentByIdQueryVariables>;
 export const CommentUpdateDocument = new TypedDocumentString(`
     mutation CommentUpdate($id: String!, $input: CommentUpdateInput!) {
   commentUpdate(id: $id, input: $input) {

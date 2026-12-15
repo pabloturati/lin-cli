@@ -1,9 +1,10 @@
 import type { DocumentTypeDecoration } from "@graphql-typed-document-node/core";
+import type { RequestOptions } from "../api/client.ts";
 import { Composer, runComposed, type BatchPayload, type IssuePayload, type RelationPayload, type StepResult } from "../api/compose.ts";
 import {
+  COMMENT_BY_ID,
   COMMENT_CREATE,
   ISSUE_CREATE,
-  ISSUE_ID,
   ISSUE_LIST,
   ISSUE_REFS,
   ISSUE_SEARCH,
@@ -337,9 +338,11 @@ async function resolveFields(
 /** `--blocks/--blocked-by/--related-to`: relation inputs from `self`. There is no blocked-by type in Linear. */
 async function relationInputs(ctx: Context, args: Parsed, self: string): Promise<IssueRelationCreateInput[]> {
   const out: IssueRelationCreateInput[] = [];
-  for (const r of list(args.values.blocks)) out.push({ type: "blocks", issueId: self, relatedIssueId: await resolveRef(ctx, r) });
-  for (const r of list(args.values["blocked-by"])) out.push({ type: "blocks", issueId: await resolveRef(ctx, r), relatedIssueId: self });
-  for (const r of list(args.values["related-to"])) out.push({ type: "related", issueId: self, relatedIssueId: await resolveRef(ctx, r) });
+  // Client-chosen ids, like every create lin sends.
+  const id = () => crypto.randomUUID();
+  for (const r of list(args.values.blocks)) out.push({ id: id(), type: "blocks", issueId: self, relatedIssueId: await resolveRef(ctx, r) });
+  for (const r of list(args.values["blocked-by"])) out.push({ id: id(), type: "blocks", issueId: await resolveRef(ctx, r), relatedIssueId: self });
+  for (const r of list(args.values["related-to"])) out.push({ id: id(), type: "related", issueId: self, relatedIssueId: await resolveRef(ctx, r) });
   return out;
 }
 
@@ -350,12 +353,32 @@ function dryRun(ctx: Context, operation: string, variables: Record<string, unkno
   ctx.out.json({ dryRun: true, operation, variables });
 }
 
-async function write<R, V>(ctx: Context, args: Parsed, doc: DocumentTypeDecoration<R, V>, variables: V): Promise<R | null> {
+async function write<R, V>(
+  ctx: Context,
+  args: Parsed,
+  doc: DocumentTypeDecoration<R, V>,
+  variables: V,
+  opts: RequestOptions = {},
+): Promise<R | null> {
   if (args.values["dry-run"]) {
     dryRun(ctx, String(doc).match(/mutation (\w+)/)?.[1] ?? "mutation", variables as Record<string, unknown>);
     return null;
   }
-  return ctx.client.request(doc, variables);
+  return ctx.client.request(doc, variables as Record<string, unknown>, opts) as Promise<R>;
+}
+
+/** What a create that failed in flight tells the agent: the same --id makes the retry safe. */
+const retryWithId = (command: string, id: string): RequestOptions["uncertain"] => ({
+  hint: `it may have been created; retrying with the same id is safe: ${command} --id ${id}`,
+  extra: { id },
+});
+
+/** `--id`: a client-chosen UUID, so a retried create can tell that an earlier attempt already landed. */
+function clientId(args: Parsed): { id: string; given: boolean } {
+  const given = str(args.values.id);
+  if (given === undefined) return { id: crypto.randomUUID(), given: false };
+  if (!isUuid(given.trim())) throw usage(`--id must be a UUID: ${given}`, "pass the id from the failed attempt's error (error.id)");
+  return { id: given.trim().toLowerCase(), given: true };
 }
 
 function accepted(p: { success: boolean; issue?: IssueNode | null }): IssueNode {
@@ -374,12 +397,13 @@ async function writeWithRelations(
   issueStep: ((c: Composer) => void) | null,
   relations: IssueRelationCreateInput[],
   name: string,
+  opts: RequestOptions = {},
 ) {
   const c = new Composer(name);
   issueStep?.(c);
   relations.forEach((r, i) => c.relation(`r${i}`, r));
   if (args.values["dry-run"]) return dryRun(ctx, name, c.build(sel.vars).variables);
-  const { data, results } = await runComposed(ctx.client, c, sel.vars);
+  const { data, results } = await runComposed(ctx.client, c, sel.vars, opts);
   const created = relations.map((_, i) => data?.[`r${i}`] as RelationPayload | undefined);
   if (!results.every((r) => r.status === "ok")) throw failure(results, results);
   if (sel.json) {
@@ -434,6 +458,7 @@ export const issueCreate: Command = {
     team: { type: "string" },
     title: { type: "string" },
     description: { type: "string" },
+    id: { type: "string" },
     ...FIELD_OPTIONS,
   },
   help: `Examples:
@@ -448,6 +473,7 @@ Flags:
   --label <name> (repeat)  --project <name>  --milestone <name> (needs --project)
   --cycle current|next|<n>  --estimate <n>  --due YYYY-MM-DD|7d  --parent <ref>
   --blocks <ref>  --blocked-by <ref>  --related-to <ref>   (repeatable, same request)
+  --id <uuid>   retry a create that may have landed: the id from the failed attempt's error
   --dry-run (print the mutation, send nothing)`,
   async run(ctx, args) {
     const sel = fieldsOf(ctx, args);
@@ -461,17 +487,37 @@ Flags:
     const input: IssueCreateInput = { teamId: info.team.id, title, ...(fields as Partial<IssueCreateInput>) };
     if (description !== undefined) input.description = description;
 
+    // A client-chosen id: relations ride in the same request, and a retry with --id can't create a twin.
+    const { id, given } = clientId(args);
+    input.id = id;
+    if (given && !args.values["dry-run"]) {
+      const existing = await existingIssue(ctx, id, sel);
+      if (existing) {
+        process.stderr.write(`${existing.identifier} already exists (an earlier attempt created it); nothing sent\n`);
+        return printIssue(ctx, existing, sel);
+      }
+    }
+    const opts = { uncertain: retryWithId("lin issue create <same flags>", id) };
     if (!hasRelationFlags(args)) {
-      const d = await write(ctx, args, ISSUE_CREATE, { input, ...sel.vars });
+      const d = await write(ctx, args, ISSUE_CREATE, { input, ...sel.vars }, opts);
       if (d) printIssue(ctx, accepted(d.issueCreate), sel);
       return;
     }
-    // A client-chosen id lets the relations ride in the same request as the create.
-    input.id = crypto.randomUUID();
-    const relations = await relationInputs(ctx, args, input.id);
-    await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations");
+    const relations = await relationInputs(ctx, args, id);
+    await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", opts);
   },
 };
+
+/** The issue with this client-chosen id, if an earlier attempt created it. */
+async function existingIssue(ctx: Context, id: string, sel: FieldSelection): Promise<IssueNode | null> {
+  try {
+    const d = await ctx.client.request(ISSUE_VIEW, { id, withDescription: false, withRelations: false, ...sel.vars });
+    return d.issue ?? null;
+  } catch (e) {
+    if (e instanceof LinError && e.exit === EXIT.notFound) return null;
+    throw e;
+  }
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // issue update
@@ -525,10 +571,12 @@ Exit 8 (partial_failure) lists what landed if only some groups were applied.`,
     const changes = Object.keys(input).length > 0;
 
     if (!hasRelationFlags(args)) {
-      const d = await write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars });
+      // Sets values only: sending it twice gives the same issue, so a failed attempt stays retryable.
+      const d = await write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
       if (d) printIssue(ctx, accepted(d.issueUpdate), sel);
       return;
     }
+    // Relations are creates: a lost answer means "check before retrying" (the default hint).
     const relations = await relationInputs(ctx, args, ref);
     await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations");
   },
@@ -603,7 +651,7 @@ async function updateMany(
   }
   if (args.values["dry-run"]) return dryRun(ctx, "IssueBatchUpdate", c.build(sel.vars).variables);
 
-  const { data, results } = await runComposed(ctx.client, c, sel.vars);
+  const { data, results } = await runComposed(ctx.client, c, sel.vars, { idempotent: true });
   for (const r of results) {
     if (r.status !== "ok") continue;
     for (const i of (data?.[r.alias] as BatchPayload).issues) {
@@ -644,11 +692,13 @@ Flags:
     const info = await teams.get(key);
     const stateId = await teams.state(key, "started");
     if (args.values.checkout) checkoutPreflight();
-    const d = await write(ctx, args, ISSUE_UPDATE, {
-      id: ref,
-      input: { stateId, assigneeId: info.viewerId },
-      ...sel.vars,
-    });
+    const d = await write(
+      ctx,
+      args,
+      ISSUE_UPDATE,
+      { id: ref, input: { stateId, assigneeId: info.viewerId }, ...sel.vars },
+      { idempotent: true },
+    );
     if (!d) return;
     const issue = accepted(d.issueUpdate);
     let checkedOut: { created: boolean } | undefined;
@@ -684,20 +734,31 @@ export const issueComment: Command = {
   id: "issue.comment",
   path: ["issue", "comment"],
   summary: "Add a comment to an issue",
-  options: { body: { type: "string" }, "dry-run": { type: "boolean" } },
+  options: { body: { type: "string" }, id: { type: "string" }, "dry-run": { type: "boolean" } },
   help: `Examples:
   lin issue comment ENG-123 --body "Fixed in #42"
   git log -1 --format=%B | lin issue comment @branch --body -
 
 Flags:
   --body <md>|-   required; - reads stdin
+  --id <uuid>     retry a comment that may have landed: the id from the failed attempt's error
   --dry-run`,
   async run(ctx, args) {
     const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
     const body = await ctx.text(required(args, "body"));
     if (!body?.trim()) throw usage("--body is empty");
-    const issueId = await issueUuid(ctx, ref);
-    const data = await write(ctx, args, COMMENT_CREATE, { input: { issueId, body } });
+    const { id, given } = clientId(args);
+    if (given && !args.values["dry-run"]) {
+      const existing = await existingComment(ctx, id, ref);
+      if (existing) {
+        process.stderr.write("the comment already exists (an earlier attempt posted it); nothing sent\n");
+        return ctx.json ? ctx.out.json({ id: existing.id, url: existing.url }) : ctx.out.line(existing.url);
+      }
+    }
+    // commentCreate takes ENG-123 as issueId [live, research 11 §3.1]: one request.
+    const data = await write(ctx, args, COMMENT_CREATE, { input: { id, issueId: ref, body } }, {
+      uncertain: retryWithId(`lin issue comment ${ref} <same body>`, id),
+    });
     if (!data) return;
     const c = data.commentCreate.comment;
     if (ctx.json) ctx.out.json({ id: c.id, url: c.url });
@@ -705,11 +766,18 @@ Flags:
   },
 };
 
-/** Turns ENG-123 into the issue's UUID; UUIDs pass through without a request. */
-export async function issueUuid(ctx: Context, ref: string): Promise<string> {
-  if (isUuid(ref)) return ref;
-  const d = await ctx.client.request(ISSUE_ID, { id: ref });
-  if (!d.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${ref}`);
-  return d.issue.id;
+/** The comment with this client-chosen id, if an earlier attempt posted it (on this issue). */
+async function existingComment(ctx: Context, id: string, ref: string): Promise<{ id: string; url: string } | null> {
+  try {
+    const { comment } = await ctx.client.request(COMMENT_BY_ID, { id });
+    const on = comment.issue;
+    if (on && on.identifier !== ref && on.id !== ref) {
+      throw usage(`comment ${id} belongs to ${on.identifier}, not ${ref}`, "use a new id, or leave --id out");
+    }
+    return comment;
+  } catch (e) {
+    if (e instanceof LinError && e.exit === EXIT.notFound) return null;
+    throw e;
+  }
 }
 
