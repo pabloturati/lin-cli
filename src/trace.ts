@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { redact } from "./redact.ts";
 import { VERSION } from "./version.ts";
 
 /** Per-invocation measurements. Written as one NDJSON line to LIN_TRACE_FILE, never to stdout/stderr. */
@@ -28,7 +29,7 @@ export const newStats = (): Stats => ({
 });
 
 /** Flags whose values are user text or secrets: the trace keeps only their size. */
-const REDACT = new Set(["--body", "--description", "--summary", "--note", "--title", "--var"]);
+const REDACT = new Set(["--body", "--description", "--summary", "--note", "--title", "--var", "--complete"]);
 
 export function redactArgv(argv: string[]): string[] {
   const out: string[] = [];
@@ -43,7 +44,7 @@ export function redactArgv(argv: string[]): string[] {
         const v = argv[++i];
         if (v !== undefined) out.push(`<${Buffer.byteLength(v)} bytes>`);
       }
-    } else out.push(a);
+    } else out.push(redact(a));
   }
   return out;
 }

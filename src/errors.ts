@@ -8,6 +8,7 @@ export const EXIT = {
   rateLimited: 5,
   rejected: 6,
   network: 7,
+  partial: 8,
 } as const;
 
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];

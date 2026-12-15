@@ -6,6 +6,7 @@ import { PRIMER, skill } from "./commands/skill.ts";
 import { team } from "./commands/team.ts";
 import { makeContext, Output, parse, type Command } from "./context.ts";
 import { EXIT, LinError } from "./errors.ts";
+import { redact } from "./redact.ts";
 import { newStats, writeTrace } from "./trace.ts";
 import { VERSION, versionInfo } from "./version.ts";
 
@@ -108,12 +109,12 @@ let lastStats = newStats();
 
 function report(err: LinError, json: boolean) {
   if (json) {
-    process.stderr.write(JSON.stringify(err.toJSON()) + "\n");
+    process.stderr.write(redact(JSON.stringify(err.toJSON())) + "\n");
     return;
   }
   const lines = [`error[${err.code}]: ${err.message}`];
   if (err.hint) lines.push(err.hint.startsWith("try:") ? err.hint : `hint: ${err.hint}`);
-  process.stderr.write(lines.join("\n") + "\n");
+  process.stderr.write(redact(lines.join("\n")) + "\n");
 }
 
 // No top-level await: `bun build --bytecode` emits CommonJS.
