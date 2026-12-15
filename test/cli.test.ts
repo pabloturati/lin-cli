@@ -276,6 +276,37 @@ describe("api", () => {
   });
 });
 
+// stdout is a pipe here, so `lin open` only prints: these tests can never launch an app or a browser.
+describe("open", () => {
+  test("no TTY: prints the URL; the workspace key is cached, so the second run sends nothing", async () => {
+    const r = await lin(["open", "eng-1"]);
+    expect(r.exit).toBe(0);
+    expect(r.stdout).toBe("https://linear.app/test/issue/ENG-1\n");
+    expect(mock.requests.map((q) => q.operation)).toEqual(["Viewer"]);
+    mock.requests.length = 0;
+    const again = await lin(["open", "ENG-2", "--web"]);
+    expect(again.stdout).toBe("https://linear.app/test/issue/ENG-2\n");
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("--print --json, and an issue URL needs no request", async () => {
+    const r = await lin(["open", "https://linear.app/acme/issue/ENG-7/some-title", "--print", "--json"]);
+    expect(JSON.parse(r.stdout)).toEqual({ url: "https://linear.app/acme/issue/ENG-7", opened: null });
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("a UUID is looked up; unknown is exit 3", async () => {
+    const r = await lin(["open", "00000000-0000-4000-8000-000000000002", "--print"]);
+    expect(r.stdout).toBe("https://linear.app/test/issue/ENG-2\n");
+    expect(mock.requests.map((q) => q.operation)).toEqual(["IssueId"]);
+    expect((await lin(["open", "00000000-0000-4000-8000-000000000099"])).exit).toBe(3);
+  });
+
+  test("a bad ref is exit 2", async () => {
+    expect((await lin(["open", "nope"])).exit).toBe(2);
+  });
+});
+
 describe("agent runs (comment mode)", () => {
   test("start, plan, end edit one comment in place", async () => {
     const start = await lin(["agent", "start", "ENG-1", "--plan", "Reproduce; Fix; Test", "--agent", "Claude Code"]);

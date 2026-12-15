@@ -5,6 +5,7 @@ import { render } from "../scripts/gen-policy.ts";
 import { classify } from "../src/api/policy.ts";
 import { SAFE_MUTATIONS } from "../src/api/safe-mutations.gen.ts";
 import { confirmDestructive } from "../src/commands/api.ts";
+import { openIssueUrl } from "../src/commands/open.ts";
 import { keychainDelete, keychainGet, keychainSet } from "../src/auth/keychain.ts";
 import { issueRef, priority } from "../src/refs.ts";
 import { resolveState } from "../src/resolve.ts";
@@ -85,6 +86,31 @@ describe("lin api policy", () => {
     await expect(confirmDestructive(c, tty(" Wipe\n"))).resolves.toBeUndefined();
     const anon = classify('mutation { issueDelete(id: "x") { success } }');
     await expect(confirmDestructive(anon, tty("issueDelete"))).resolves.toBeUndefined();
+  });
+});
+
+describe("lin open (fake launcher)", () => {
+  const url = "https://linear.app/acme/issue/ENG-1";
+  const fake = (works: (t: string) => boolean) => {
+    const calls: string[] = [];
+    return { calls, launch: (t: string) => (calls.push(t), works(t)) };
+  };
+  test("macOS: the desktop app first", () => {
+    const f = fake(() => true);
+    expect(openIssueUrl(url, { web: false, platform: "darwin" }, f.launch)).toBe("app");
+    expect(f.calls).toEqual(["linear://linear.app/acme/issue/ENG-1"]);
+  });
+  test("falls back to the browser when the app can't open", () => {
+    const f = fake((t) => t.startsWith("https:"));
+    expect(openIssueUrl(url, { web: false, platform: "darwin" }, f.launch)).toBe("browser");
+    expect(f.calls).toEqual(["linear://linear.app/acme/issue/ENG-1", url]);
+  });
+  test("--web and Linux go straight to the browser; total failure is null", () => {
+    const f = fake(() => true);
+    expect(openIssueUrl(url, { web: true, platform: "darwin" }, f.launch)).toBe("browser");
+    expect(openIssueUrl(url, { web: false, platform: "linux" }, f.launch)).toBe("browser");
+    expect(f.calls).toEqual([url, url]);
+    expect(openIssueUrl(url, { web: false, platform: "darwin" }, () => false)).toBeNull();
   });
 });
 
