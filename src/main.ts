@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Entry point (the build entry). All logic lives in cli.ts so importing it has no side effects.
-import { lastRunStats, main } from "./cli.ts";
+import { argvShape, lastRunStats, main } from "./cli.ts";
 import { writeTrace } from "./trace.ts";
 
 const startupMs = performance.now();
@@ -13,6 +13,7 @@ async function entry() {
   writeTrace({
     cmd: r.cmd,
     argv,
+    shape: argvShape(r.cmd),
     exit: r.exit,
     errorCode: r.errorCode,
     startupMs,

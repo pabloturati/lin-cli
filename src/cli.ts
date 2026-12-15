@@ -9,7 +9,7 @@ import { team } from "./commands/team.ts";
 import { GLOBAL_OPTIONS, makeContext, Output, parse, type Command } from "./context.ts";
 import { EXIT, LinError, usage } from "./errors.ts";
 import { redact } from "./redact.ts";
-import { newStats } from "./trace.ts";
+import { newStats, type ArgvShape } from "./trace.ts";
 import { VERSION, versionInfo } from "./version.ts";
 
 export const COMMANDS: Command[] = [
@@ -144,6 +144,18 @@ function unknownSubcommand(group: string, sub: string | undefined): LinError {
   const candidates = COMMANDS.filter((c) => c.path[0] === group && c.path[1]).map((c) => c.path[1]!);
   const message = sub ? `unknown subcommand: ${group} ${sub}` : `lin ${group} needs a subcommand`;
   return new LinError("usage", EXIT.usage, message, `valid: ${candidates.join(", ")} (lin ${group} --help)`, { candidates });
+}
+
+/** For the trace: how many words the command path has, and which flags never take a value. */
+export function argvShape(cmdId: string): ArgvShape {
+  const cmd = COMMANDS.find((c) => c.id === cmdId);
+  const booleans = new Set<string>(["-h"]);
+  const strings = new Set<string>();
+  for (const o of [GLOBAL_OPTIONS, ...COMMANDS.map((c) => c.options)]) {
+    for (const [k, v] of Object.entries(o)) (v.type === "boolean" ? booleans : strings).add(`--${k}`);
+  }
+  for (const s of strings) booleans.delete(s); // a name that takes a value anywhere may take one here
+  return { path: cmd ? cmd.path.length : cmdId === "agent.hook" ? 2 : 0, booleans };
 }
 
 /** Kept outside main() so the trace sees requests even when a command throws. */

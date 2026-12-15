@@ -395,6 +395,37 @@ describe("M11, M12, M13, L3: command-line seams", () => {
   });
 });
 
+describe("M6: the trace sizes all user text", () => {
+  test("search, error, plan, agent plan steps, pr, names: byte counts; refs and enums stay", async () => {
+    const { redactArgv } = await import("../src/trace.ts");
+    const { argvShape } = await import("../src/cli.ts");
+    const r = (argv: string[], id: string) => redactArgv(argv, argvShape(id));
+    expect(r(["issue", "list", "--search", "AcmeCorpLayoffs", "--state", "open", "--limit", "5"], "issue.list")).toEqual([
+      "issue", "list", "--search", "<15 bytes>", "--state", "open", "--limit", "5",
+    ]);
+    expect(r(["agent", "end", "--error", "SecretRootCause", "--pr", "https://github.com/acme/secret/pull/1"], "agent.end")).toEqual([
+      "agent", "end", "--error", "<15 bytes>", "--pr", "<37 bytes>",
+    ]);
+    expect(r(["agent", "plan", "Migrate_payroll_db", "--done", "1", "--note", "n"], "agent.plan")).toEqual([
+      "agent", "plan", "<18 bytes>", "--done", "1", "--note", "<1 bytes>",
+    ]);
+    expect(r(["agent", "start", "ENG-1", "--plan", "Fix_Acme_leak", "--agent", "Me"], "agent.start")).toEqual([
+      "agent", "start", "ENG-1", "--plan", "<13 bytes>", "--agent", "<2 bytes>",
+    ]);
+    expect(r(["--json", "issue", "update", "ENG-1", "@branch:me/acme-x", "--project", "Acme deal", "--assignee", "me", "--label", "none"], "issue.update")).toEqual([
+      "--json", "issue", "update", "ENG-1", "@branch:<9 bytes>", "--project", "<9 bytes>", "--assignee", "me", "--label", "none",
+    ]);
+    // A boolean flag never swallows the next word; an unknown flag's value is sized.
+    expect(r(["issue", "view", "--json", "ENG-1", "--comments"], "issue.view")).toEqual(["issue", "view", "--json", "ENG-1", "--comments"]);
+    expect(r(["api", "{ viewer { name } }", "--var", "a=b"], "api")).toEqual(["api", "<19 bytes>", "--var", "<3 bytes>"]);
+  });
+
+  test("end to end: a search never reaches the trace file", async () => {
+    await lin(["issue", "list", "--search", "AcmeCorpLayoffs"]);
+    expect(readFileSync(join(dir, "trace.ndjson"), "utf8")).not.toContain("Acme");
+  });
+});
+
 describe("H2: a 5xx with a JSON error body is exit 7 and retried", () => {
   test("queries retry and then report server_error, retryable", async () => {
     for (let i = 0; i < 3; i++) mock.faults.push({ operation: "IssueList", status: 503 });
