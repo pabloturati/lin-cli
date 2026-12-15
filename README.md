@@ -21,6 +21,19 @@ bin/lin issue list --assignee me --state open
 Or skip the keychain: `LINEAR_API_KEY=lin_api_... bin/lin issue list`. Browser login (`lin auth login`) needs a
 registered OAuth app first; see "Logging in".
 
+## Install
+
+Releases are not published yet (no remote). To build every platform locally and get the Homebrew formula:
+
+```sh
+npm run release -- --version 0.2.0 --base-url https://github.com/<owner>/<repo>/releases/download/v0.2.0
+```
+
+This writes `dist/lin-{darwin,linux}-{arm64,x64}`, `dist/SHA256SUMS` and `dist/lin.rb` (from
+`packaging/homebrew/lin.rb.tmpl`; installs as `lin`, described as unofficial). Binaries are ad-hoc signed only, not
+notarized: Homebrew and curl installs run fine, a browser download is blocked by Gatekeeper. See
+[`docs/RELEASING.md`](docs/RELEASING.md) for the Developer ID and notarization steps.
+
 ## Commands
 
 Requests are per command with the team metadata cached (warm) / not cached (cold). Team metadata
@@ -128,6 +141,20 @@ copy the client id (never the secret). Details: [research 13 §1](docs/research/
   No flag skips this. It guards against accidents; the API key's scopes are the real limit.
 - `lin open` never opens a window without a terminal; it prints the URL instead.
 
+## Contract
+
+The machine-readable contract is in [`schemas/v1/`](schemas/v1/) (JSON Schema, draft 2020-12):
+
+- `error.schema.json`: the `--json` error envelope on stderr.
+- `trace.schema.json`: one `LIN_TRACE_FILE` record per invocation.
+- `version.schema.json`: `lin --version --json`.
+- `issue.schema.json`: the issue JSON object (the `--fields` vocabulary).
+- `commands.json`: command IDs, paths and flags, generated from the `COMMANDS` registry by `npm run gen:contract`.
+
+Tests check that every command's `--help` is at most 40 lines and starts with `Examples`, that `commands.json` is
+current, and that real trace records, errors and issue output validate against the schemas. Text output is a stable
+shape, not contract. Additions come in minor versions; removals in majors.
+
 ## Scope of this proof of concept
 
 In: the commands above, comment-mode agent runs, browser (OAuth) and API-key login with refresh and revoke,
@@ -135,7 +162,7 @@ macOS and Linux keychains, trace, a fake Linear server (with fake OAuth endpoint
 
 Not yet (from the proposal): a registered OAuth app (so browser login is untested against Linear), named
 profiles beyond `LIN_PROFILE`, native Linear agent sessions (need a registered agent app),
-`skill install`, hooks for Claude Code, `--assignee <other user>`, `--delegate`, `--duplicate-of`, signed releases.
+`skill install`, hooks for Claude Code, `--assignee <other user>`, `--delegate`, `--duplicate-of`, signed and notarized releases (see docs/RELEASING.md).
 
 ## Development
 
@@ -143,6 +170,8 @@ profiles beyond `LIN_PROFILE`, native Linear agent sessions (need a registered a
 npm test                 # bun test: fake Linear server, no network
 LIN_TEST_KEYCHAIN=1 npm test   # also round-trips hostile values through the real keychain (throwaway accounts)
 npm run typecheck
+npm run check            # codegen, gen:policy and gen:contract up to date, typecheck, tests (what CI runs)
+npm run gen:contract     # after adding or changing a command or flag: regenerate schemas/v1/commands.json
 npm run codegen          # after editing a graphql(`...`) document: validates it and regenerates src/gql/
 npm run gen:policy       # after updating schema/linear.graphql: regenerate the lin api allowlist
 npm run lin -- issue list      # run from source
