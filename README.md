@@ -1,6 +1,10 @@
-# lin: an agent-first CLI for Linear
+<p align="center">
+  <img src="docs/assets/lin-icon-256.png" alt="lin" width="128" height="128">
+</p>
 
-Work with Linear issues from the shell, built for coding agents first and pleasant for people too.
+<h1 align="center">lin: an agent-first CLI for Linear</h1>
+
+<p align="center">Work with Linear issues from the shell, built for coding agents first and pleasant for people too.</p>
 
 > **Disclaimer:** An independent project. Not affiliated with or endorsed by Linear. See [Disclaimer](#disclaimer).
 
@@ -173,6 +177,7 @@ or set `LIN_OAUTH_CLIENT_ID` at run time; without one, use an API key. See [docs
 | [docs/experiments/lin-vs-mcp.md](docs/experiments/lin-vs-mcp.md) | The full `lin` vs MCP report: findings, methodology, charts, caveats, raw data |
 | [docs/USAGE.md](docs/USAGE.md) | Every command, name rules, retries, exit codes, agent hooks, trace, JSON schemas |
 | [docs/AUTH.md](docs/AUTH.md) | Logging in, tokens, logout, the OAuth app, keychain and safety, the `lin api` guard |
+| [docs/CONFIG.md](docs/CONFIG.md) | Where `lin` keeps things: keychain, state, cache, installed skills, env vars |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Design and publishing decisions |
 | [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md) | What was built, in what order, and what is next |
 | [docs/RELEASING.md](docs/RELEASING.md) | How releases and the Homebrew tap are made |
