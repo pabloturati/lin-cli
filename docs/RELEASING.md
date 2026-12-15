@@ -9,15 +9,28 @@ release stops if the binary for this machine still picks up a `bunfig.toml` or `
 
 ## Releasing (tag push)
 
-1. Set `VERSION` in `src/version.ts` to the release version (for example `0.2.0`), run `npm run check`, commit.
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. `.github/workflows/release.yml` runs on the tag. It checks that the tag equals `VERSION`, runs `npm run check`,
-   then `scripts/release.ts` builds the four binaries, writes `SHA256SUMS` and renders the formula `lin.rb`. It
-   attests build provenance and creates the GitHub Release with the four binaries, `SHA256SUMS` and `lin.rb`.
-   No secrets are used. The optional repository variable `LIN_OAUTH_CLIENT_ID` (a public client id) is baked in.
-4. Update the Homebrew tap: see [`packaging/homebrew/README.md`](../packaging/homebrew/README.md). Download `lin.rb`
-   from the release, put it in `pabloturati/homebrew-tap` as `Formula/lin.rb`, push, and run
-   `brew install pabloturati/tap/lin && brew test lin`.
+Checklist, in order. Replace `X.Y.Z` with the version.
+
+1. Bump `VERSION` in `src/version.ts` and `"version"` in `package.json` to `X.Y.Z`.
+2. `npm run check` (codegen, policy and contract checks, typecheck, tests). It must be green.
+3. Commit, tag and push:
+   `git commit -am "Release X.Y.Z" && git tag vX.Y.Z && git push origin main vX.Y.Z`.
+4. Wait for `.github/workflows/release.yml` (`gh run watch`). It checks that the tag equals `VERSION`, runs
+   `npm run check`, runs `scripts/release.ts` (four binaries, `SHA256SUMS`, `lin.rb`), attests build provenance and
+   creates the GitHub Release with those files. No secrets are used. The repository variable `LIN_OAUTH_CLIENT_ID`
+   (the public client id of the OAuth app "lin (unofficial)") is baked in. A macOS job can fail to get a runner
+   (GitHub capacity); rerun it.
+5. Verify checksums: `gh release download vX.Y.Z --repo pabloturati/lin-cli --dir /tmp/lin-release`, then in that
+   folder `shasum -a 256 -c SHA256SUMS --ignore-missing` (Linux: `sha256sum -c SHA256SUMS --ignore-missing`).
+   Check that the sums in `lin.rb` match `SHA256SUMS`.
+6. Update the Homebrew tap by hand (D17): copy `lin.rb` from the release to `Formula/lin.rb` in
+   `github.com/pabloturati/homebrew-tap`, commit "lin X.Y.Z" and push. See
+   [`packaging/homebrew/README.md`](../packaging/homebrew/README.md).
+7. Verify the install:
+   `brew update && brew upgrade lin && brew test lin && brew audit --strict pabloturati/tap/lin`.
+
+Before pushing any bench data, run `npx bun bench/leak-check.ts <files>`; it must pass
+([`bench/README.md`](../bench/README.md)).
 
 To build by hand (same result, on your machine):
 

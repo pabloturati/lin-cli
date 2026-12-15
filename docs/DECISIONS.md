@@ -98,3 +98,39 @@ Fixes are listed per finding in [docs/review/v1/security-review.md](review/v1/se
 - **Matching:** a UUID, then an exact display name, name or email, then a unique prefix of any of the three, case-insensitive (the state and label rules). `me` and `none` are keywords. Unknown is exit 2 `unknown_user`, more than one person exit 2 `ambiguous`; both list display names as candidates.
 - **Source:** writes resolve from the issue's team members, so a user must be a member of that team. Members ride in TeamFields (`members(first: 50)`, active users only), cached with the team for an hour; that costs 125 of ~670 complexity points per team [live, MYP]. A member past the first 50 gets the same one-off prefix lookup as labels and projects. `issue list` uses the team's members with `--team`, else the workspace's `users(first: 250)` (cached like the other list names) and filters by id; a name a cut list can't hold goes to Linear as an exact display name, name or email.
 - **Multi-ref updates** resolve the name per team and refuse (exit 2 `ambiguous`) when it means different people in different teams; a user missing from one team is `unknown_user` for that team. Nothing is written in either case.
+
+## D14 (2026-12-15): name and license
+
+- The repository is `github.com/pabloturati/lin-cli`; the binary stays `lin`. The description says "Unofficial", since Linear does not publish or endorse it.
+- License: MIT. Public since 2026-12-15.
+
+## D15 (2026-12-15): history rewritten before going public
+
+- Two `git filter-repo` passes. The first removed the workspace slug, issue titles and AI co-author trailers. The second anonymised the PoC and v1 bench result JSONs, which still held issue descriptions and full names.
+- Then a force-push, and v0.2.0 was re-released from the rewritten history. All commits are authored by Pablo only.
+- Consequence: commit hashes in older docs no longer exist. They were remapped by commit subject; the two review snapshot hashes (`8da6b62`, `1e5aac8`) cannot be mapped and carry a note.
+- Rule going forward: run `npx bun bench/leak-check.ts <files>` before pushing any bench data.
+
+## D16 (2026-12-15): keychain service renamed
+
+- The service name changed from `dev.trackside.lin` to `io.github.pabloturati.lin`, a name Pablo owns. No migration: no one but the author had a stored login.
+
+## D17 (2026-12-15): Homebrew tap updated by hand
+
+- The tap `github.com/pabloturati/homebrew-tap` holds `Formula/lin.rb`. After each release, copy `lin.rb` from the GitHub Release into the tap and push ([RELEASING.md](RELEASING.md)).
+- Decision: no automation, so no token that can write to another repository sits in CI. The cost is one manual step per release.
+- The formula passes `brew audit --strict`; `brew install` and `brew test` work.
+
+## D18 (2026-12-15): a public OAuth app, client id baked into releases
+
+- "lin (unofficial)" is a public Linear OAuth app registered by Pablo. Its client id is public and lives in the repository variable `LIN_OAUTH_CLIENT_ID`; the release workflow bakes it in (v0.2.1 is the first release with it). The client secret is never used: login is PKCE.
+- Tested live on 2026-12-15: the loopback login works against real Linear, scopes `read,write`, the token goes to the keychain. Not tested live yet: refresh (the token lasts about 24 h; mock only) and logout/revoke (not run, to keep the login).
+
+## D19 (2026-12-15): no browser without a TTY
+
+- `lin auth login` opens a browser only when stdin or stderr is a terminal. When neither is (an agent), it prints the URL instead, so an agent never pops a browser on someone's desktop.
+
+## D20 (2026-12-15): CI runner capacity
+
+- A macOS job once failed because GitHub could not acquire a runner. A rerun passed. Treat that as capacity, not a test failure.
+
