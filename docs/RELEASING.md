@@ -3,6 +3,9 @@
 `npm run release` (`scripts/release.ts`) builds four bare binaries into `dist/`, writes `dist/SHA256SUMS`, and prints
 the Homebrew formula (also saved as `dist/lin.rb`) with the checksums filled in from
 `packaging/homebrew/lin.rb.tmpl`. It does **not** sign or notarize. Today's binaries are ad-hoc signed (Bun's default).
+Every binary is built with Bun's config autoloading off (`bunfig.toml`, `.env`; security review v1 B1/B2), and the
+release stops if the binary for this machine still picks up a `bunfig.toml` or `.env` from its working directory
+(`scripts/autoload-check.ts`; run it by hand on a binary for another platform).
 
 ```sh
 npm run check                                   # everything green first

@@ -14,21 +14,21 @@ certificate), and `script(1)` to fake a terminal. Findings marked **[verified]**
 
 **Counts:** Blocker 2 · High 3 · Medium 7 · Low 11.
 
-| # | Severity | Title |
-|---|---|---|
-| B1 | Blocker | The compiled binary runs `bunfig.toml` `preload` from the current directory, so any repo gets code execution through `lin` |
-| B2 | Blocker | The compiled binary loads `.env` from the current directory, so a repo can set the proxy and TLS variables and the `LIN_*` and `LINEAR_*` variables, which leads to theft of the keychain token |
-| H1 | High | Credentialed calls honour `HTTPS_PROXY`, `NODE_TLS_REJECT_UNAUTHORIZED` and `NODE_EXTRA_CA_CERTS`, so one env-prefixed command sends the stored token to an attacker |
-| H2 | High | The `lin api` allowlist goes by name only: `issueUpdate {trashed:true}`, `teamUpdate {private, retiredAt, securitySettings}` and others run without confirmation |
-| H3 | High | The permission recipe lets an agent run `lin api --allow-mutation …` and post arbitrary comments without a prompt |
-| M1 | Medium | A pseudo-terminal (`script -q /dev/null …`) passes the "type the operation name" check |
-| M2 | Medium | Terminal escape sequences in issue text reach the TTY unfiltered (OSC 52 clipboard, OSC 8 links, cursor control) |
-| M3 | Medium | A repo-scoped `lin skill install` follows symlinks: it copies a linked file's content into the repo and writes outside it |
-| M4 | Medium | On macOS the hex-encoded token blob in `security` argv can be read by **every** local user, not only the same user |
-| M5 | Medium | `--complete` accepts a redirect URL with no `state`, or a bare code, so login CSRF depends on unverified PKCE behaviour at Linear |
-| M6 | Medium | Destructive classification ignores the mutation's arguments, and the TODO for refusing `lin api` with agent identity is still open |
-| M7 | Medium | Unfiltered `lin api` queries can read secret-bearing fields such as `Webhook.secret`, and the recipe allows them |
-| L1–L11 | Low | See the list below |
+| # | Severity | Title | Resolution |
+|---|---|---|---|
+| B1 | Blocker | The compiled binary runs `bunfig.toml` `preload` from the current directory, so any repo gets code execution through `lin` | Fixed `fddbb4c` |
+| B2 | Blocker | The compiled binary loads `.env` from the current directory, so a repo can set the proxy and TLS variables and the `LIN_*` and `LINEAR_*` variables, which leads to theft of the keychain token | Fixed `fddbb4c` |
+| H1 | High | Credentialed calls honour `HTTPS_PROXY`, `NODE_TLS_REJECT_UNAUTHORIZED` and `NODE_EXTRA_CA_CERTS`, so one env-prefixed command sends the stored token to an attacker | Fixed `3d88888` |
+| H2 | High | The `lin api` allowlist goes by name only: `issueUpdate {trashed:true}`, `teamUpdate {private, retiredAt, securitySettings}` and others run without confirmation | Fixed `f385f89` |
+| H3 | High | The permission recipe lets an agent run `lin api --allow-mutation …` and post arbitrary comments without a prompt | Fixed `68b701c` |
+| M1 | Medium | A pseudo-terminal (`script -q /dev/null …`) passes the "type the operation name" check | Partly fixed `f385f89`, `68b701c`; residual accepted (D11) |
+| M2 | Medium | Terminal escape sequences in issue text reach the TTY unfiltered (OSC 52 clipboard, OSC 8 links, cursor control) | Fixed `a775986` |
+| M3 | Medium | A repo-scoped `lin skill install` follows symlinks: it copies a linked file's content into the repo and writes outside it | Fixed `ccfb85c` |
+| M4 | Medium | On macOS the hex-encoded token blob in `security` argv can be read by **every** local user, not only the same user | Fixed `b0e8eb8` |
+| M5 | Medium | `--complete` accepts a redirect URL with no `state`, or a bare code, so login CSRF depends on unverified PKCE behaviour at Linear | Fixed `39263b8` |
+| M6 | Medium | Destructive classification ignores the mutation's arguments, and the TODO for refusing `lin api` with agent identity is still open | Arguments fixed `f385f89`; identity accepted as a release gate (D11) |
+| M7 | Medium | Unfiltered `lin api` queries can read secret-bearing fields such as `Webhook.secret`, and the recipe allows them | Fixed `f385f89`, `68b701c` |
+| L1–L11 | Low | See the list below | 8 fixed, 3 accepted: see [Resolution](#resolution) |
 
 ---
 
@@ -385,3 +385,40 @@ certificate), and `script(1)` to fake a terminal. Findings marked **[verified]**
 2. H1: strip proxy variables, pin TLS, refuse custom CAs for stored credentials.
 3. H2 and H3: an explicit mutation allowlist with argument checks, and a tighter recipe.
 4. M4: the `security -i` stdin route. M2: output sanitising. M3: no-follow writes.
+
+---
+
+## Resolution
+
+Fixed on branch `worktree-agent-a51369ae5af95ffe9` (2026-12-14). The choices and the accepted risks are in
+[DECISIONS D11](../../DECISIONS.md). Every fix has a test; `npm run check` is green.
+
+| # | Status | Commit | What changed | Tests |
+|---|---|---|---|---|
+| B1 | Fixed | `fddbb4c` | `scripts/build.ts` passes `--no-compile-autoload-{bunfig,dotenv,tsconfig,package-json}`. `scripts/release.ts` runs the host binary through `scripts/autoload-check.ts` and fails the release if a cwd `bunfig.toml` or `.env*` takes effect | `test/release-binary.test.ts` builds a release binary once and runs it next to a preload `bunfig.toml` |
+| B2 | Fixed | `fddbb4c` | Same flags. `.env`, `.env.local`, `.env.production` and `.env.development` are all checked | same test: no trace file, no state dir, no request with the `.env` key |
+| H1 | Fixed | `3d88888` | `src/auth/transport.ts`: proxy variables are deleted before each credentialed fetch (GraphQL and OAuth). `tls.rejectUnauthorized: true` is pinned. A stored login refuses with exit 4 `untrusted_transport` when `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `SSL_CERT_DIR` or `NODE_TLS_REJECT_UNAUTHORIZED=0` is set. `auth status` reports the transport | `test/transport.test.ts`: logging proxy sees nothing, refusals, refresh refused, self-signed TLS server with `NODE_TLS_REJECT_UNAUTHORIZED=0` |
+| H2 | Fixed | `f385f89` | `scripts/gen-policy.ts` holds 11 reviewed mutations, and every argument of each is classified. Generation (and CI `--check`) fails when Linear adds or drops one. `classify()` walks literals, sent variables and defaults. `trashed`, `teamId` (update), `subscriberIds`, `delegateId`, `createAsUser`, … and unknown arguments are destructive. All `teamUpdate`, `userSettings*`, `agentSkill*`, `pushSubscription*`, `workflowState*`, `template*`, `gitAutomation*` and `issueBatchUpdate` calls are destructive | `test/api-policy.test.ts`, `test/cli.test.ts` |
+| H3 | Fixed | `68b701c` | Claude Code allows only `lin api --dry-run`. `Bash(lin api *--allow-mutation*)` asks, wherever the flag is. `lin agent start` asks. Codex prompts for `lin api` and `agent start`. OpenCode follows the same pattern. Re-installing removes rules that an older recipe added. `agent plan`/`end` were checked: they edit only the comment whose id lin stored for this worktree's run. Their text is now length-capped and `--pr` must be https | `test/permissions.test.ts` (Claude Code matching model from its docs; `codex execpolicy check`; OpenCode last-match), `test/install.test.ts`, `test/cli.test.ts` |
+| M1 | Partly fixed | `f385f89`, `68b701c` | The prompt requires stdin and stdout terminals and reads the answer from `/dev/tty`. Help, the README and the skill call it a speed bump. The recipe denies `script`, `expect` and `unbuffer` around `lin`. **Accepted:** a pty still passes | `test/tty.test.ts` (under `script`: stdout redirected, stdin piped and a wrong answer are refused; the documented bypass is asserted) |
+| M2 | Fixed | `a775986` | `Output.line` and text errors strip C0 (except tab and newline), DEL and C1. `Output.json` and JSON errors escape DEL and C1 as `\u00XX` | `test/sanitize.test.ts` (OSC 52, OSC 8, CSI and C1 CSI through `issue view`/`list`, text and JSON) |
+| M3 | Fixed | `ccfb85c` | Repo installs `lstat` every component under the repo and refuse links before they are read, and the parent must resolve inside the repo. Global installs write a linked file at its target and keep the link. Temp files use `wx` and a random name | `test/install.test.ts` (`AGENTS.md ->` secret, linked `.claude/skills`, linked global `settings.json`) |
+| M4 | Fixed | `b0e8eb8` | Writes go through `security -i` on stdin as `-w v1:<hex>`, so argv is just `-i`. Lines over 3,500 bytes are refused. Verified on a throwaway keychain: round trip, and the same ACL as `-X` | `test/keychain.test.ts` (a fake `security` records argv and stdin) |
+| M5 | Fixed | `39263b8` | A pasted URL needs a matching `state`, and its origin and path must equal the pending `redirect_uri`. A bare code needs `--session`. **Accepted:** no workspace confirmation prompt | `test/auth.test.ts` |
+| M6 | Partly fixed | `f385f89` | Argument-level checks (H2). **Accepted:** the agent-identity refusal stays a release gate for native agent sessions | `test/api-policy.test.ts` |
+| M7 | Fixed | `f385f89`, `68b701c` | Selecting `secret`, `webhookSecret`, `clientSecret` or `token` (generated from the schema) needs the terminal confirmation. The recipes no longer auto-allow `lin api` | `test/api-policy.test.ts`, `test/cli.test.ts` |
+| L1 | Fixed | `9fee5c3` | `profileName()` validates `LIN_PROFILE` before it names a file or a lock | `test/auth.test.ts` |
+| L2 | Fixed | `9fee5c3` | Logout also revokes the pair in the recovery file | `test/auth.test.ts` |
+| L3 | Accepted | — | Needs a stall of more than 60 s in the middle of a refresh (D11) | — |
+| L4 | Fixed | `68b701c` | `Read` is denied for `recovery/**` and `oauth/**`, and `Edit` for the state and cache dirs, using the real paths at install time | `test/permissions.test.ts`, `test/install.test.ts` |
+| L5 | Fixed | `a775986` | The checkout hint names a `git` command only for a plain branch name | `test/sanitize.test.ts` |
+| L6 | Fixed | `a775986` | `issue view` indents description and comment bodies | `test/sanitize.test.ts` |
+| L7 | Fixed | `ccfb85c` | Backups are 0600. Shared JSON with an unsafe integer is refused. A linked file stays a link | `test/install.test.ts` |
+| L8 | Accepted | — | Documented in D3 and D11 | — |
+| L9 | Fixed | `9fee5c3` | A release build with a built-in client id ignores `LIN_OAUTH_CLIENT_ID` | `test/lows.test.ts` |
+| L10 | Fixed | `9fee5c3` | The rendered run comment scrubs credential shapes from plan steps, notes and summaries | `test/lows.test.ts` |
+| L11 | Accepted here | — | Belongs to the code review's trace finding (code-review M6), fixed on its own branch | — |
+
+**Found while fixing:** a compiled binary honours `BUN_OPTIONS=--preload …` from its environment, and no build flag
+turns that off. It is accepted in D11: an env-prefixed command does not match the recipes' allow rules (the agent gets a
+prompt), and `.env` is not loaded any more.
