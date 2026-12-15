@@ -1,17 +1,17 @@
-import { spawnSync } from "node:child_process";
 import {
   closeSync,
   mkdirSync,
   openSync,
   readFileSync,
-  realpathSync,
   renameSync,
   statSync,
   unlinkSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
+import { testNumber } from "./auth/testhooks.ts";
+import { worktreeKey } from "./git.ts";
 import { EXIT, LinError } from "./errors.ts";
 import { xdgState } from "./paths.ts";
 
@@ -27,7 +27,7 @@ export function stateDir(): string {
 // does read-modify-write on runs.json. One O_EXCL lock file serialises them. Critical sections are a
 // few milliseconds of local file work; network calls happen outside the lock.
 
-const LOCK_WAIT_MS = 5_000;
+const LOCK_WAIT_MS = testNumber("LIN_TEST_LOCK_WAIT_MS", 5_000);
 const LOCK_STALE_MS = 30_000;
 let lockDepth = 0;
 
@@ -55,7 +55,11 @@ function lockIsStale(path: string): boolean {
   }
 }
 
-/** Runs `fn` while holding the state lock. Re-entrant within one process. */
+/**
+ * Runs `fn` while holding the state lock. Re-entrant within one process. Separate from auth/lock.ts on
+ * purpose: this one is synchronous and held for a file read-modify-write (milliseconds); the credential
+ * lock is async, held across a network token refresh, and renews a lease.
+ */
 export function withLock<T>(fn: () => T): T {
   if (lockDepth > 0) {
     lockDepth++;
@@ -84,7 +88,8 @@ export function withLock<T>(fn: () => T): T {
         continue;
       }
       if (Date.now() > deadline) {
-        throw new LinError("state_locked", EXIT.internal, `lin state is locked (${path})`, "retry; delete the file if no lin is running");
+        // Exit 7: another lin holds the lock for a moment; retrying is the right move.
+        throw new LinError("state_locked", EXIT.network, `lin state is locked (${path})`, "retry; delete the file if no lin is running");
       }
       Bun.sleepSync(3 + Math.random() * 12);
     }
@@ -117,48 +122,6 @@ function writeJson(name: string, value: unknown) {
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
   renameSync(tmp, file);
-}
-
-// ---- git ----
-
-export interface GitInfo {
-  /** This worktree's top level: runs are keyed by it. */
-  toplevel: string;
-  /** The main repo (shared by all its worktrees): enabled-repos is keyed by it. */
-  repo: string;
-  /** Current branch, or null when detached. */
-  branch: string | null;
-}
-
-const real = (p: string) => {
-  try {
-    return realpathSync(p);
-  } catch {
-    return p;
-  }
-};
-
-export function gitInfo(cwd = process.cwd()): GitInfo | null {
-  const r = spawnSync("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  if (r.status !== 0) return null;
-  const [toplevel, common] = r.stdout.trim().split("\n");
-  if (!toplevel || !common) return null;
-  const b = spawnSync("git", ["symbolic-ref", "--short", "-q", "HEAD"], {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  const repo = basename(common) === ".git" ? dirname(common) : common;
-  return { toplevel: real(toplevel), repo: real(repo), branch: b.status === 0 ? b.stdout.trim() || null : null };
-}
-
-/** A run is bound to the worktree it happens in, so parallel agents in different worktrees don't collide. */
-export function worktreeKey(cwd = process.cwd()): string {
-  return gitInfo(cwd)?.toplevel ?? real(cwd);
 }
 
 // ---- runs ----
@@ -211,14 +174,6 @@ const RUNS = "runs.json";
 
 export function getRun(key = worktreeKey()): Run | undefined {
   return readJson<Record<string, Run>>(RUNS, {})[key];
-}
-
-export function saveRun(run: Run, key = worktreeKey()) {
-  withLock(() => {
-    const all = readJson<Record<string, Run>>(RUNS, {});
-    all[key] = run;
-    writeJson(RUNS, all);
-  });
 }
 
 export function clearRun(key = worktreeKey()) {

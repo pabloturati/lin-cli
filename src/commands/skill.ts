@@ -6,7 +6,8 @@ import { PRIMER, TOPICS } from "../install/content.ts";
 import { apply, HARNESS_IDS, plan, unifiedDiff, type FileResult, type HarnessId, type InstallOptions } from "../install/install.ts";
 import { hooksInstalled } from "../install/manifest.ts";
 import { codexHome, home } from "../paths.ts";
-import { clearEnabledRepos, gitInfo } from "../state.ts";
+import { gitInfo } from "../git.ts";
+import { clearEnabledRepos } from "../state.ts";
 
 export { PRIMER };
 
@@ -42,7 +43,10 @@ function harnessArg(args: Parsed): HarnessId {
   return h as HarnessId;
 }
 
-/** The lin that hooks should call: $LIN_BIN, else `lin` on PATH (the symlink, so upgrades keep working), else this binary. */
+/**
+ * The lin that hooks should call: $LIN_BIN, else `lin` on PATH (the symlink, so upgrades keep working), else this
+ * binary. Not hook.ts selfCommand(), which re-runs exactly this process (source or binary) for a detached flush.
+ */
 function linPath(): string {
   if (process.env.LIN_BIN) return process.env.LIN_BIN;
   const onPath = Bun.which("lin");

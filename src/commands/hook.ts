@@ -10,18 +10,18 @@ import {
   enabledRepos,
   getMeta,
   getRun,
-  gitInfo,
   setRepoEnabled,
   stateDir,
   updateMeta,
   updateRun,
-  type GitInfo,
   type Run,
   type Step,
 } from "../state.ts";
 import { isTestBuild } from "../auth/testhooks.ts";
+import { gitInfo, type GitInfo } from "../git.ts";
 import { now as clock } from "../clock.ts";
 import { redact } from "../redact.ts";
+import { ISSUE_IN_TEXT, isIdentifier } from "../refs.ts";
 import { readStdin, stdinIsTTY } from "../stdin.ts";
 import { knownTeamKeys } from "../team-info.ts";
 import { newStats } from "../trace.ts";
@@ -137,11 +137,10 @@ export function parseInput(raw: string): Input {
 // ---- what the hooks recognise ----
 
 /** Worth a lookup at all: the branch has an issue-like token (`feat/ENG-123-login`). `main` costs nothing. */
-const ISSUE_LIKE = /[A-Za-z][A-Za-z0-9]{0,6}-\d+/;
 
 /** The issue a branch names, from cached team keys only (no request); src/branch.ts rules. */
 function branchIssue(ctx: Context, branch: string | null): string | null {
-  if (!branch || !ISSUE_LIKE.test(branch)) return null;
+  if (!branch || !ISSUE_IN_TEXT.test(branch)) return null;
   return identifierInBranch(branch, knownTeamKeys(ctx)) ?? null;
 }
 
@@ -366,7 +365,7 @@ function ensureRun(env: Env): Run | undefined {
   if (existing) return existing;
   if (process.env.LIN_AGENT_AUTOSTART === "off") return undefined;
   const branch = env.git.branch;
-  if (!branch || !ISSUE_LIKE.test(branch)) return undefined;
+  if (!branch || !ISSUE_IN_TEXT.test(branch)) return undefined;
   const meta = getMeta(env.key);
   if (meta.miss?.branch === branch) return undefined;
   // Known team key: the issue now, without a request. Otherwise Linear is asked on the first edit.
@@ -493,7 +492,7 @@ async function push(env: Env, mode: SyncMode): Promise<SyncResult> {
 
 function emitContext(out: Output, run: Run) {
   if (!run.identifier) return; // not known until the first edit asks Linear
-  const id = /^[A-Z][A-Z0-9]{0,6}-\d+$/.test(run.identifier) ? run.identifier : "this branch's issue";
+  const id = isIdentifier(run.identifier) ? run.identifier : "this branch's issue";
   let text: string;
   if (run.local) {
     text = `This branch names Linear issue ${id}. lin posts a run comment on the first edit; lin agent plan "a" "b" replaces the default plan.`;

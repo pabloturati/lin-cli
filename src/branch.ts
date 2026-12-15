@@ -1,16 +1,9 @@
-import { spawnSync } from "node:child_process";
 import { ISSUE_BY_BRANCH } from "./api/queries.ts";
 import type { Context } from "./context.ts";
 import { EXIT, LinError, usage } from "./errors.ts";
+import { git } from "./git.ts";
 import { issueRef } from "./refs.ts";
 import { knownTeamKeys, rememberTeamKey } from "./team-info.ts";
-
-/** git with an argv array: never through a shell, so branch names can't inject anything. */
-function git(args: string[]) {
-  const r = spawnSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  if (r.error) throw new LinError("git_unavailable", EXIT.usage, "git is not installed or not on PATH");
-  return r;
-}
 
 export function inGitRepo(): boolean {
   return git(["rev-parse", "--is-inside-work-tree"]).stdout.trim() === "true";

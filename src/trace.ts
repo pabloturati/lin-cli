@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { redact } from "./redact.ts";
-import { isUuid } from "./refs.ts";
+import { isIdentifier, isUuid } from "./refs.ts";
 import { VERSION } from "./version.ts";
 
 /** Per-invocation measurements. Written as one NDJSON line to LIN_TRACE_FILE, never to stdout/stderr. */
@@ -48,7 +48,7 @@ const GLOBAL_BOOLEANS = ["--json", "--help", "-h", "--fresh", "--debug"];
 
 const sized = (v: string) => `<${Buffer.byteLength(v)} bytes>`;
 const isRef = (v: string) =>
-  /^[A-Za-z][A-Za-z0-9]{0,6}-\d+$/.test(v) || isUuid(v) || v === "@branch" || v === "-" || v.toLowerCase() === "none" || /^[A-Z][A-Z0-9]{0,6}$/.test(v);
+  isIdentifier(v) || isUuid(v) || v === "@branch" || v === "-" || v.toLowerCase() === "none" || /^[A-Z][A-Z0-9]{0,6}$/.test(v);
 
 function keepValue(flag: string, v: string): string {
   if (KEEP_VALUE.has(flag)) return redact(v);

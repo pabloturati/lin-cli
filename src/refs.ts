@@ -1,8 +1,10 @@
 import { EXIT, LinError, usage } from "./errors.ts";
 
-const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]{0,6}-\d+$/;
+/** The one shape of an issue identifier (ENG-123), anchored and unanchored. All modules use these. */
+export const ISSUE_IN_TEXT = /[A-Za-z][A-Za-z0-9]{0,6}-\d+/;
+const IDENTIFIER = new RegExp(`^${ISSUE_IN_TEXT.source}$`);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const URL_REF = /linear\.app\/[^/]+\/issue\/([A-Za-z][A-Za-z0-9]{0,6}-\d+)/;
+const URL_REF = new RegExp(`linear\\.app/[^/]+/issue/(${ISSUE_IN_TEXT.source})`);
 
 /** Accepts ENG-123 (any case), a UUID, or an issue URL; returns what `issue(id:)` takes. */
 export function issueRef(raw: string): string {
@@ -20,6 +22,7 @@ export function issueRef(raw: string): string {
 }
 
 export const isUuid = (s: string) => UUID.test(s);
+export const isIdentifier = (s: string) => IDENTIFIER.test(s);
 
 /** The team key in an identifier: ENG-123 → ENG; undefined for a UUID. */
 export const teamKeyOf = (ref: string) => (/^[A-Z][A-Z0-9]*-\d+$/.test(ref) ? ref.split("-")[0]! : undefined);
@@ -53,7 +56,8 @@ const localDate = (d: Date) =>
  */
 export function calendarDate(raw: string, flag: string): string {
   const v = raw.trim().toLowerCase();
-  if (ISO_DATE.test(v) && !Number.isNaN(Date.parse(v))) return v;
+  // Round-trip: Date.parse rolls 2026-02-30 over to March, so check the date is the one written.
+  if (ISO_DATE.test(v) && !Number.isNaN(Date.parse(v)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v) return v;
   const d = new Date();
   if (v === "today") return localDate(d);
   if (v === "tomorrow") return localDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));

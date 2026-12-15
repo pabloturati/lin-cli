@@ -118,6 +118,8 @@ interface Issue {
   estimate: number | null;
   dueDate: string | null;
   parentId: string | null;
+  /** Set when a test moves the issue to another team (ENG-5 → OPS-9); Linear still resolves these. */
+  previousIdentifiers?: string[];
 }
 
 let seq = 0;
@@ -266,7 +268,8 @@ export function startMockLinear() {
   const faults: Fault[] = [];
 
   const teamOf = (key: string) => TEAMS.find((t) => t.key === key)!;
-  const byRef = (ref: string) => issues.find((i) => i.id === ref || i.identifier === String(ref).toUpperCase());
+  const byRef = (ref: string) =>
+    issues.find((i) => i.id === ref || i.identifier === String(ref).toUpperCase() || (i.previousIdentifiers ?? []).includes(String(ref).toUpperCase()));
   const must = (ref: string) => {
     const i = byRef(ref);
     if (!i) throw new Error("Entity not found: Issue");
@@ -467,9 +470,9 @@ export function startMockLinear() {
     IssueRefs: (v) => ({
       issues: {
         nodes: issues
-          .filter((i) => v.refs.some((r: string) => r === i.id || r.toUpperCase() === i.identifier))
+          .filter((i) => v.refs.some((r: string) => byRef(r) === i))
           .slice(0, v.n)
-          .map((i) => ({ id: i.id, identifier: i.identifier, team: { key: i.teamKey } })),
+          .map((i) => ({ id: i.id, identifier: i.identifier, previousIdentifiers: i.previousIdentifiers ?? [], team: { key: i.teamKey } })),
       },
     }),
     ProjectMilestones: (v) => {

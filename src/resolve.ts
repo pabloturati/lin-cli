@@ -1,10 +1,10 @@
 import type { StateNode } from "./api/queries.ts";
 import { EXIT, LinError } from "./errors.ts";
+import { isUuid } from "./refs.ts";
 
 const OPEN = new Set(["triage", "backlog", "unstarted", "started"]);
 const CLOSED = new Set(["completed", "canceled"]);
 const TYPES = new Set([...OPEN, ...CLOSED]);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** What `issue list --state` takes besides names: open, closed and the state types. */
 export const STATE_KEYWORDS = new Set(["open", "closed", ...TYPES]);
@@ -43,7 +43,7 @@ export function resolveName<T extends { id: string }>(
   nameOf: (t: T) => string = (t) => (t as unknown as { name: string }).name,
 ): T {
   const v = raw.trim().toLowerCase();
-  if (UUID.test(v)) {
+  if (isUuid(v)) {
     const byId = items.find((i) => i.id.toLowerCase() === v);
     if (byId) return byId;
   }
@@ -80,7 +80,7 @@ export function resolveLabel(labels: LabelNode[], raw: string): LabelNode {
   const assignable = labels.filter((l) => !l.isGroup);
   const v = raw.trim().toLowerCase();
   const one = (list: LabelNode[]) => (list.length === 1 ? list[0] : undefined);
-  const byId = UUID.test(v) ? assignable.find((l) => l.id.toLowerCase() === v) : undefined;
+  const byId = isUuid(v) ? assignable.find((l) => l.id.toLowerCase() === v) : undefined;
   if (byId) return byId;
   const exactFull = one(assignable.filter((l) => labelName(l).toLowerCase() === v));
   if (exactFull) return exactFull;

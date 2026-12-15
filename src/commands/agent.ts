@@ -2,7 +2,8 @@ import { one, str, type Command, type Context, type Parsed } from "../context.ts
 import { EXIT, LinError, usage } from "../errors.ts";
 import { resolveRef } from "../branch.ts";
 import { advanceTo, detectAgent, markEnded, newRun, PHASES, render, resolvePending, syncRun, type Final } from "../run.ts";
-import { clearRun, getRun, updateRun, worktreeKey, type Run } from "../state.ts";
+import { worktreeKey } from "../git.ts";
+import { clearRun, getRun, updateRun, type Run } from "../state.ts";
 
 /**
  * Comment mode (proposal §2.2, mode D): the agent's run shows up as ONE comment on the issue,

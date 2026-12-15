@@ -199,7 +199,7 @@ export const ISSUE_CONTEXT = graphql(`
 /** Identifiers or UUIDs → UUIDs and team keys, in one request (issueBatchUpdate takes UUIDs only). */
 export const ISSUE_REFS = graphql(`
   query IssueRefs($refs: [ID!]!, $n: Int!) {
-    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier team { key } } }
+    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier previousIdentifiers team { key } } }
   }
 `);
 

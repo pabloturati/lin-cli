@@ -84,7 +84,7 @@ Flags:
   --team <key>    --label <name> (repeat = all of them; none = no labels)
   --project <name>|none    --milestone <name>    --cycle current|next|<n>|none
   --priority urgent,high (names or 0-4)    --parent <ref>|none (none = top-level)
-  --due-before / --due-after  YYYY-MM-DD, today, 7d, 2w
+  --due-before / --due-after  YYYY-MM-DD, today, 7d, 2w (exclusive: the day itself is left out)
   --updated-since  24h, 7d, 2w, YYYY-MM-DD or ISO timestamp
   --search <text>  text + semantic search (Linear allows 30 per minute)
   --limit 1-${MAX_LIMIT} (default 25)    --after <cursor> (printed on stderr)
@@ -654,7 +654,9 @@ async function updateMany(
   if (unique.length > MAX_REFS) throw usage(`at most ${MAX_REFS} issues per update`);
 
   const d = await ctx.client.request(ISSUE_REFS, { refs: unique, n: unique.length });
-  const found = (r: string) => d.issues.nodes.find((n) => n.identifier === r || n.id.toLowerCase() === r.toLowerCase());
+  // A moved issue (ENG-5 → OPS-9) comes back under its new identifier: match old ones too.
+  const found = (r: string) =>
+    d.issues.nodes.find((n) => n.identifier === r || n.previousIdentifiers.includes(r) || n.id.toLowerCase() === r.toLowerCase());
   const missing = unique.filter((r) => !found(r));
   if (missing.length) {
     throw new LinError("not_found", EXIT.notFound, `issue${missing.length > 1 ? "s" : ""} not found: ${missing.join(", ")}`, "nothing was changed", {

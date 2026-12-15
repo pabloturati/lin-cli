@@ -3,7 +3,7 @@
  * Everything runs `lin` from source against the fake Linear server; no network.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
@@ -25,10 +25,13 @@ afterEach(() => {
 interface Opts {
   stdin?: string;
   env?: Record<string, string>;
+  /** Run as a test build (bun --define LIN_TEST_BUILD:true) so LIN_TEST_* switches apply. */
+  testBuild?: boolean;
 }
 
 async function lin(args: string[], opts: Opts = {}) {
-  const proc = Bun.spawn([process.execPath, MAIN, ...args], {
+  const define = opts.testBuild ? ["--define", "LIN_TEST_BUILD:true"] : [];
+  const proc = Bun.spawn([process.execPath, ...define, MAIN, ...args], {
     cwd: dir,
     env: {
       PATH: process.env.PATH!,
@@ -496,6 +499,42 @@ describe("M8, L5: long label and project lists; lin team", () => {
     expect(r.stdout).not.toContain("more not shown");
     const j = await lin(["team", "ENG", "--json"]);
     expect(JSON.parse(j.stdout).labels).toContain("Area/Backend");
+  });
+});
+
+describe("L7, L9, L10, L1: exit codes, dates, moved issues, shared patterns", () => {
+  test("a held state lock is exit 7 state_locked, retryable", async () => {
+    mkdirSync(join(dir, "state"), { recursive: true });
+    writeFileSync(join(dir, "state", "state.lock"), `${process.pid} ${Date.now()}`);
+    const r = await lin(["agent", "plan", "--note", "x", "--json"], { testBuild: true, env: { LIN_TEST_LOCK_WAIT_MS: "200" } });
+    expect(r.exit).toBe(7);
+    expect(errorOf(r.stderr)).toMatchObject({ code: "state_locked", retryable: true });
+  });
+
+  test("an impossible date is refused instead of rolling over", async () => {
+    const { calendarDate } = await import("../src/refs.ts");
+    expect(() => calendarDate("2026-02-30", "--due")).toThrow(/not a date/);
+    expect(calendarDate("2028-02-29", "--due")).toBe("2028-02-29");
+    const r = await lin(["issue", "update", "ENG-2", "--due", "2026-02-31"]);
+    expect(r.exit).toBe(2);
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("a multi-ref update finds an issue by its old identifier after a move", async () => {
+    const moved = mock.issue("ENG-3")!;
+    Object.assign(moved, { identifier: "OPS-9", teamKey: "OPS", stateId: `ops-${moved.stateId}`, previousIdentifiers: ["ENG-3"] });
+    const r = await lin(["issue", "update", "ENG-2", "ENG-3", "--priority", "high"]);
+    expect(r.exit).toBe(0);
+    expect(mock.issue("OPS-9")!.priority).toBe(2);
+    expect(mock.issue("ENG-2")!.priority).toBe(2);
+  });
+
+  test("one identifier pattern: refs, URLs and the trace agree", async () => {
+    const { issueRef, isIdentifier, ISSUE_IN_TEXT } = await import("../src/refs.ts");
+    expect(issueRef("https://linear.app/acme/issue/eng-12/title")).toBe("ENG-12");
+    expect(isIdentifier("ENG-12")).toBe(true);
+    expect(isIdentifier("feature-12-x")).toBe(false);
+    expect(ISSUE_IN_TEXT.test("me/eng-12-fix")).toBe(true);
   });
 });
 

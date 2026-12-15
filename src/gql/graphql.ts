@@ -3221,7 +3221,7 @@ export type IssueRefsQueryVariables = Exact<{
 }>;
 
 
-export type IssueRefsQuery = { issues: { nodes: Array<{ id: string, identifier: string, team: { key: string } }> } };
+export type IssueRefsQuery = { issues: { nodes: Array<{ id: string, identifier: string, previousIdentifiers: Array<string>, team: { key: string } }> } };
 
 export type ProjectMilestonesQueryVariables = Exact<{
   id: string;
@@ -3990,6 +3990,7 @@ export const IssueRefsDocument = new TypedDocumentString(`
     nodes {
       id
       identifier
+      previousIdentifiers
       team {
         key
       }

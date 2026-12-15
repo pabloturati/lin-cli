@@ -27,7 +27,7 @@ type Documents = {
     "\n  query WorkspaceNames($states: Boolean!, $labels: Boolean!, $projects: Boolean!, $milestones: Boolean!) {\n    workflowStates(first: 250) @include(if: $states) { nodes { ...StateFields } pageInfo { hasNextPage } }\n    issueLabels(first: 250) @include(if: $labels) { nodes { id name isGroup parent { name } } pageInfo { hasNextPage } }\n    projects(first: 250, orderBy: updatedAt) @include(if: $projects) { nodes { id name } pageInfo { hasNextPage } }\n    projectMilestones(first: 250, orderBy: updatedAt) @include(if: $milestones) {\n      nodes { id name project { name } }\n      pageInfo { hasNextPage }\n    }\n  }\n": typeof types.WorkspaceNamesDocument,
     "\n  query TeamContext($keys: [String!]!, $n: Int!) {\n    viewer { id }\n    teams(first: $n, filter: { key: { in: $keys } }) { nodes { ...TeamFields } }\n  }\n": typeof types.TeamContextDocument,
     "\n  query IssueContext($id: String!) {\n    viewer { id }\n    issue(id: $id) { id identifier team { ...TeamFields } }\n  }\n": typeof types.IssueContextDocument,
-    "\n  query IssueRefs($refs: [ID!]!, $n: Int!) {\n    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier team { key } } }\n  }\n": typeof types.IssueRefsDocument,
+    "\n  query IssueRefs($refs: [ID!]!, $n: Int!) {\n    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier previousIdentifiers team { key } } }\n  }\n": typeof types.IssueRefsDocument,
     "\n  query ProjectMilestones($id: String!) {\n    project(id: $id) { id name projectMilestones(first: 50) { nodes { id name } } }\n  }\n": typeof types.ProjectMilestonesDocument,
     "\n  query IssueProject($id: String!) {\n    issue(id: $id) { project { id name projectMilestones(first: 50) { nodes { id name } } } }\n  }\n": typeof types.IssueProjectDocument,
     "\n  query IssueByBranch($branchName: String!) {\n    issueVcsBranchSearch(branchName: $branchName) { id identifier team { key } }\n  }\n": typeof types.IssueByBranchDocument,
@@ -56,7 +56,7 @@ const documents: Documents = {
     "\n  query WorkspaceNames($states: Boolean!, $labels: Boolean!, $projects: Boolean!, $milestones: Boolean!) {\n    workflowStates(first: 250) @include(if: $states) { nodes { ...StateFields } pageInfo { hasNextPage } }\n    issueLabels(first: 250) @include(if: $labels) { nodes { id name isGroup parent { name } } pageInfo { hasNextPage } }\n    projects(first: 250, orderBy: updatedAt) @include(if: $projects) { nodes { id name } pageInfo { hasNextPage } }\n    projectMilestones(first: 250, orderBy: updatedAt) @include(if: $milestones) {\n      nodes { id name project { name } }\n      pageInfo { hasNextPage }\n    }\n  }\n": types.WorkspaceNamesDocument,
     "\n  query TeamContext($keys: [String!]!, $n: Int!) {\n    viewer { id }\n    teams(first: $n, filter: { key: { in: $keys } }) { nodes { ...TeamFields } }\n  }\n": types.TeamContextDocument,
     "\n  query IssueContext($id: String!) {\n    viewer { id }\n    issue(id: $id) { id identifier team { ...TeamFields } }\n  }\n": types.IssueContextDocument,
-    "\n  query IssueRefs($refs: [ID!]!, $n: Int!) {\n    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier team { key } } }\n  }\n": types.IssueRefsDocument,
+    "\n  query IssueRefs($refs: [ID!]!, $n: Int!) {\n    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier previousIdentifiers team { key } } }\n  }\n": types.IssueRefsDocument,
     "\n  query ProjectMilestones($id: String!) {\n    project(id: $id) { id name projectMilestones(first: 50) { nodes { id name } } }\n  }\n": types.ProjectMilestonesDocument,
     "\n  query IssueProject($id: String!) {\n    issue(id: $id) { project { id name projectMilestones(first: 50) { nodes { id name } } } }\n  }\n": types.IssueProjectDocument,
     "\n  query IssueByBranch($branchName: String!) {\n    issueVcsBranchSearch(branchName: $branchName) { id identifier team { key } }\n  }\n": types.IssueByBranchDocument,
@@ -124,7 +124,7 @@ export function graphql(source: "\n  query IssueContext($id: String!) {\n    vie
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query IssueRefs($refs: [ID!]!, $n: Int!) {\n    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier team { key } } }\n  }\n"): typeof import('./graphql').IssueRefsDocument;
+export function graphql(source: "\n  query IssueRefs($refs: [ID!]!, $n: Int!) {\n    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier previousIdentifiers team { key } } }\n  }\n"): typeof import('./graphql').IssueRefsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
