@@ -7,7 +7,7 @@ import { team } from "./commands/team.ts";
 import { makeContext, Output, parse, type Command } from "./context.ts";
 import { EXIT, LinError } from "./errors.ts";
 import { newStats, writeTrace } from "./trace.ts";
-import { VERSION } from "./version.ts";
+import { VERSION, versionInfo } from "./version.ts";
 
 const startupMs = performance.now();
 
@@ -61,7 +61,8 @@ async function main(argv: string[]): Promise<{ exit: number; cmd: string; errorC
   const json = argv.includes("--json");
 
   if (argv[0] === "--version" || argv[0] === "version") {
-    out.line(json ? JSON.stringify({ version: VERSION }) : `lin ${VERSION}`);
+    const v = versionInfo();
+    out.line(json ? JSON.stringify(v) : `lin ${v.version} (${v.gitSha})`);
     return { exit: 0, cmd: "version", errorCode: null, out };
   }
   const { cmd, rest, prefix } = find(argv);
@@ -88,7 +89,8 @@ async function main(argv: string[]): Promise<{ exit: number; cmd: string; errorC
       out.line(`lin ${cmd.path.join(" ")}: ${cmd.summary}\n\n${cmd.help}`);
       return { exit: 0, cmd: "help", errorCode: null, out };
     }
-    const ctx = makeContext(stats, Boolean(args.values.json), out);
+    const ctx = makeContext(stats, args, out);
+    stats.cache = ctx.cache;
     await cmd.run(ctx, args);
     return { exit: 0, cmd: cmd.id, errorCode: null, out };
   } catch (e) {

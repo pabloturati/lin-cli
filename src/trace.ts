@@ -11,6 +11,9 @@ export interface Stats {
   rateRemaining?: number;
   complexityRemaining?: number;
   requestIds: string[];
+  retries: number;
+  rateLimited: number;
+  cache?: { hits: number; misses: number };
 }
 
 export const newStats = (): Stats => ({
@@ -20,6 +23,8 @@ export const newStats = (): Stats => ({
   networkMs: 0,
   complexity: 0,
   requestIds: [],
+  retries: 0,
+  rateLimited: 0,
 });
 
 /** Flags whose values are user text or secrets: the trace keeps only their size. */
@@ -76,6 +81,10 @@ export function writeTrace(r: TraceRecord): void {
     rate_remaining: r.stats.rateRemaining ?? null,
     complexity_remaining: r.stats.complexityRemaining ?? null,
     request_ids: r.stats.requestIds,
+    retries: r.stats.retries,
+    rate_limited: r.stats.rateLimited,
+    cache_hits: r.stats.cache?.hits ?? 0,
+    cache_misses: r.stats.cache?.misses ?? 0,
     endpoint: r.endpoint,
   });
   try {

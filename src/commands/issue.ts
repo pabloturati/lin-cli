@@ -15,6 +15,7 @@ import { EXIT, LinError, usage } from "../errors.ts";
 import { issueBlock, issueJson, issueLine } from "../format.ts";
 import { issueRef, priority } from "../refs.ts";
 import { resolveState, stateFilter } from "../resolve.ts";
+import { HOUR } from "../cache.ts";
 
 const MAX_LIMIT = 250;
 
@@ -111,6 +112,41 @@ interface TeamCtx {
   teams: { nodes: { id: string; key: string; states: { nodes: StateNode[] } }[] };
 }
 
+export interface TeamInfo {
+  viewerId: string;
+  team: { id: string; key: string; states: StateNode[] };
+}
+
+/** Team id, workflow states and the viewer id: cached for an hour, refetched once if a name misses. */
+export async function teamInfo(ctx: Context, key: string, fresh = false): Promise<TeamInfo> {
+  const load = async (): Promise<TeamInfo> => {
+    const d = await ctx.client.request<TeamCtx>(TEAM_CONTEXT, { key });
+    const t = d.teams.nodes[0];
+    if (!t) throw new LinError("not_found", EXIT.notFound, `team not found: ${key}`, "list teams: lin team");
+    return { viewerId: d.viewer.id, team: { id: t.id, key: t.key, states: t.states.nodes } };
+  };
+  if (fresh) {
+    const v = await load();
+    ctx.cache.set(`team:${key.toUpperCase()}`, v);
+    return v;
+  }
+  return ctx.cache.through(`team:${key.toUpperCase()}`, HOUR, load);
+}
+
+/** Resolves a state name against cached states; on a miss, refreshes the cache once before failing. */
+export async function stateFor(ctx: Context, info: TeamInfo, raw: string): Promise<StateNode> {
+  try {
+    return resolveState(info.team.states, raw);
+  } catch (e) {
+    if (ctx.cache.hits === 0) throw e;
+    const fresh = await teamInfo(ctx, info.team.key, true);
+    return resolveState(fresh.team.states, raw);
+  }
+}
+
+/** The team key in an identifier: ENG-123 → ENG. */
+const teamKeyOf = (ref: string) => (/^[A-Z][A-Z0-9]*-\d+$/.test(ref) ? ref.split("-")[0]! : undefined);
+
 export const issueCreate: Command = {
   id: "issue.create",
   path: ["issue", "create"],
@@ -138,14 +174,12 @@ Flags:
     const teamKey = required(args, "team");
     const title = required(args, "title");
     const description = await ctx.text(str(args.values.description));
-    const team = await ctx.client.request<TeamCtx>(TEAM_CONTEXT, { key: teamKey });
-    const t = team.teams.nodes[0];
-    if (!t) throw new LinError("not_found", EXIT.notFound, `team not found: ${teamKey}`, "list teams: lin team");
-    const input: Record<string, unknown> = { teamId: t.id, title };
+    const info = await teamInfo(ctx, teamKey);
+    const input: Record<string, unknown> = { teamId: info.team.id, title };
     if (description !== undefined) input.description = description;
     const s = str(args.values.state);
-    if (s) input.stateId = resolveState(t.states.nodes, s).id;
-    const assignee = assigneeId(str(args.values.assignee), team.viewer.id);
+    if (s) input.stateId = (await stateFor(ctx, info, s)).id;
+    const assignee = assigneeId(str(args.values.assignee), info.viewerId);
     if (assignee !== undefined) input.assigneeId = assignee;
     const p = str(args.values.priority);
     if (p) input.priority = priority(p);
@@ -190,14 +224,21 @@ Flags:
     if (title !== undefined) input.title = title;
     if (description !== undefined) input.description = description;
     if (s || a) {
-      // Names need the issue's team states and the viewer id: one extra read.
-      const c = await ctx.client.request<{
-        viewer: { id: string };
-        issue: { team: { states: { nodes: StateNode[] } } } | null;
-      }>(ISSUE_CONTEXT, { id });
-      if (!c.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${id}`);
-      if (s) input.stateId = resolveState(c.issue.team.states.nodes, s).id;
-      const assignee = assigneeId(a, c.viewer.id);
+      // Names need the team's states and the viewer id. The identifier names the team, so this is
+      // usually a cache hit; a UUID ref costs one extra read.
+      const key = teamKeyOf(id);
+      let info: TeamInfo;
+      if (key) info = await teamInfo(ctx, key);
+      else {
+        const c = await ctx.client.request<{
+          viewer: { id: string };
+          issue: { team: { id: string; key: string; states: { nodes: StateNode[] } } } | null;
+        }>(ISSUE_CONTEXT, { id });
+        if (!c.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${id}`);
+        info = { viewerId: c.viewer.id, team: { ...c.issue.team, states: c.issue.team.states.nodes } };
+      }
+      if (s) input.stateId = (await stateFor(ctx, info, s)).id;
+      const assignee = assigneeId(a, info.viewerId);
       if (assignee !== undefined) input.assigneeId = assignee;
     }
     await mutate(ctx, args, ISSUE_UPDATE, { id, input }, "issueUpdate");

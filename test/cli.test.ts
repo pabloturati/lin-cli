@@ -116,7 +116,29 @@ describe("issue", () => {
     expect(r.exit).toBe(2);
     expect(r.stderr).toContain("error[unknown_state]");
     expect(r.stderr).toContain("In Progress");
-    expect(mock.requests.map((q) => q.operation)).toEqual(["IssueContext"]);
+    expect(mock.requests.map((q) => q.operation)).toEqual(["TeamContext"]);
+  });
+
+  test("warm cache: a second write needs only the mutation", async () => {
+    await lin(["issue", "update", "ENG-2", "--state", "Todo"]);
+    mock.requests.length = 0;
+    const r = await lin(["issue", "update", "ENG-2", "--state", "In Progress", "--assignee", "me"]);
+    expect(r.exit).toBe(0);
+    expect(mock.requests.map((q) => q.operation)).toEqual(["IssueUpdate"]);
+    expect(trace().at(-1)).toMatchObject({ cache_hits: 1, requests: 1 });
+  });
+
+  test("--fresh skips the cache", async () => {
+    await lin(["issue", "update", "ENG-2", "--state", "Todo"]);
+    mock.requests.length = 0;
+    await lin(["issue", "update", "ENG-2", "--state", "Todo", "--fresh"]);
+    expect(mock.requests.map((q) => q.operation)).toEqual(["TeamContext", "IssueUpdate"]);
+  });
+
+  test("a UUID ref looks the team up through the issue", async () => {
+    const r = await lin(["issue", "update", "00000000-0000-4000-8000-000000000002", "--state", "Todo"]);
+    expect(r.exit).toBe(0);
+    expect(mock.requests.map((q) => q.operation)).toEqual(["IssueContext", "IssueUpdate"]);
   });
 
   test("update: priority alone needs no lookup", async () => {

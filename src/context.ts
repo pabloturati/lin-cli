@@ -1,5 +1,6 @@
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { LinearClient } from "./api/client.ts";
+import { Cache } from "./cache.ts";
 import { usage } from "./errors.ts";
 import type { Stats } from "./trace.ts";
 
@@ -7,6 +8,7 @@ export type Options = NonNullable<ParseArgsConfig["options"]>;
 
 export interface Context {
   client: LinearClient;
+  cache: Cache;
   json: boolean;
   stats: Stats;
   out: Output;
@@ -29,9 +31,13 @@ export interface Command {
   run(ctx: Context, args: Parsed): Promise<void>;
 }
 
+/** Valid on every command, before or after its own flags. */
 export const GLOBAL_OPTIONS: Options = {
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
+  fresh: { type: "boolean" },
+  timeout: { type: "string" },
+  debug: { type: "boolean" },
 };
 
 export function parse(cmd: Command, argv: string[]): Parsed {
@@ -63,10 +69,16 @@ export class Output {
   }
 }
 
-export function makeContext(stats: Stats, json: boolean, out: Output): Context {
+export function makeContext(stats: Stats, args: Parsed, out: Output): Context {
+  const t = str(args.values.timeout);
+  const timeoutS = t === undefined ? 30 : Number(t);
+  if (!Number.isFinite(timeoutS) || timeoutS <= 0 || timeoutS > 300) throw usage("--timeout must be 1-300 seconds");
+  const cacheOn = !args.values.fresh && process.env.LIN_NO_CACHE !== "1";
+  const client = new LinearClient(stats, { timeoutMs: timeoutS * 1000, debug: Boolean(args.values.debug) });
   return {
-    client: new LinearClient(stats),
-    json,
+    client,
+    cache: new Cache(cacheOn, cacheScope()),
+    json: Boolean(args.values.json),
     stats,
     out,
     async text(value) {
@@ -91,4 +103,11 @@ export function one(args: Parsed, what: string): string {
   if (!ref) throw usage(`missing ${what}`);
   if (rest.length) throw usage(`unexpected argument: ${rest[0]}`);
   return ref;
+}
+
+/** Cache entries are separated by endpoint and by key source (env key vs keychain profile). */
+function cacheScope(): string {
+  const endpoint = process.env.LIN_API_URL ? "test" : "prod";
+  const who = process.env.LINEAR_API_KEY ? "env" : process.env.LIN_PROFILE || "default";
+  return `${endpoint}-${who}`;
 }
