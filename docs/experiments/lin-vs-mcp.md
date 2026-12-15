@@ -4,7 +4,7 @@
 >
 > **What this covers:** what each number means, how far it can be pushed, and which chart goes with it. For the CLI itself, see the [README](../../README.md). For Linear's MCP server (its tools, auth and history), see [research 05](../research/05-official-mcp-server.md). For the scripts, see [`bench/README.md`](../../bench/README.md).
 >
-> **No model was in the loop.** A script made known-correct calls and measured what an agent would have to read and write: sizes, call counts, errors and wall time. It says nothing about whether a model would choose those calls, how often it succeeds, or what it costs in dollars.
+> **No model was in the loop.** A script made known-correct calls and measured what an agent would have to read and write: sizes, call counts, errors and wall time. It says nothing about whether a model would choose those calls, how often it succeeds, or what it costs in dollars. For that, see [what a real agent costs](agent-cost.md).
 >
 > **Anonymised.** The workspace's name and URL slug, issue titles, descriptions, comment text, branch names, attachment titles and people's names and emails were replaced with placeholders ("Issue A", "Example Workspace", "Pablo", `user@example.com`) in every stored file. Sizes were measured on the real responses *before* that replacement. Issue keys like `MYP-13` (a team key plus a number) were kept. A leak checker ([`bench/leak-check.ts`](../../bench/leak-check.ts)) scanned every new file, every chart and this document for the private strings and for the API key: none found.
 
@@ -585,7 +585,7 @@ Two shorter runs of the task-by-task comparison ([`bench/compare-mcp.ts`](../../
 ### What they do not show
 
 - **The protocol:** "MCP uses 8× more tokens" is only true "with default output". The protocol is not the cause, and with `fields` the two are close.
-- **Outcomes:** nothing here says agents are more accurate, more successful or cheaper in dollars with `lin`. No model was in the loop.
+- **Outcomes:** nothing here says agents are more accurate, more successful or cheaper in dollars with `lin`. No model was in the loop. A small follow-up with a real agent is in [agent-cost.md](agent-cost.md).
 - **Claude Code's default:** "MCP loads 26,000 tokens" holds for Claude Code only "if all tools are loaded upfront"; Claude Code defers them by default.
 - **Token counts:** no token count here is an exact Claude token count. Read them as "about", and prefer ratios.
 - **Projections:** the 50/250-issue figures, the step-62 point and the 190/750-step break-even are projected, not measured.

@@ -1,0 +1,2333 @@
+{
+  "tool": "bench/agent-cost.ts",
+  "startedAt": "2026-12-15T16:36:29.000Z",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "claudeCode": "2.1.347 (Claude Code)",
+  "lin": "lin 0.2.1 (c29231834d24)",
+  "workspaceIssues": 18,
+  "pricesUsdPerMillion": {
+    "input": 4,
+    "write5m": 5,
+    "write1h": 8,
+    "read": 0.2,
+    "output": 20
+  },
+  "anonymised": true,
+  "summary": [
+    {
+      "task": "quick",
+      "arm": "lin",
+      "runs": 5,
+      "usdApiKey": 0.0252,
+      "usdSubscriptionRate": 0.0324,
+      "usdReported": {
+        "mean": 0.0324,
+        "min": 0.0229,
+        "max": 0.0423
+      },
+      "meanTokens": {
+        "input": 4,
+        "cacheWrite": 2405,
+        "cacheRead": 13657,
+        "output": 520
+      },
+      "meanRequests": 2.2,
+      "meanSeconds": 6,
+      "listsCorrect": "5/5",
+      "denied": 1
+    },
+    {
+      "task": "quick",
+      "arm": "mcp",
+      "runs": 5,
+      "usdApiKey": 0.0255,
+      "usdSubscriptionRate": 0.0312,
+      "usdReported": {
+        "mean": 0.0312,
+        "min": 0.021,
+        "max": 0.0416
+      },
+      "meanTokens": {
+        "input": 6,
+        "cacheWrite": 1899,
+        "cacheRead": 26851,
+        "output": 532
+      },
+      "meanRequests": 3,
+      "meanSeconds": 6.3,
+      "listsCorrect": "5/5",
+      "denied": 0,
+      "issueReadsUsingFields": "5/5"
+    },
+    {
+      "task": "day",
+      "arm": "lin",
+      "runs": 5,
+      "usdApiKey": 0.1166,
+      "usdSubscriptionRate": 0.1434,
+      "usdReported": {
+        "mean": 0.1434,
+        "min": 0.1159,
+        "max": 0.1541
+      },
+      "meanTokens": {
+        "input": 24,
+        "cacheWrite": 8909,
+        "cacheRead": 103848,
+        "output": 2562
+      },
+      "meanRequests": 12,
+      "meanSeconds": 32.7,
+      "listsCorrect": "5/5",
+      "denied": 5
+    },
+    {
+      "task": "day",
+      "arm": "mcp",
+      "runs": 5,
+      "usdApiKey": 0.2143,
+      "usdSubscriptionRate": 0.2726,
+      "usdReported": {
+        "mean": 0.2726,
+        "min": 0.2569,
+        "max": 0.293
+      },
+      "meanTokens": {
+        "input": 29,
+        "cacheWrite": 19423,
+        "cacheRead": 228024,
+        "output": 3574
+      },
+      "meanRequests": 14.4,
+      "meanSeconds": 41.1,
+      "listsCorrect": "5/5",
+      "denied": 2,
+      "issueReadsUsingFields": "20/25"
+    }
+  ],
+  "sessions": [
+    {
+      "arm": "lin",
+      "task": "quick",
+      "run": 1,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 1539,
+            "cacheRead": 18948,
+            "output": 684
+          },
+          "reportedUsd": 0.029806,
+          "requests": 3,
+          "seconds": 7.4,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin team MYP",
+                "description": "Show MYP team states, labels and members"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --state closed; echo \"exit $?\"; lin issue list --help",
+                "description": "List closed MYP issues and show list options"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --state Done",
+                "description": "List MYP issues in the Done state"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --help",
+                "description": "Show list options and paging limits"
+              }
+            }
+          ],
+          "denied": 1
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "quick",
+      "run": 1,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 2430,
+            "cacheRead": 26130,
+            "output": 522
+          },
+          "reportedUsd": 0.03513,
+          "requests": 3,
+          "seconds": 6.1,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues,mcp__linear__list_issue_statuses"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "includeArchived": true,
+                "limit": 250,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "archivedAt"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "day",
+      "run": 1,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 409,
+            "cacheRead": 12330,
+            "output": 305
+          },
+          "reportedUsd": 0.011854,
+          "requests": 2,
+          "seconds": 4.4,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --assignee me --state open --team MYP",
+                "description": "List my open Linear issues in team MYP"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 968,
+            "cacheRead": 13372,
+            "output": 390
+          },
+          "reportedUsd": 0.018234,
+          "requests": 2,
+          "seconds": 4.9,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --state closed --team MYP; lin team MYP",
+                "description": "List closed issues and workflow states for team MYP"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 752,
+            "cacheRead": 15414,
+            "output": 180
+          },
+          "reportedUsd": 0.012715,
+          "requests": 2,
+          "seconds": 3.3,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-11 --comments",
+                "description": "View MYP-11 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1605,
+            "cacheRead": 16723,
+            "output": 387
+          },
+          "reportedUsd": 0.023941,
+          "requests": 2,
+          "seconds": 4.9,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-13 --comments",
+                "description": "View MYP-13 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 1632,
+            "cacheRead": 30735,
+            "output": 939
+          },
+          "reportedUsd": 0.038007,
+          "requests": 3,
+          "seconds": 10.4,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin api 'query { issues(first: 100, filter: { team: { key: { eq: \"MYP\" } }, updatedAt: { gte: \"-P7D\" } }) { pageInfo { hasNextPage } nodes { identifier title createdAt startedAt completedAt canceledAt state { name } parent { identifier } project { name } history(first: 30) { nodes { createdAt fromState { name } toState { name } } } } } }'",
+                "description": "Fetch team issues updated in the last 7 days with state history"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --updated-since 7d",
+                "description": "List team issues updated in the last 7 days"
+              }
+            }
+          ],
+          "denied": 1
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 526,
+            "cacheRead": 11531,
+            "output": 232
+          },
+          "reportedUsd": 0.011162,
+          "requests": 1,
+          "seconds": 3.8,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "day",
+      "run": 1,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 3927,
+            "cacheRead": 25982,
+            "output": 696
+          },
+          "reportedUsd": 0.050556,
+          "requests": 3,
+          "seconds": 7.8,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "assignee": "me",
+                "team": "MYP",
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "priority",
+                  "dueDate",
+                  "project",
+                  "updatedAt",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1857,
+            "cacheRead": 24543,
+            "output": 816
+          },
+          "reportedUsd": 0.036101,
+          "requests": 2,
+          "seconds": 7.9,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "limit": 100,
+                "includeArchived": true,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "completedAt",
+                  "assignee",
+                  "project",
+                  "archivedAt",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 1800,
+            "cacheRead": 43746,
+            "output": 274
+          },
+          "reportedUsd": 0.028653,
+          "requests": 3,
+          "seconds": 4.6,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__get_issue"
+              }
+            },
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-11",
+                "fields": [
+                  "id",
+                  "title",
+                  "description",
+                  "status",
+                  "parentId",
+                  "project"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 6253,
+            "cacheRead": 51089,
+            "output": 528
+          },
+          "reportedUsd": 0.070826,
+          "requests": 3,
+          "seconds": 6.9,
+          "calls": [
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-13"
+              }
+            },
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_comments"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_comments",
+              "input": {
+                "issueId": "MYP-13",
+                "limit": 100
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 3736,
+            "cacheRead": 44232,
+            "output": 866
+          },
+          "reportedUsd": 0.05607,
+          "requests": 2,
+          "seconds": 8.7,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "updatedAt": "-P7D",
+                "includeArchived": true,
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "createdAt",
+                  "updatedAt",
+                  "startedAt",
+                  "completedAt",
+                  "canceledAt",
+                  "archivedAt",
+                  "assignee",
+                  "project",
+                  "parentId"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 657,
+            "cacheRead": 25679,
+            "output": 216
+          },
+          "reportedUsd": 0.01472,
+          "requests": 1,
+          "seconds": 3.7,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "quick",
+      "run": 2,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 624,
+            "cacheRead": 27936,
+            "output": 518
+          },
+          "reportedUsd": 0.020963,
+          "requests": 3,
+          "seconds": 6.2,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues,mcp__linear__list_issue_statuses"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "includeArchived": true,
+                "limit": 250,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "archivedAt"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "quick",
+      "run": 2,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1365,
+            "cacheRead": 12334,
+            "output": 477
+          },
+          "reportedUsd": 0.022943,
+          "requests": 2,
+          "seconds": 5.6,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --state closed",
+                "description": "List closed issues for team MYP"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin team MYP; lin issue list --help",
+                "description": "Show team states and list command options"
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "day",
+      "run": 2,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 3911,
+            "cacheRead": 25972,
+            "output": 684
+          },
+          "reportedUsd": 0.050186,
+          "requests": 3,
+          "seconds": 7,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "assignee": "me",
+                "team": "MYP",
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "priority",
+                  "status",
+                  "statusType",
+                  "dueDate",
+                  "project",
+                  "updatedAt",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1920,
+            "cacheRead": 24505,
+            "output": 811
+          },
+          "reportedUsd": 0.036497,
+          "requests": 2,
+          "seconds": 8.1,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "limit": 100,
+                "includeArchived": true,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "assignee",
+                  "completedAt",
+                  "archivedAt",
+                  "project",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 1791,
+            "cacheRead": 43874,
+            "output": 274
+          },
+          "reportedUsd": 0.028607,
+          "requests": 3,
+          "seconds": 5.2,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__get_issue"
+              }
+            },
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-11",
+                "fields": [
+                  "id",
+                  "title",
+                  "description",
+                  "status",
+                  "parentId",
+                  "project"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 6255,
+            "cacheRead": 51205,
+            "output": 551
+          },
+          "reportedUsd": 0.071325,
+          "requests": 3,
+          "seconds": 7.9,
+          "calls": [
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-13"
+              }
+            },
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_comments"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_comments",
+              "input": {
+                "issueId": "MYP-13",
+                "limit": 250
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 4043,
+            "cacheRead": 44337,
+            "output": 821
+          },
+          "reportedUsd": 0.057647,
+          "requests": 2,
+          "seconds": 8.5,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "updatedAt": "-P7D",
+                "includeArchived": true,
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "assignee",
+                  "createdBy",
+                  "createdAt",
+                  "startedAt",
+                  "completedAt",
+                  "canceledAt",
+                  "archivedAt",
+                  "updatedAt",
+                  "parentId",
+                  "project"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 568,
+            "cacheRead": 26026,
+            "output": 231
+          },
+          "reportedUsd": 0.014377,
+          "requests": 1,
+          "seconds": 3.4,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "day",
+      "run": 2,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 410,
+            "cacheRead": 12330,
+            "output": 348
+          },
+          "reportedUsd": 0.012722,
+          "requests": 2,
+          "seconds": 4.7,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --assignee me --state open --team MYP",
+                "description": "List my open MYP issues in Linear"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1004,
+            "cacheRead": 13416,
+            "output": 410
+          },
+          "reportedUsd": 0.018931,
+          "requests": 2,
+          "seconds": 5.4,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --state closed --team MYP; lin team MYP",
+                "description": "List the team's closed issues and its workflow states"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 776,
+            "cacheRead": 15509,
+            "output": 184
+          },
+          "reportedUsd": 0.013006,
+          "requests": 2,
+          "seconds": 3.4,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-11 --comments",
+                "description": "View MYP-11 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1605,
+            "cacheRead": 16849,
+            "output": 373
+          },
+          "reportedUsd": 0.023686,
+          "requests": 2,
+          "seconds": 5.2,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-13 --comments",
+                "description": "View MYP-13 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 5347,
+            "cacheRead": 30914,
+            "output": 975
+          },
+          "reportedUsd": 0.068483,
+          "requests": 3,
+          "seconds": 10.9,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --updated-since 7d --json; lin api 'query { issues(first: 100, filter: {team: {key: {eq: \"MYP\"}}, updatedAt: {gte: \"2026-12-08T00:00:00Z\"}}) { nodes { identifier title createdAt completedAt canceledAt startedAt state { name } parent { identifier } project { name } } } }'",
+                "description": "List MYP issues updated in the last 7 days with their key dates"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --updated-since 7d --json",
+                "description": "List MYP issues updated in the last 7 days"
+              }
+            }
+          ],
+          "denied": 1
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 650,
+            "cacheRead": 15307,
+            "output": 188
+          },
+          "reportedUsd": 0.012029,
+          "requests": 1,
+          "seconds": 3,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "quick",
+      "run": 3,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1459,
+            "cacheRead": 12334,
+            "output": 525
+          },
+          "reportedUsd": 0.024655,
+          "requests": 2,
+          "seconds": 5.8,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin team MYP",
+                "description": "Show the MYP team's states and members"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --state closed",
+                "description": "List closed issues for team MYP"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --help",
+                "description": "Show issue list options and limits"
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "quick",
+      "run": 3,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 3082,
+            "cacheRead": 26131,
+            "output": 587
+          },
+          "reportedUsd": 0.041646,
+          "requests": 3,
+          "seconds": 6.9,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues,mcp__linear__list_issue_statuses"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "includeArchived": true,
+                "limit": 250,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "completedAt",
+                  "archivedAt"
+                ]
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issue_statuses",
+              "input": {
+                "team": "MYP"
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "day",
+      "run": 3,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 0,
+            "cacheRead": 12739,
+            "output": 312
+          },
+          "reportedUsd": 0.008804,
+          "requests": 2,
+          "seconds": 4.2,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --assignee me --state open --team MYP",
+                "description": "List my open Linear issues in team MYP"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 979,
+            "cacheRead": 13379,
+            "output": 409
+          },
+          "reportedUsd": 0.018704,
+          "requests": 2,
+          "seconds": 5.2,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --state closed --team MYP; lin team MYP",
+                "description": "List closed issues in team MYP and the team's states"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 774,
+            "cacheRead": 15455,
+            "output": 191
+          },
+          "reportedUsd": 0.013119,
+          "requests": 2,
+          "seconds": 3.2,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-11 --comments",
+                "description": "View MYP-11 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1613,
+            "cacheRead": 16800,
+            "output": 426
+          },
+          "reportedUsd": 0.0248,
+          "requests": 2,
+          "seconds": 5.3,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-13 --comments",
+                "description": "View MYP-13 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 5720,
+            "cacheRead": 31272,
+            "output": 1192
+          },
+          "reportedUsd": 0.075878,
+          "requests": 3,
+          "seconds": 11.8,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin api 'query { issues(first: 100, filter: {team: {key: {eq: \"MYP\"}}, updatedAt: {gte: \"-P7D\"}}) { pageInfo { hasNextPage } nodes { identifier title createdAt completedAt canceledAt startedAt state { name } parent { identifier } project { name } history(first: 30) { pageInfo { hasNextPage } nodes { createdAt fromState { name } toState { name } } } } } }' | jq -c '(.data // .).issues | .pageInfo, (.nodes[] | {identifier,title,createdAt,startedAt,completedAt,canceledAt,state:.state.name,parent:.parent.identifier,project:.project.name,moreHistory:.history.pageInfo.hasNextPage,moves:[.history.nodes[]|select(.toState)|\"\\(.createdAt[0:16]) \\(.fromState.name)>\\(.toState.name)\"]})'",
+                "description": "Fetch MYP issues updated in the last 7 days with state changes"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --updated-since 7d --json",
+                "description": "List MYP issues updated in the last 7 days as JSON"
+              }
+            }
+          ],
+          "denied": 1
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 595,
+            "cacheRead": 15660,
+            "output": 247
+          },
+          "reportedUsd": 0.01284,
+          "requests": 1,
+          "seconds": 3.6,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "day",
+      "run": 3,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 3921,
+            "cacheRead": 25982,
+            "output": 769
+          },
+          "reportedUsd": 0.051968,
+          "requests": 3,
+          "seconds": 7.9,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "assignee": "me",
+                "team": "MYP",
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "priority",
+                  "status",
+                  "statusType",
+                  "dueDate",
+                  "project",
+                  "updatedAt",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1987,
+            "cacheRead": 24596,
+            "output": 818
+          },
+          "reportedUsd": 0.037191,
+          "requests": 2,
+          "seconds": 7.7,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "limit": 100,
+                "includeArchived": true,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "assignee",
+                  "project",
+                  "completedAt",
+                  "archivedAt",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 1803,
+            "cacheRead": 44133,
+            "output": 275
+          },
+          "reportedUsd": 0.028775,
+          "requests": 3,
+          "seconds": 4.9,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__get_issue"
+              }
+            },
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-11",
+                "fields": [
+                  "id",
+                  "title",
+                  "description",
+                  "status",
+                  "project",
+                  "parentId"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 6253,
+            "cacheRead": 51471,
+            "output": 552
+          },
+          "reportedUsd": 0.071382,
+          "requests": 3,
+          "seconds": 7,
+          "calls": [
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-13"
+              }
+            },
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_comments"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_comments",
+              "input": {
+                "issueId": "MYP-13",
+                "limit": 100
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 6225,
+            "cacheRead": 72214,
+            "output": 1187
+          },
+          "reportedUsd": 0.088007,
+          "requests": 3,
+          "seconds": 11.2,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "updatedAt": "-P7D",
+                "limit": 100,
+                "includeArchived": true,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "assignee",
+                  "project",
+                  "parentId",
+                  "createdAt",
+                  "startedAt",
+                  "completedAt",
+                  "canceledAt",
+                  "archivedAt",
+                  "updatedAt"
+                ]
+              }
+            },
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_projects,mcp__linear__get_status_updates"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_projects",
+              "input": {
+                "team": "MYP",
+                "updatedAt": "-P7D",
+                "fields": [
+                  "id",
+                  "name",
+                  "summary",
+                  "status",
+                  "createdAt",
+                  "updatedAt",
+                  "startedAt",
+                  "targetDate",
+                  "lead"
+                ]
+              }
+            },
+            {
+              "tool": "mcp__linear__get_status_updates",
+              "input": {
+                "type": "project",
+                "createdAt": "-P7D"
+              }
+            }
+          ],
+          "denied": 1
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 648,
+            "cacheRead": 28295,
+            "output": 239
+          },
+          "reportedUsd": 0.015631,
+          "requests": 1,
+          "seconds": 3.8,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "quick",
+      "run": 4,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 748,
+            "cacheRead": 27936,
+            "output": 505
+          },
+          "reportedUsd": 0.021695,
+          "requests": 3,
+          "seconds": 6.1,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues,mcp__linear__list_issue_statuses"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "completedAt"
+                ],
+                "limit": 250,
+                "includeArchived": true
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "quick",
+      "run": 4,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 3830,
+            "cacheRead": 12334,
+            "output": 454
+          },
+          "reportedUsd": 0.042203,
+          "requests": 2,
+          "seconds": 5.8,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --state closed --json",
+                "description": "List closed issues for team MYP"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin team MYP; lin issue list --help",
+                "description": "Show team states and list command help"
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "day",
+      "run": 4,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 3911,
+            "cacheRead": 25972,
+            "output": 686
+          },
+          "reportedUsd": 0.050226,
+          "requests": 3,
+          "seconds": 7.1,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "assignee": "me",
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "priority",
+                  "status",
+                  "statusType",
+                  "dueDate",
+                  "project",
+                  "updatedAt",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1900,
+            "cacheRead": 24499,
+            "output": 802
+          },
+          "reportedUsd": 0.036156,
+          "requests": 2,
+          "seconds": 7.7,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "limit": 100,
+                "includeArchived": true,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "assignee",
+                  "completedAt",
+                  "archivedAt",
+                  "project",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 1796,
+            "cacheRead": 43824,
+            "output": 276
+          },
+          "reportedUsd": 0.028677,
+          "requests": 3,
+          "seconds": 4.8,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__get_issue"
+              }
+            },
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-11",
+                "fields": [
+                  "id",
+                  "title",
+                  "description",
+                  "status",
+                  "parentId",
+                  "project"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 6253,
+            "cacheRead": 51160,
+            "output": 586
+          },
+          "reportedUsd": 0.072,
+          "requests": 3,
+          "seconds": 7.9,
+          "calls": [
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-13"
+              }
+            },
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_comments"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_comments",
+              "input": {
+                "issueId": "MYP-13",
+                "limit": 100
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 6471,
+            "cacheRead": 72215,
+            "output": 1206
+          },
+          "reportedUsd": 0.090355,
+          "requests": 3,
+          "seconds": 11.7,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "updatedAt": "-P7D",
+                "includeArchived": true,
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "assignee",
+                  "createdBy",
+                  "createdAt",
+                  "startedAt",
+                  "completedAt",
+                  "canceledAt",
+                  "archivedAt",
+                  "updatedAt",
+                  "parentId",
+                  "project"
+                ]
+              }
+            },
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__get_status_updates,mcp__linear__list_projects"
+              }
+            },
+            {
+              "tool": "mcp__linear__get_status_updates",
+              "input": {
+                "type": "project",
+                "project": "Project 1",
+                "createdAt": "-P7D"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_projects",
+              "input": {
+                "team": "MYP",
+                "updatedAt": "-P7D",
+                "fields": [
+                  "id",
+                  "name",
+                  "status",
+                  "createdAt",
+                  "updatedAt",
+                  "startedAt",
+                  "targetDate"
+                ]
+              }
+            }
+          ],
+          "denied": 1
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 621,
+            "cacheRead": 28437,
+            "output": 238
+          },
+          "reportedUsd": 0.015423,
+          "requests": 1,
+          "seconds": 4,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "day",
+      "run": 4,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 409,
+            "cacheRead": 12330,
+            "output": 354
+          },
+          "reportedUsd": 0.012834,
+          "requests": 2,
+          "seconds": 4.7,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --assignee me --state open --team MYP",
+                "description": "List my open Linear issues in team MYP"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1020,
+            "cacheRead": 13421,
+            "output": 416
+          },
+          "reportedUsd": 0.01918,
+          "requests": 2,
+          "seconds": 5.3,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --state closed --team MYP; lin team MYP",
+                "description": "List closed issues in team MYP and the team's states"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 778,
+            "cacheRead": 15544,
+            "output": 179
+          },
+          "reportedUsd": 0.012929,
+          "requests": 2,
+          "seconds": 3.4,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-11 --comments",
+                "description": "View MYP-11 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1604,
+            "cacheRead": 16878,
+            "output": 369
+          },
+          "reportedUsd": 0.023604,
+          "requests": 2,
+          "seconds": 5.2,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-13 --comments",
+                "description": "View MYP-13 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 5224,
+            "cacheRead": 30843,
+            "output": 1019
+          },
+          "reportedUsd": 0.068365,
+          "requests": 3,
+          "seconds": 10.9,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin api 'query { issues(first: 100, filter: {team: {key: {eq: \"MYP\"}}, updatedAt: {gte: \"-P7D\"}}) { pageInfo { hasNextPage } nodes { identifier title createdAt startedAt completedAt canceledAt state { name } parent { identifier } project { name } history(first: 30) { nodes { createdAt fromState { name } toState { name } } } } } }'",
+                "description": "Fetch MYP issues updated in the last 7 days with their state history"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --updated-since 7d --json",
+                "description": "List MYP issues updated in the last 7 days"
+              }
+            }
+          ],
+          "denied": 1
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 688,
+            "cacheRead": 15200,
+            "output": 200
+          },
+          "reportedUsd": 0.012552,
+          "requests": 1,
+          "seconds": 2.9,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "quick",
+      "run": 5,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 3831,
+            "cacheRead": 12334,
+            "output": 460
+          },
+          "reportedUsd": 0.042331,
+          "requests": 2,
+          "seconds": 5.2,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --state closed --json",
+                "description": "List closed issues for team MYP"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin team MYP; lin issue list --help",
+                "description": "Show team states and list command help"
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "quick",
+      "run": 5,
+      "asks": [
+        {
+          "question": "Which issues has my team finished in Linear? The team is MYP. Give me each number and title.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 2611,
+            "cacheRead": 26124,
+            "output": 530
+          },
+          "reportedUsd": 0.036737,
+          "requests": 3,
+          "seconds": 6.2,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues,mcp__linear__list_issue_statuses"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "includeArchived": true,
+                "limit": 250,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "completedAt",
+                  "archivedAt"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "lin",
+      "task": "day",
+      "run": 5,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 0,
+            "cacheRead": 12739,
+            "output": 370
+          },
+          "reportedUsd": 0.009964,
+          "requests": 2,
+          "seconds": 5,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --assignee me --state open --team MYP",
+                "description": "List my open Linear issues in team MYP"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1032,
+            "cacheRead": 13437,
+            "output": 442
+          },
+          "reportedUsd": 0.019799,
+          "requests": 2,
+          "seconds": 5.5,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --state closed --team MYP; lin team MYP",
+                "description": "List the team's closed issues and its workflow states"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 808,
+            "cacheRead": 15595,
+            "output": 194
+          },
+          "reportedUsd": 0.013479,
+          "requests": 2,
+          "seconds": 3.3,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-11 --comments",
+                "description": "View MYP-11 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1613,
+            "cacheRead": 16977,
+            "output": 386
+          },
+          "reportedUsd": 0.024035,
+          "requests": 2,
+          "seconds": 5.7,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue view MYP-13 --comments",
+                "description": "View MYP-13 with its comments"
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 5367,
+            "cacheRead": 31149,
+            "output": 966
+          },
+          "reportedUsd": 0.06851,
+          "requests": 3,
+          "seconds": 10.6,
+          "calls": [
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --updated-since 7d --json; echo ---; lin api 'query { issues(first: 50, filter: {team: {key: {eq: \"MYP\"}}, updatedAt: {gte: \"2026-12-08T00:00:00Z\"}}) { nodes { identifier title createdAt startedAt completedAt canceledAt state { name } parent { identifier } project { name } } } }'",
+                "description": "List team issues updated in the last 7 days with their lifecycle dates"
+              }
+            },
+            {
+              "tool": "Bash",
+              "input": {
+                "command": "lin issue list --team MYP --updated-since 7d --json",
+                "description": "List team issues updated in the last 7 days"
+              }
+            }
+          ],
+          "denied": 1
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 635,
+            "cacheRead": 15394,
+            "output": 227
+          },
+          "reportedUsd": 0.012707,
+          "requests": 1,
+          "seconds": 3.4,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    },
+    {
+      "arm": "mcp",
+      "task": "day",
+      "run": 5,
+      "asks": [
+        {
+          "question": "I'm starting my day. Which Linear issues do I have open? My team is MYP.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 3926,
+            "cacheRead": 25981,
+            "output": 685
+          },
+          "reportedUsd": 0.050328,
+          "requests": 3,
+          "seconds": 7.7,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_issues"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "assignee": "me",
+                "team": "MYP",
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "priority",
+                  "status",
+                  "statusType",
+                  "dueDate",
+                  "project",
+                  "updatedAt",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "And which ones has the team finished?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 1912,
+            "cacheRead": 24531,
+            "output": 818
+          },
+          "reportedUsd": 0.036578,
+          "requests": 2,
+          "seconds": 8,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "state": "completed",
+                "limit": 100,
+                "includeArchived": true,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "assignee",
+                  "completedAt",
+                  "archivedAt",
+                  "project",
+                  "url"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What is MYP-11 about? Two sentences.",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 1799,
+            "cacheRead": 43914,
+            "output": 276
+          },
+          "reportedUsd": 0.028719,
+          "requests": 3,
+          "seconds": 4.5,
+          "calls": [
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__get_issue"
+              }
+            },
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-11",
+                "fields": [
+                  "id",
+                  "title",
+                  "description",
+                  "status",
+                  "parentId",
+                  "project"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Read MYP-13 and its comments. Where does it stand?",
+          "usage": {
+            "input": 6,
+            "cacheWrite": 6257,
+            "cacheRead": 51254,
+            "output": 595
+          },
+          "reportedUsd": 0.072231,
+          "requests": 3,
+          "seconds": 7.8,
+          "calls": [
+            {
+              "tool": "mcp__linear__get_issue",
+              "input": {
+                "id": "MYP-13"
+              }
+            },
+            {
+              "tool": "ToolSearch",
+              "input": {
+                "query": "select:mcp__linear__list_comments"
+              }
+            },
+            {
+              "tool": "mcp__linear__list_comments",
+              "input": {
+                "issueId": "MYP-13",
+                "limit": 100
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "What changed in the team in the last 7 days?",
+          "usage": {
+            "input": 4,
+            "cacheWrite": 4038,
+            "cacheRead": 44415,
+            "output": 892
+          },
+          "reportedUsd": 0.059043,
+          "requests": 2,
+          "seconds": 9,
+          "calls": [
+            {
+              "tool": "mcp__linear__list_issues",
+              "input": {
+                "team": "MYP",
+                "updatedAt": "-P7D",
+                "includeArchived": true,
+                "limit": 100,
+                "fields": [
+                  "id",
+                  "title",
+                  "status",
+                  "statusType",
+                  "assignee",
+                  "createdBy",
+                  "createdAt",
+                  "startedAt",
+                  "completedAt",
+                  "canceledAt",
+                  "archivedAt",
+                  "updatedAt",
+                  "project",
+                  "parentId"
+                ]
+              }
+            }
+          ],
+          "denied": 0
+        },
+        {
+          "question": "Based on all that, what should I work on first? One short paragraph.",
+          "usage": {
+            "input": 2,
+            "cacheWrite": 674,
+            "cacheRead": 26038,
+            "output": 202
+          },
+          "reportedUsd": 0.014648,
+          "requests": 1,
+          "seconds": 3.1,
+          "calls": [],
+          "denied": 0
+        }
+      ],
+      "listsCorrect": true
+    }
+  ]
+}
