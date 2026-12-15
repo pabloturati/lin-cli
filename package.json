@@ -12,7 +12,8 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "build": "bun build src/main.ts --compile --bytecode --outfile bin/lin",
-    "compare": "bun bench/compare-mcp.ts"
+    "compare": "bun bench/compare-mcp.ts",
+    "gen:policy": "bun scripts/gen-policy.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
