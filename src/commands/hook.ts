@@ -520,7 +520,7 @@ async function flush(key: string, wait: boolean, budget: number) {
   const deadline = Date.now() + budget - 9_000;
   try {
     if (!wait) {
-      await syncRun(key, client, "flush");
+      debug(`flush ${(await syncRun(key, client, "flush")).result}`);
       return;
     }
     for (let i = 0; i < 3; i++) {
@@ -532,8 +532,11 @@ async function flush(key: string, wait: boolean, budget: number) {
         await Bun.sleep(waitMs + 50);
       }
       const r = await syncRun(key, client, "hook");
+      debug(`deferred flush ${r.result}`);
       if (r.result !== "throttled") return;
     }
+  } catch (e) {
+    hookLog(`flush error ${e instanceof LinError ? `${e.code}: ${e.message}` : e instanceof Error ? e.message : String(e)}`);
   } finally {
     updateRun(key, (r) => {
       if (!r || !r.flushUntil) return undefined;
