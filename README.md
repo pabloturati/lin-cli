@@ -104,7 +104,9 @@ cd ~/code/my-repo && lin agent hook enable  # hooks do nothing until you enable 
 Without `--global` it writes only the skill into the current repo (to commit and share); hooks are always per user.
 Re-running is safe. Files you edited are never overwritten (`--force` does) and `lin skill uninstall` leaves them in place.
 Shared files (settings, `hooks.json`, `AGENTS.md`) must be strict JSON or carry lin's marked block; lin only touches its own entries
-and keeps a `.lin-backup` of the first version it changed.
+and keeps a `.lin-backup` (mode 0600) of the first version it changed. In a repo, lin refuses any file whose path
+goes through a symbolic link, and never reads a link's target; in a global install a linked file (dotfiles) is
+updated at its target and stays a link.
 
 **What the hooks do,** in an enabled repo, on a branch named like `ENG-123` (`feat/ENG-123-login`, `jane/eng-123-fix`):
 

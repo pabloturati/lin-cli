@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -278,6 +278,45 @@ describe("project scope and output", () => {
     expect((await lin(["skill", "uninstall", "codex"], { cwd: repo })).exit).toBe(0);
     expect(existsSync(join(repo, ".agents/skills/linear-cli"))).toBe(false);
     expect(readFileSync(join(repo, "AGENTS.md"), "utf8")).toBe("");
+  });
+
+  test("project install refuses symbolic links: never reads their target, never writes outside (security M3)", async () => {
+    const repo = join(home, "repo");
+    mkdirSync(repo);
+    spawnSync("git", ["init", "-q"], { cwd: repo });
+    write("secret/id_key", "PRIVATE KEY MATERIAL\n");
+    symlinkSync(p("secret/id_key"), join(repo, "AGENTS.md"));
+    const c = await lin(["skill", "install", "codex", "--agents-md", "--json"], { cwd: repo });
+    expect(c.exit).toBe(2);
+    expect(c.stdout + c.stderr).not.toContain("PRIVATE KEY");
+    expect(c.stdout).toContain("AGENTS.md is a symbolic link");
+    expect(lstatSync(join(repo, "AGENTS.md")).isSymbolicLink()).toBe(true);
+    expect(read("secret/id_key")).toBe("PRIVATE KEY MATERIAL\n");
+    expect(existsSync(join(repo, "AGENTS.md.lin-backup"))).toBe(false);
+
+    // A linked directory: nothing lands outside the repo.
+    mkdirSync(join(repo, ".claude"));
+    symlinkSync(p("secret"), join(repo, ".claude", "skills"));
+    const cc = await lin(["skill", "install", "claude-code"], { cwd: repo });
+    expect(cc.exit).toBe(2);
+    expect(existsSync(p("secret/linear-cli"))).toBe(false);
+  });
+
+  test("global install: a linked settings.json stays a link and its target gets the change (M3); backup is 0600 (L7)", async () => {
+    write("dotfiles/claude-settings.json", '{\n  "env": { "TOKEN": "x" }\n}\n');
+    mkdirSync(p(".claude"), { recursive: true });
+    symlinkSync(p("dotfiles/claude-settings.json"), p(".claude/settings.json"));
+    expect((await lin(["skill", "install", "claude-code", "--global", "--permissions"])).exit).toBe(0);
+    expect(lstatSync(p(".claude/settings.json")).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(read("dotfiles/claude-settings.json")).permissions.deny).toContain("Bash(lin auth login *)");
+    expect(statSync(p("dotfiles/claude-settings.json.lin-backup")).mode & 0o777).toBe(0o600);
+  });
+
+  test("shared JSON with an integer JavaScript can't hold exactly is refused (L7)", async () => {
+    write(".claude/settings.json", '{ "big": 12345678901234567890 }\n');
+    const r = await lin(["skill", "install", "claude-code", "--global", "--permissions"]);
+    expect(r.exit).toBe(2);
+    expect(read(".claude/settings.json")).toBe('{ "big": 12345678901234567890 }\n');
   });
 
   test("project install outside a git repo is a usage error", async () => {
