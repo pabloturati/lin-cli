@@ -26,7 +26,7 @@ Show your work on the issue (one comment, edited in place; more: lin skill --top
   lin agent plan --done 1 [--note "..."]
   lin agent end --summary MD [--pr URL]   or   --error TEXT
 Anything else: lin api '<GraphQL>' [--var k=v]. Read-only; mutations need --allow-mutation.
-  Destructive ones (delete, archive, ...) exit 4 confirmation_required: ask the user to run them.
+  Destructive ones (delete, archive, trashed, ...) exit 4 confirmation_required: ask the user to run them.
 
 Refs: ENG-123, a UUID, an issue URL, or @branch (current git branch). Names: exact or unique prefix.
 Output: compact text. --json for JSON (lists: one object per line); --fields a,b picks fields. --dry-run on writes.

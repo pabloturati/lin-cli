@@ -1,4 +1,4 @@
-import { createInterface } from "node:readline";
+import { closeSync, openSync, readSync, writeSync } from "node:fs";
 import { classify, confirmationWord, type Classified } from "../api/policy.ts";
 import { str, type Command, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
@@ -38,38 +38,68 @@ export interface Prompter {
   ask(question: string): Promise<string>;
 }
 
-const stdinPrompter: Prompter = {
+/** Reads one line from the controlling terminal, not from stdin, so piped input can never answer. */
+function readTtyLine(question: string): string {
+  const fd = openSync("/dev/tty", "r+");
+  try {
+    writeSync(fd, question);
+    const buf = Buffer.alloc(256);
+    let line = "";
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) return line;
+      line += buf.subarray(0, n).toString("utf8");
+      const nl = line.indexOf("\n");
+      if (nl >= 0) return line.slice(0, nl);
+      if (line.length > 4096) return "";
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function hasControllingTty(): boolean {
+  try {
+    closeSync(openSync("/dev/tty", "r+"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A person at a terminal: stdin and stdout are both terminals and there is a controlling terminal to ask on. */
+export const ttyPrompter: Prompter = {
   get isTTY() {
-    return Boolean(process.stdin.isTTY);
+    return Boolean(process.stdin.isTTY && process.stdout.isTTY) && hasControllingTty();
   },
-  ask(question) {
-    const rl = createInterface({ input: process.stdin, output: process.stderr });
-    return new Promise((resolve) =>
-      rl.question(question, (answer) => {
-        rl.close();
-        resolve(answer);
-      }),
-    );
+  async ask(question) {
+    return readTtyLine(question);
   },
 };
 
 /**
- * Destructive mutations run only after a person types the operation name at an interactive terminal.
- * No flag or variable skips this (proposal §5.4 point 3), so an agent's shell always gets exit 4.
+ * Destructive mutations, and queries that select secret-bearing fields, run only after a person types the
+ * operation name at an interactive terminal (stdin and stdout terminals; the answer is read from /dev/tty).
+ * No flag or variable skips this (proposal §5.4 point 3), so an agent's plain shell gets exit 4. A program
+ * that fakes a terminal (script, expect, unbuffer, a pty library) can still answer: this is a speed bump,
+ * and the credential's scopes are the real limit (security review v1 M1, DECISIONS D11).
  */
-export async function confirmDestructive(c: Classified, io: Prompter = stdinPrompter): Promise<void> {
+export async function confirmDestructive(c: Classified, io: Prompter = ttyPrompter): Promise<void> {
   const word = confirmationWord(c);
-  const list = c.destructive.join(", ");
+  const what = [
+    ...(c.destructive.length ? [`destructive: ${[...c.destructive, ...c.destructiveArgs.map((a) => `(${a})`)].join(", ")}`] : []),
+    ...(c.sensitive.length ? [`reads secrets: ${c.sensitive.join(", ")}`] : []),
+  ].join("; ");
   if (!io.isTTY) {
     throw new LinError(
       "confirmation_required",
       EXIT.auth,
-      `destructive mutation (${list}) needs a person to confirm at an interactive terminal`,
-      "a person must run it in a terminal; no flag skips this",
-      { destructive: c.destructive },
+      `this ${c.kind} needs a person to confirm at an interactive terminal (${what})`,
+      "a person must run it in a terminal, with stdin and stdout not redirected; no flag skips this",
+      { destructive: c.destructive, destructiveArgs: c.destructiveArgs, sensitive: c.sensitive },
     );
   }
-  const answer = (await io.ask(`This mutation is destructive: ${list}\nType ${word} to run it: `)).trim();
+  const answer = (await io.ask(`This ${c.kind} needs confirmation. ${what}\nType ${word} to run it: `)).trim();
   if (answer !== word) throw new LinError("confirmation_required", EXIT.auth, "not confirmed; nothing was sent");
 }
 
@@ -100,12 +130,14 @@ Flags:
   --allow-mutation   needed for any mutation
   --dry-run          print the classification and send nothing
 
-Policy (from a real GraphQL parse; aliases and fragments don't hide anything):
+Policy (from a real GraphQL parse; aliases, fragments and variables don't hide anything):
   queries run; subscriptions are refused; mutations need --allow-mutation (else exit 2).
-  Destructive mutations (delete, archive, anything not on the reviewed allowlist) also need a
-  person to type the operation name at an interactive terminal. Without one: exit 4
-  confirmation_required. No flag skips this.
-This is a guard against accidents, not a security boundary: your API key's scopes are.`,
+  Only a short reviewed list of mutations is non-destructive (issueCreate, issueUpdate,
+  commentCreate, issueRelationCreate, attachmentLinkURL, …; see the README), and only without
+  destructive arguments (trashed, teamId on an update, subscriberIds, createAsUser, …).
+  Anything else, and selecting a secret field (Webhook.secret, …), needs a person to type the
+  operation name at an interactive terminal. Without one: exit 4 confirmation_required.
+This is a speed bump, not a security boundary (a fake terminal passes it): your key's scopes are.`,
   async run(ctx, args) {
     // TODO(agent identity, proposal §5.4 point 2): with an agent-app token, refuse lin api entirely
     // with exit 4 app_profile_restricted, before parsing anything.
@@ -115,10 +147,18 @@ This is a guard against accidents, not a security boundary: your API key's scope
     const source = (await ctx.text(arg))!;
     const operationName = str(args.values.operation);
     const vars = variables(args);
-    const c = classify(source, operationName);
+    const c = classify(source, operationName, vars);
 
     if (args.values["dry-run"]) {
-      ctx.out.json({ dryRun: true, operation: c.name ?? null, kind: c.kind, fields: c.fields, destructive: c.destructive });
+      ctx.out.json({
+        dryRun: true,
+        operation: c.name ?? null,
+        kind: c.kind,
+        fields: c.fields,
+        destructive: c.destructive,
+        destructiveArgs: c.destructiveArgs,
+        sensitive: c.sensitive,
+      });
       return;
     }
     if (c.kind === "mutation") {
@@ -130,8 +170,8 @@ This is a guard against accidents, not a security boundary: your API key's scope
           "add --allow-mutation if you mean to change data",
         );
       }
-      if (c.destructive.length) await confirmDestructive(c);
     }
+    if (c.destructive.length || c.sensitive.length) await confirmDestructive(c);
 
     const data = await ctx.client.request<unknown>(source, vars, { operationName, mutation: c.kind === "mutation" });
     ctx.out.line(process.stdout.isTTY ? JSON.stringify(data, null, 2) : JSON.stringify(data));

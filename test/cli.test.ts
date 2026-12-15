@@ -236,10 +236,35 @@ describe("api", () => {
   test("a destructive field inside a fragment is found", async () => {
     const doc = 'mutation M { ...F } fragment F on Mutation { ... on Mutation { issueArchive(id: "x") { success } } }';
     const dry = await lin(["api", doc, "--dry-run"]);
-    expect(JSON.parse(dry.stdout)).toEqual({ dryRun: true, operation: "M", kind: "mutation", fields: ["issueArchive"], destructive: ["issueArchive"] });
+    expect(JSON.parse(dry.stdout)).toEqual({
+      dryRun: true,
+      operation: "M",
+      kind: "mutation",
+      fields: ["issueArchive"],
+      destructive: ["issueArchive"],
+      destructiveArgs: [],
+      sensitive: [],
+    });
     const r = await lin(["api", doc, "--allow-mutation"]);
     expect(r.exit).toBe(4);
     expect(r.stderr).toContain("error[confirmation_required]");
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("an allowed mutation with a destructive argument in the variables: exit 4, nothing sent (security H2)", async () => {
+    const doc = 'mutation Trash($i: IssueUpdateInput!) { issueUpdate(id: "ENG-1", input: $i) { success } }';
+    const dry = await lin(["api", doc, "--vars-json", '{"i": {"trashed": true}}', "--dry-run"]);
+    expect(JSON.parse(dry.stdout)).toMatchObject({ destructive: ["issueUpdate"], destructiveArgs: ["issueUpdate: input.trashed"] });
+    const r = await lin(["api", doc, "--vars-json", '{"i": {"trashed": true}}', "--allow-mutation", "--json"]);
+    expect(r.exit).toBe(4);
+    expect(err(r)).toMatchObject({ code: "confirmation_required", destructiveArgs: ["issueUpdate: input.trashed"] });
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("a query selecting a secret field needs a person: exit 4, nothing sent (security M7)", async () => {
+    const r = await lin(["api", "{ webhooks { nodes { url secret } } }", "--json"]);
+    expect(r.exit).toBe(4);
+    expect(err(r)).toMatchObject({ code: "confirmation_required", sensitive: ["secret"] });
     expect(mock.requests).toHaveLength(0);
   });
 

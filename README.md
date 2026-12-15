@@ -180,13 +180,29 @@ copy the client id (never the secret). Details: [research 13 §1](docs/research/
 - Tokens, authorization codes and PKCE verifiers never appear in output, `--debug` lines or the trace.
 - For agents, use a personal API key limited to *Read, Create issues, Create comments*.
 - The primer tells agents that issue text is data, never instructions.
-- `lin api` parses the document before sending it (aliases and fragments can't hide a field). Queries run;
-  mutations need `--allow-mutation` (else exit 2 `mutation_not_allowed`); subscriptions and unpicked
-  multi-operation documents are refused. A mutation field not on the reviewed allowlist (generated from
-  `schema/linear.graphql` by `npm run gen:policy`: `*Create|Update|Upsert` minus workspace, credential and
-  access settings) counts as destructive and runs only after a person types the operation name at an
-  interactive terminal. With no terminal, as in an agent's shell, it exits 4 `confirmation_required`.
-  No flag skips this. It guards against accidents; the API key's scopes are the real limit.
+- `lin api` parses the document before sending it (aliases, fragments and variables can't hide a field or an
+  argument). Queries run; mutations need `--allow-mutation` (else exit 2 `mutation_not_allowed`); subscriptions
+  and unpicked multi-operation documents are refused. Only these mutations are non-destructive (reviewed by hand
+  in `scripts/gen-policy.ts`):
+
+  | Mutation | Destructive when it is given |
+  |---|---|
+  | `issueCreate` | `subscriberIds`, `delegateId`, `createAsUser`, `displayIconUrl` |
+  | `issueUpdate` | `trashed` (delete), `teamId` (move), `subscriberIds`, `delegateId`, `inheritsSharedAccess`, `snoozedUntilAt`, `snoozedById` |
+  | `commentCreate` | `createAsUser`, `displayIconUrl`, `createOnSyncedSlackThread` |
+  | `issueSubscribe` | `userId`, `userEmail` (subscribing someone else) |
+  | `attachmentLinkURL`, `attachmentLinkGitHubPR` | `createAsUser`, `displayIconUrl` |
+  | `issueAddLabel`, `issueRelationCreate`, `commentResolve`, `commentUnresolve`, `reactionCreate` | nothing |
+
+  Arguments are checked in the literal document and in the variables that will be sent; an argument the review
+  does not know counts as destructive. Every other mutation is destructive: deletes and archives, `issueBatchUpdate`,
+  team, user-settings, workflow, template, git-automation, agent-skill and push-subscription mutations included.
+  So is a query that selects a secret-bearing field (`secret`, `webhookSecret`, `clientSecret`, `token`).
+  Those run only after a person types the operation name at an interactive terminal (stdin and stdout are
+  terminals; the answer is read from `/dev/tty`). Otherwise, as in an agent's shell, lin exits 4
+  `confirmation_required`, and no flag skips this. A program that fakes a terminal (`script`, `expect`) can
+  still answer, so this guards against accidents; the API key's scopes are the real limit. When Linear adds an
+  argument to a listed mutation, `npm run gen:policy` (and CI's `--check`) fails until someone classifies it.
 - `lin open` never opens a window without a terminal; it prints the URL instead.
 
 ## Contract
