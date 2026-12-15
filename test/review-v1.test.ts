@@ -562,3 +562,36 @@ describe("H2: a 5xx with a JSON error body is exit 7 and retried", () => {
     expect(errorOf(r.stderr).code).toBe("usage_limited");
   });
 });
+
+describe("L14: issue update prints the same shape for one ref and for several", () => {
+  const lines = (s: string) => s.replace(/\n$/, "").split("\n");
+
+  test("text: one compact line per issue, whatever the number of refs", async () => {
+    const one = await lin(["issue", "update", "ENG-1", "--priority", "high"]);
+    expect(one.exit).toBe(0);
+    expect(lines(one.stdout)).toEqual([expect.stringMatching(/^ENG-1  In Progress  High  test  Fix login loop  updated \d{4}-\d\d-\d\d$/)]);
+    const many = await lin(["issue", "update", "ENG-1", "OPS-4", "--priority", "high"]);
+    expect(many.exit).toBe(0);
+    expect(lines(many.stdout)).toHaveLength(2);
+    expect(lines(many.stdout)[0]).toBe(lines(one.stdout)[0]!);
+  });
+
+  test("json: one object per line, with the same keys for one ref and for several", async () => {
+    const one = await lin(["issue", "update", "ENG-1", "--priority", "low", "--json"]);
+    const many = await lin(["issue", "update", "ENG-1", "OPS-4", "--priority", "low", "--json"]);
+    const a = lines(one.stdout).map((l) => JSON.parse(l));
+    const b = lines(many.stdout).map((l) => JSON.parse(l));
+    expect(a).toHaveLength(1);
+    expect(b).toHaveLength(2);
+    expect(Object.keys(a[0])).toEqual(Object.keys(b[0]));
+    expect(b[0]).toEqual(a[0]);
+    const f = await lin(["issue", "update", "ENG-1", "--priority", "low", "--fields", "identifier,priority"]);
+    expect(lines(f.stdout)).toEqual(['{"identifier":"ENG-1","priority":4}']);
+  });
+
+  test("with relations: the issue's line, then one line per relation", async () => {
+    const r = await lin(["issue", "update", "ENG-2", "--priority", "low", "--blocks", "ENG-3"]);
+    expect(r.exit).toBe(0);
+    expect(lines(r.stdout)).toEqual([expect.stringMatching(/^ENG-2  Todo  Low  test  Crash on save/), "relation: ENG-2 blocks ENG-3"]);
+  });
+});

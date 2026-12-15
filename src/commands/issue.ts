@@ -43,6 +43,15 @@ function printIssue(ctx: Context, issue: IssueNode, sel: { json: boolean; fields
   else ctx.out.line(issueBlock(issue));
 }
 
+/**
+ * What `issue update` prints per issue, for one ref or many (review v1 L14): one line each, the compact
+ * line as text or one JSON object, the same shape whatever the number of refs. `issue view` has the block.
+ */
+function printUpdated(ctx: Context, issue: IssueNode, sel: { json: boolean; fields?: string[] }) {
+  if (sel.json) ctx.out.json(pick(issueJson(issue), sel.fields));
+  else ctx.out.line(issueLine(issue));
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // issue list
 
@@ -426,6 +435,7 @@ async function writeWithRelations(
   issueStep: ((c: Composer) => void) | null,
   relations: IssueRelationCreateInput[],
   name: string,
+  print: typeof printIssue,
   opts: RequestOptions = {},
 ) {
   const c = new Composer(name);
@@ -444,7 +454,7 @@ async function writeWithRelations(
     }
     return;
   }
-  if (issueStep) printIssue(ctx, accepted(data!.issue as IssuePayload), sel);
+  if (issueStep) print(ctx, accepted(data!.issue as IssuePayload), sel);
   for (const r of created) ctx.out.line(relationText(r!));
 }
 
@@ -534,7 +544,7 @@ Flags:
         if (d) printIssue(ctx, accepted(d.issueCreate), sel);
         return;
       }
-      await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", opts);
+      await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", printIssue, opts);
     });
   },
 };
@@ -599,6 +609,7 @@ Flags:
   --dry-run
 
 A <user> is a member of the issue's team: display name, name or email (exact or unique prefix).
+Prints one line per updated issue (--json: one object per line), however many refs.
 Several refs: grouped by team, every name checked before any write, one request.
 Exit 8 (partial_failure) lists what landed if only some groups were applied.`,
   async run(ctx, args) {
@@ -627,10 +638,10 @@ Exit 8 (partial_failure) lists what landed if only some groups were applied.`,
       if (!relations.length) {
         // Sets values only: sending it twice gives the same issue, so a failed attempt stays retryable.
         const d = await write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
-        if (d) printIssue(ctx, accepted(d.issueUpdate), sel);
+        if (d) printUpdated(ctx, accepted(d.issueUpdate), sel);
         return;
       }
-      await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations");
+      await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations", printUpdated);
     });
   },
 };
@@ -736,9 +747,7 @@ async function writeGroups(
   const { data, results } = await runComposed(ctx.client, c, sel.vars, { idempotent: true });
   for (const r of results) {
     if (r.status !== "ok") continue;
-    for (const i of (data?.[r.alias] as BatchPayload).issues) {
-      ctx.out.line(sel.json ? JSON.stringify(pick(issueJson(i), sel.fields)) : issueLine(i));
-    }
+    for (const i of (data?.[r.alias] as BatchPayload).issues) printUpdated(ctx, i, sel);
   }
   if (results.every((r) => r.status === "ok")) return;
   throw failure(

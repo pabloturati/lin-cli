@@ -366,7 +366,7 @@ the security review's fixes (M7, L13) are left to that branch.
 | L11 | Partly | Cache file names add a hash, so `a:b` and `a_b` no longer collide, and profiles never share the env scope (H3). The `rememberTeamKey` read-modify-write is still unlocked; a lost key costs one extra lookup. (d098adf) |
 | L12 | Fixed | `--cycle <n>` in `issue list` needs `--team`. (dff60ab) |
 | L13 | Not here | `lin api` confirmation wording belongs to the security-review fixes. |
-| L14 | Deferred | Single and multi-ref update output still differ; `--fields` gives a compact shape today. |
+| L14 | Resolved | `issue update` prints one compact line per issue (the `issue list` line) for one ref or several; `--json` is one object per line with the same keys either way, and relations follow as `relation:` lines. The full block stays in `issue view`. Tested in `test/review-v1.test.ts` (L14). |
 | L15 | Deferred | Lazy imports are optional; startup is within target. |
 | L16 | Fixed | README, primer (1,918 bytes), list help, DECISIONS D4 date, BUILD-PLAN start date and M6 remark. (0c4d29c) |
 | L17 | Partly | New tests use a fresh mock and temp dir each and remove them; H1–H5, M1–M4 and the retry policy are now tested. Older suites still share one mock per file, and detached hook flushers can outlive a test. |

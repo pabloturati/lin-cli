@@ -47,7 +47,7 @@ reads and rewrites it.
 | `lin issue list --search TEXT` | same filters, Linear's text + semantic search (30 per minute: exit 5 `search_rate_limited`) | 1 / 1 |
 | `lin issue view ENG-1` | description, relations (blocks, blocked by, related, duplicate), project, milestone, cycle, estimate, due, parent; `--comments` | 1 / 1 |
 | `lin issue create` | `--team --title [--id UUID] [--description md\|- --state --assignee me\|<user> --priority --label… --project --milestone --cycle --estimate --due --parent --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
-| `lin issue update ENG-1` | same field flags plus `--title --description --add-label --remove-label`; `none` clears (`--due none`) | 1 / 2 (1 when no names are involved) |
+| `lin issue update ENG-1` | same field flags plus `--title --description --add-label --remove-label`; `none` clears (`--due none`); prints one line per issue (`lin issue view` for the full block) | 1 / 2 (1 when no names are involved) |
 | `lin issue update ENG-1 ENG-2 OPS-3` | multi-ref, multi-team: one `issueBatchUpdate` per team, aliased into one request | 2 / 3 |
 | `lin issue start ENG-1` | assign me, move to the team's first started state, print the branch; `--checkout` | 1 / 2 |
 | `lin issue comment ENG-1` | `--body md\|- [--id UUID]` | 1 / 1 |
@@ -90,8 +90,8 @@ title state stateType priority priorityLabel assignee team labels project milest
 relations url branchName description createdAt updatedAt` (and `comments` on view).
 
 Every Linear write takes `--dry-run` (issue create/update/start/comment, agent start/plan/end, `lin api`).
-Every command takes `--json` (lists are one object per line) and `--help`; `lin skill` always prints the primer as
-text. Global flags (`--json`, `--debug`, `--fresh`, `--timeout`) go before or after the command. Bare `lin` with no
+Every command takes `--json` (lists and `issue update`, one ref or several, are one object per line) and `--help`;
+`lin skill` always prints the primer as text. Global flags (`--json`, `--debug`, `--fresh`, `--timeout`) go before or after the command. Bare `lin` with no
 TTY prints the primer. `-` for `--description`, `--body` or `--summary` reads stdin, and refuses a terminal or
 empty input (exit 2).
 
