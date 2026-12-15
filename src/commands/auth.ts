@@ -21,6 +21,7 @@ import {
   type PendingLogin,
 } from "../auth/oauth.ts";
 import { lockName } from "../auth/refresh.ts";
+import { readStdin, stdinIsTTY } from "../stdin.ts";
 import {
   clearRecovery,
   readBlob,
@@ -93,10 +94,10 @@ async function finishOAuth(
 }
 
 async function loginWithToken(ctx: Context) {
-  if (process.stdin.isTTY) throw usage("pipe the key on stdin", "pbpaste | lin auth login --with-token");
+  if (stdinIsTTY()) throw usage("pipe the key on stdin", "pbpaste | lin auth login --with-token");
   const profile = profileName();
   const store = prepareStore(profile);
-  const token = (await new Response(Bun.stdin.stream()).text()).trim();
+  const token = (await readStdin()).trim();
   if (!token) throw usage("no key on stdin");
   if (/\s/.test(token)) throw usage("the key contains whitespace");
   addSecret(token);
@@ -119,7 +120,7 @@ async function loginBrowser(ctx: Context, scopes: string[], noBrowser: boolean) 
   const listener = listen(state);
   const url = authorizeUrl({ clientId: id, redirectUri: listener.redirectUri, scopes, state, challenge });
   process.stderr.write(`Log in to Linear in the browser. If it does not open, visit:\n${url}\nWaiting up to 5 minutes...\n`);
-  if (!noBrowser && (process.stdin.isTTY || process.stderr.isTTY)) openBrowser(url);
+  if (!noBrowser && (stdinIsTTY() || process.stderr.isTTY)) openBrowser(url);
   const code = await listener.code;
   await finishOAuth(ctx, { code, verifier, redirectUri: listener.redirectUri, clientId: id, scopes, profile });
 }
@@ -155,7 +156,7 @@ const noSession = () =>
 
 async function loginComplete(ctx: Context, value: string, sessionId: string | undefined) {
   oauthEndpoints();
-  const input = (value === "-" ? await new Response(Bun.stdin.stream()).text() : value).trim();
+  const input = (value === "-" ? await readStdin() : value).trim();
   if (!input) throw usage("--complete needs the redirect URL or the code");
   let code: string | null = null;
   let state: string | null = null;

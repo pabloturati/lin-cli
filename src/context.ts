@@ -4,6 +4,7 @@ import { profileOrg } from "./auth/store.ts";
 import { Cache, cacheScope } from "./cache.ts";
 import { usage } from "./errors.ts";
 import { debugState } from "./redact.ts";
+import { readPiped } from "./stdin.ts";
 import type { Stats } from "./trace.ts";
 
 export type Options = NonNullable<ParseArgsConfig["options"]>;
@@ -15,7 +16,7 @@ export interface Context {
   stats: Stats;
   out: Output;
   /** Reads `-` as stdin; returns undefined for an absent flag. */
-  text(value: string | undefined): Promise<string | undefined>;
+  text(value: string | undefined, flag?: string): Promise<string | undefined>;
 }
 
 export interface Parsed {
@@ -87,9 +88,9 @@ export function makeContext(stats: Stats, args: Parsed, out: Output): Context {
     json: Boolean(args.values.json),
     stats,
     out,
-    async text(value) {
+    async text(value, flag = "the argument") {
       if (value !== "-") return value;
-      return await new Response(Bun.stdin.stream()).text();
+      return readPiped(flag);
     },
   };
 }

@@ -247,7 +247,13 @@ interface FieldArgs {
 }
 
 function readFields(args: Parsed): FieldArgs {
+  // An empty value (often an unset $VAR) is never "leave it" or "clear it": it's a mistake.
+  for (const [k, x] of Object.entries(args.values)) {
+    if (typeof x === "string" && !x.trim()) throw usage(`--${k} is empty`, `pass a value, or leave --${k} out`);
+    if (Array.isArray(x) && x.some((y) => !y.trim())) throw usage(`--${k} has an empty value`);
+  }
   const v = (k: string) => str(args.values[k]);
+  if (isNone(v("state"))) throw usage("--state can't be cleared: an issue always has a state", "pass a state name or type, e.g. --state backlog");
   return {
     state: v("state"),
     assignee: v("assignee"),
@@ -497,7 +503,7 @@ Flags:
     const sel = fieldsOf(ctx, args);
     const teamKey = required(args, "team").toUpperCase();
     const title = required(args, "title");
-    const description = await ctx.text(str(args.values.description));
+    const description = await ctx.text(str(args.values.description), "--description");
     const f = readFields(args);
     // A client-chosen id: relations ride in the same request, and a retry with --id can't create a twin.
     const { id, given } = clientId(args);
@@ -591,7 +597,7 @@ Exit 8 (partial_failure) lists what landed if only some groups were applied.`,
     const sel = fieldsOf(ctx, args);
     const f = readFields(args);
     const title = str(args.values.title);
-    const description = await ctx.text(str(args.values.description));
+    const description = await ctx.text(str(args.values.description), "--description");
     if (!hasFields(f) && title === undefined && description === undefined && !hasRelationFlags(args)) {
       throw usage("nothing to update", "pass a field flag such as --state, --assignee, --label, --due, --blocks");
     }
@@ -791,7 +797,7 @@ Flags:
   --dry-run`,
   async run(ctx, args) {
     const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
-    const body = await ctx.text(required(args, "body"));
+    const body = await ctx.text(required(args, "body"), "--body");
     if (!body?.trim()) throw usage("--body is empty");
     const { id, given } = clientId(args);
     if (given && !args.values["dry-run"]) {

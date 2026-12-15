@@ -19,6 +19,7 @@ import {
   type Run,
   type Step,
 } from "../state.ts";
+import { readStdin, stdinIsTTY } from "../stdin.ts";
 import { knownTeamKeys } from "../team-info.ts";
 import { newStats } from "../trace.ts";
 
@@ -106,18 +107,8 @@ const debug = (line: string) => {
 
 type Input = Record<string, any>;
 
-async function readStdin(): Promise<string> {
-  if (process.stdin.isTTY) return "";
-  const chunks: Buffer[] = [];
-  let size = 0;
-  // Read everything (so the harness never gets EPIPE), keep at most STDIN_LIMIT.
-  for await (const chunk of process.stdin) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    if (size < STDIN_LIMIT) chunks.push(buf.subarray(0, STDIN_LIMIT - size));
-    size += buf.length;
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
+/** The harness's JSON. A terminal means a person ran the hook by hand: no input. */
+const hookInput = async (): Promise<string> => (stdinIsTTY() ? "" : readStdin(STDIN_LIMIT));
 
 /** JSON on stdin; when it's cut off or broken, salvage the few top-level strings we route on. */
 export function parseInput(raw: string): Input {
@@ -248,7 +239,7 @@ export async function runHook(argv: string[], out: Output): Promise<number> {
       return 0;
     }
     if (!HARNESSES.includes(flags.harness as Harness)) return 0;
-    const raw = await readStdin();
+    const raw = await hookInput();
     if (process.env.LIN_HOOKS === "0") return 0;
     const input = parseInput(raw);
     const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : process.cwd();

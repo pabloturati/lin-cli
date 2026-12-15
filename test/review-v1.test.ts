@@ -282,6 +282,57 @@ describe("M10: the fake Linear honours @include and name filters", () => {
   });
 });
 
+describe("M1: text from stdin", () => {
+  test("empty stdin for --description - is exit 2 and sends nothing", async () => {
+    for (const stdin of ["", "\n", "   \n"]) {
+      const r = await lin(["issue", "update", "ENG-1", "--title", "x", "--description", "-"], { stdin });
+      expect(r.exit).toBe(2);
+    }
+    expect(mock.requests).toHaveLength(0);
+    expect(mock.issue("ENG-1")!.description).toBe("Description of Fix login loop");
+  });
+
+  test("one trailing newline is dropped; the rest is kept", async () => {
+    const r = await lin(["issue", "update", "ENG-1", "--description", "-", "--dry-run"], { stdin: "line 1\n\nline 3\n" });
+    expect(JSON.parse(r.stdout).variables.input.description).toBe("line 1\n\nline 3");
+  });
+
+  test("a terminal on stdin is exit 2 with a hint, never a hang", async () => {
+    const { requirePipe, pipedText } = await import("../src/stdin.ts");
+    expect(() => requirePipe("--description", true)).toThrow(/nothing is piped/);
+    try {
+      requirePipe("--body", true);
+    } catch (e) {
+      expect((e as { exit: number; hint: string }).exit).toBe(2);
+      expect((e as { hint: string }).hint).toContain("--body -");
+    }
+    expect(() => requirePipe("--body", false)).not.toThrow();
+    expect(pipedText("--body", "hi\r\n")).toBe("hi");
+  });
+
+  test("--summary - on agent end refuses empty stdin too", async () => {
+    const r = await lin(["agent", "end", "--summary", "-"], { stdin: "" });
+    expect(r.exit).toBe(2);
+  });
+});
+
+describe("M2: field flags reject empty values and --state none", () => {
+  test("--state none is exit 2, also for a UUID ref (was exit 1 internal)", async () => {
+    const uuid = mock.issue("ENG-2")!.id;
+    const r = await lin(["issue", "update", uuid, "--state", "none", "--json"]);
+    expect(r.exit).toBe(2);
+    expect(errorOf(r.stderr).code).toBe("usage");
+  });
+
+  test("an empty value (an unset $VAR) is exit 2, never a silent no-op", async () => {
+    for (const args of [["--state", ""], ["--label", ""], ["--due", " "], ["--description", ""], ["--title", ""]]) {
+      const r = await lin(["issue", "update", "ENG-1", ...args]);
+      expect(r.exit).toBe(2);
+    }
+    expect(mock.requests).toHaveLength(0);
+  });
+});
+
 describe("H2: a 5xx with a JSON error body is exit 7 and retried", () => {
   test("queries retry and then report server_error, retryable", async () => {
     for (let i = 0; i < 3; i++) mock.faults.push({ operation: "IssueList", status: 503 });

@@ -151,7 +151,7 @@ Flags:
 
 Only end finishes a run: when the harness session closes, hooks mark it Paused instead.`,
   async run(ctx, args) {
-    const summary = await ctx.text(str(args.values.summary));
+    const summary = await ctx.text(str(args.values.summary), "--summary");
     const error = str(args.values.error);
     if (!summary === !error) throw usage("pass exactly one of --summary or --error");
     const pr = str(args.values.pr);
