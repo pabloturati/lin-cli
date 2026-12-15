@@ -2,8 +2,7 @@
 
 Work with Linear issues from the shell, built for coding agents first and pleasant for people too.
 
-> **Unofficial: not affiliated with or endorsed by Linear.** "Linear" is a trademark of its owner. `lin` is an
-> independent project that talks to Linear's public GraphQL API.
+> **Disclaimer:** An independent project. Not affiliated with or endorsed by Linear. See [Disclaimer](#disclaimer).
 
 ## Why
 
@@ -186,3 +185,11 @@ or set `LIN_OAUTH_CLIENT_ID` at run time; without one, use an API key. See [docs
 ## License
 
 [MIT](LICENSE) © 2026 Pablo Turati.
+
+## Disclaimer
+
+`lin` is an independent, community project. It is not affiliated with, sponsored by, or endorsed by Linear Orbit,
+Inc. ("Linear"). "Linear" and the Linear logo are trademarks of Linear Orbit, Inc.; the name is used here only to
+describe what this tool works with. `lin` uses Linear's public API, and your use of Linear through it remains subject
+to [Linear's terms](https://linear.app/terms) and your workspace's policies. The software is provided "as is",
+without warranty of any kind, as set out in the [MIT License](LICENSE).
