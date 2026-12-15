@@ -1,9 +1,9 @@
-import { WORKSPACE_NAMES, type StateNode } from "./api/queries.ts";
+import { WORKSPACE_NAMES, type StateNode, type UserNode } from "./api/queries.ts";
 import { HOUR } from "./cache.ts";
 import type { Context } from "./context.ts";
 import { LinError } from "./errors.ts";
 import type { IssueFilter } from "./gql/graphql.ts";
-import { labelName, resolveLabel, resolveName, resolveState, stateFilter, STATE_KEYWORDS, type LabelNode } from "./resolve.ts";
+import { labelName, resolveLabel, resolveName, resolveState, resolveUser, stateFilter, STATE_KEYWORDS, type LabelNode } from "./resolve.ts";
 import { Teams } from "./team-info.ts";
 
 /**
@@ -13,7 +13,7 @@ import { Teams } from "./team-info.ts";
  * from one workspace-wide request, cached for an hour. A miss on cached names reloads them once.
  * If a list is longer than lin loads and the name isn't in it, the text goes to Linear as an exact name.
  */
-type Kind = "states" | "labels" | "projects" | "milestones";
+type Kind = "states" | "labels" | "projects" | "milestones" | "users";
 type Milestone = { id: string; name: string; project: { name: string } };
 interface Entry<T> {
   nodes: T[];
@@ -62,12 +62,14 @@ export class ListNames {
       labels: has("labels"),
       projects: has("projects"),
       milestones: has("milestones"),
+      users: has("users"),
     });
     const got: Partial<Record<Kind, { nodes: unknown[]; pageInfo: { hasNextPage: boolean } } | undefined>> = {
       states: d.workflowStates,
       labels: d.issueLabels,
       projects: d.projects,
       milestones: d.projectMilestones,
+      users: d.users,
     };
     for (const k of kinds) {
       const c = got[k];
@@ -80,7 +82,7 @@ export class ListNames {
 
   /** Resolve against the team (if any) or the workspace list; reload once on a miss; undefined = send as is. */
   private async resolve<N, T>(kind: Kind, raw: string, fn: (nodes: N[]) => T): Promise<T | undefined> {
-    if (this.teamKey && kind !== "milestones") return this.teams.named(this.teamKey, kind, raw, fn);
+    if (this.teamKey && kind !== "milestones") return this.teams.named(this.teamKey, kind === "users" ? "members" : kind, raw, fn);
     const attempt = () => fn((this.entries.get(kind) as Entry<N>).nodes);
     try {
       return attempt();
@@ -129,6 +131,17 @@ export class ListNames {
       (nodes) => resolveName(unique(nodes, (n) => n.name), raw, "project").name,
     );
     return p ?? raw.trim();
+  }
+
+  /**
+   * `--assignee <user>`: one of the team's members with --team, else any workspace user, by display name,
+   * name or email. A user lin couldn't load is matched on Linear by exact display name, name or email.
+   */
+  async assignee(raw: string): Promise<IssueFilter["assignee"]> {
+    const u = await this.resolve<UserNode, UserNode>("users", raw, (nodes) => resolveUser(nodes, raw));
+    if (u) return { id: { eq: u.id } };
+    const exact = { eqIgnoreCase: raw.trim() };
+    return { or: [{ displayName: exact }, { name: exact }, { email: exact }] };
   }
 
   /** Milestones are per project; with --project only that project's milestones are candidates. */

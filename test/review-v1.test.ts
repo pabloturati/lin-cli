@@ -129,7 +129,7 @@ const cacheFiles = () => readdirSync(join(dir, "cache"));
 
 /** Rewrites a cached team entry, as if Linear had since replaced an id. */
 function corruptTeam(key: string, from: string, to: string) {
-  const f = cacheFiles().find((n) => n.includes(`team-v3-${key}`))!;
+  const f = cacheFiles().find((n) => n.includes(`team-v4-${key}`))!;
   const p = join(dir, "cache", f);
   writeFileSync(p, readFileSync(p, "utf8").split(from).join(to));
 }

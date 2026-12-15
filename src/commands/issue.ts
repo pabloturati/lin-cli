@@ -20,9 +20,9 @@ import { issueBlock, issueJson, issueLine } from "../format.ts";
 import type { IssueCreateInput, IssueFilter, IssueRelationCreateInput, IssueUpdateInput } from "../gql/graphql.ts";
 import { calendarDate, isUuid, priorities, priority, since, teamKeyOf } from "../refs.ts";
 import { ListNames } from "../list-names.ts";
-import { STATE_KEYWORDS } from "../resolve.ts";
+import { isAssigneeKeyword, STATE_KEYWORDS } from "../resolve.ts";
 import { stripControls } from "../sanitize.ts";
-import { Teams, type TeamInfo } from "../team-info.ts";
+import { Teams } from "../team-info.ts";
 
 const MAX_LIMIT = 250;
 /** issueBatchUpdate takes at most 50 ids; bigger groups are split into several aliased batches. */
@@ -31,12 +31,6 @@ const MAX_REFS = 250;
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : typeof v === "string" ? [v] : []);
 const isNone = (v: string | undefined) => v?.trim().toLowerCase() === "none";
-
-function assigneeFilter(raw: string) {
-  if (raw === "me") return { isMe: { eq: true } };
-  if (raw === "none") return { null: true };
-  return { displayName: { eqIgnoreCase: raw } };
-}
 
 /** `--fields` (implies JSON). View also takes `comments`. */
 function fieldsOf(ctx: Context, args: Parsed, extra: string[] = []): FieldSelection & { json: boolean } {
@@ -81,7 +75,7 @@ export const issueList: Command = {
   lin issue list --search "login redirect" --state open --json --fields identifier,title,state
 
 Flags:
-  --assignee me|none|<display name>     --state open|closed|<type>|<name>
+  --assignee me|none|<user>  (display name, name or email)    --state open|closed|<type>|<name>
   --team <key>    --label <name> (repeat = all of them; none = no labels)
   --project <name>|none    --milestone <name>    --cycle current|next|none|<n> (needs --team)
   --priority urgent,high (names or 0-4)    --parent <ref>|none (none = top-level)
@@ -91,7 +85,8 @@ Flags:
   --limit 1-${MAX_LIMIT} (default 25)    --after <cursor> (printed on stderr)
   --json  one object per line    --fields a,b,c  only these JSON fields
 
-Names (state, label, project, milestone) match exactly or by unique prefix, any case, as in writes.`,
+Names (state, label, project, milestone, user) match exactly or by unique prefix, any case, as in writes.
+A user is one of the team's members with --team, else any user in the workspace.`,
   async run(ctx, args) {
     const sel = fieldsOf(ctx, args);
     const v = (k: string) => str(args.values[k]);
@@ -102,6 +97,7 @@ Names (state, label, project, milestone) match exactly or by unique prefix, any 
     const labels = list(args.values.label);
     const p = v("project");
     const m = v("milestone");
+    const assignee = v("assignee");
     // Names resolve like they do for writes (exact, then unique prefix), from one cached source.
     const names = new ListNames(ctx, team);
     const named = (x: string | undefined) => x !== undefined && !isNone(x);
@@ -110,8 +106,9 @@ Names (state, label, project, milestone) match exactly or by unique prefix, any 
       ...(labels.some((l) => !isNone(l)) ? (["labels"] as const) : []),
       ...(named(p) ? (["projects"] as const) : []),
       ...(named(m) ? (["milestones"] as const) : []),
+      ...(assignee !== undefined && !isAssigneeKeyword(assignee) ? (["users"] as const) : []),
     ]);
-    if (v("assignee")) filter.assignee = assigneeFilter(v("assignee")!);
+    if (assignee !== undefined) filter.assignee = await assigneeFilter(names, assignee);
     if (state !== undefined) filter.state = await names.state(state);
     if (team) filter.team = { key: { eqIgnoreCase: team } };
     for (const l of labels) and.push(isNone(l) ? { labels: { length: { eq: 0 } } } : await names.label(l));
@@ -165,6 +162,14 @@ Names (state, label, project, milestone) match exactly or by unique prefix, any 
     else if (pageInfo.hasNextPage) process.stderr.write(JSON.stringify({ next: pageInfo.endCursor }) + "\n");
   },
 };
+
+async function assigneeFilter(names: ListNames, raw: string): Promise<IssueFilter["assignee"]> {
+  if (!raw.trim()) throw usage("--assignee is empty", "pass me, none or a user");
+  const v = raw.trim().toLowerCase();
+  if (v === "me") return { isMe: { eq: true } };
+  if (v === "none") return { null: true };
+  return names.assignee(raw);
+}
 
 function cycleFilter(raw: string, team: string | undefined): IssueFilter["cycle"] {
   const v = raw.trim().toLowerCase();
@@ -283,7 +288,7 @@ function needsTeam(f: FieldArgs): boolean {
   const named = (x?: string) => x !== undefined && !isNone(x);
   return (
     named(f.state) ||
-    f.assignee === "me" ||
+    named(f.assignee) ||
     f.labels.some((l) => !isNone(l)) ||
     f.addLabels.length > 0 ||
     f.removeLabels.length > 0 ||
@@ -315,15 +320,10 @@ async function resolveFields(
     if (!key) throw new LinError("internal", EXIT.internal, "team metadata missing");
     return key;
   };
-  let info: TeamInfo | undefined;
-  if (needsTeam(f)) info = await teams.get(team());
+  if (needsTeam(f)) await teams.get(team());
 
   if (f.state) input.stateId = await teams.state(team(), f.state);
-  if (f.assignee !== undefined) {
-    if (f.assignee === "me") input.assigneeId = info!.viewerId;
-    else if (isNone(f.assignee)) input.assigneeId = null;
-    else throw usage(`--assignee takes "me" or "none" in this version`);
-  }
+  if (f.assignee !== undefined) input.assigneeId = isNone(f.assignee) ? null : await teams.assignee(team(), f.assignee);
   if (f.priority !== undefined) input.priority = priority(f.priority);
 
   if (f.labels.length && (f.addLabels.length || f.removeLabels.length)) {
@@ -500,7 +500,7 @@ export const issueCreate: Command = {
 Flags:
   --team <key> --title <text>   required
   --description <md>|-          markdown, or - for stdin
-  --state <name|type>  --assignee me  --priority urgent|high|medium|low|0-4
+  --state <name|type>  --assignee me|<user>  --priority urgent|high|medium|low|0-4
   --label <name> (repeat)  --project <name>  --milestone <name> (needs --project)
   --cycle current|next|<n>  --estimate <n>  --due YYYY-MM-DD|7d  --parent <ref>
   --blocks <ref>  --blocked-by <ref>  --related-to <ref>   (repeatable, same request)
@@ -590,7 +590,7 @@ export const issueUpdate: Command = {
   lin issue update ENG-1 ENG-2 OPS-7 --state completed     several issues, several teams
 
 Flags:
-  --state <name|type>  --assignee me|none  --priority urgent|high|medium|low|0-4
+  --state <name|type>  --assignee me|none|<user>  --priority urgent|high|medium|low|0-4
   --title <text>  --description <md>|-   (one issue only)
   --label <name> (repeat; replaces all; none clears)  --add-label  --remove-label
   --project <name>|none  --milestone <name>|none  --cycle current|next|<n>|none
@@ -598,6 +598,7 @@ Flags:
   --blocks <ref>  --blocked-by <ref>  --related-to <ref>   (one issue only)
   --dry-run
 
+A <user> is a member of the issue's team: display name, name or email (exact or unique prefix).
 Several refs: grouped by team, every name checked before any write, one request.
 Exit 8 (partial_failure) lists what landed if only some groups were applied.`,
   async run(ctx, args) {
@@ -700,6 +701,22 @@ async function writeGroups(
         });
       }
       throw e;
+    }
+  }
+  // A prefix is resolved per team: "ja" may be Jane in one team and Jamal in another. One person or none.
+  if (f.assignee !== undefined && !isAssigneeKeyword(f.assignee)) {
+    const people = new Map<string, { name: string; teams: string[] }>();
+    for (const k of groups.keys()) {
+      const u = await teams.user(k, f.assignee);
+      const p = people.get(u.id) ?? { name: u.displayName, teams: [] };
+      people.set(u.id, { ...p, teams: [...p.teams, k] });
+    }
+    if (people.size > 1) {
+      const candidates = [...people.values()].map((p) => p.name);
+      const where = [...people.values()].map((p) => `${p.name} in ${p.teams.join(", ")}`).join("; ");
+      throw new LinError("ambiguous", EXIT.usage, `ambiguous user: ${f.assignee} matches different people per team (${where})`, `candidates: ${candidates.join(", ")}; nothing was changed`, {
+        candidates,
+      });
     }
   }
 

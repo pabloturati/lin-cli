@@ -35,6 +35,19 @@ export interface Fault {
 }
 
 const ME = { id: "user-1", name: "Test User", displayName: "test", email: "test@example.com" };
+type User = typeof ME;
+const user = (n: number, name: string, displayName: string, email: string): User => ({ id: `user-${n}`, name, displayName, email });
+const JANE = user(2, "Jane Doe", "jane", "jane.doe@example.com");
+const JANET = user(3, "Janet Smith", "janet", "jsmith@example.com");
+const BOB = user(4, "Robert Stone", "bob", "bob@example.com");
+const JAMAL = user(5, "Jamal Reed", "jamal", "jreed@example.com");
+const JESS = user(6, "Jess Snow", "jess", "jsnow@example.com");
+/**
+ * Who is in which team: "ja" is ambiguous in ENG (jane, janet) and means jamal in OPS; "js" is janet
+ * (jsmith@) in ENG but jess (jsnow@) in OPS.
+ */
+const MEMBERS: Record<string, User[]> = { ENG: [ME, JANE, JANET, BOB], OPS: [ME, BOB, JAMAL, JESS] };
+const USERS = [ME, JANE, JANET, BOB, JAMAL, JESS];
 
 const states = (p: string) => [
   { id: `${p}st-backlog`, name: "Backlog", type: "backlog", position: 0 },
@@ -285,7 +298,7 @@ export function startMockLinear() {
       ...i,
       priorityLabel: PRIORITY[i.priority],
       state: { name: state.name, type: state.type },
-      assignee: i.assigneeId ? { name: ME.name, displayName: ME.displayName } : null,
+      assignee: i.assigneeId ? (({ name, displayName }) => ({ name, displayName }))(userById(i.assigneeId)) : null,
       team: { key: i.teamKey },
       labels: { nodes: i.labelIds.map((id) => ({ name: LABELS.find((l) => l.id === id)!.name })) },
       project: i.projectId ? { name: projectsAll().find((p) => p.id === i.projectId)!.name } : null,
@@ -311,6 +324,10 @@ export function startMockLinear() {
   /** ENG projects past the first page Linear returns (TeamFields): only a targeted lookup finds them. */
   const hiddenProjects: { id: string; name: string }[] = [];
   const projectsAll = () => [...PROJECTS, ...hiddenProjects];
+  /** ENG members past the first page (TeamFields lists 50): only TeamNameLookup or the workspace list finds them. */
+  const hiddenMembers: User[] = [];
+  const membersOf = (key: string) => [...(MEMBERS[key] ?? []), ...(key === "ENG" ? hiddenMembers : [])];
+  const userById = (id: string) => [...USERS, ...hiddenMembers].find((u) => u.id === id) ?? ME;
   const last = { hasNextPage: false };
 
   const teamFields = (t: (typeof TEAMS)[number]) => ({
@@ -322,7 +339,7 @@ export function startMockLinear() {
     projects: { nodes: t.projects, pageInfo: { hasNextPage: t.key === "ENG" && hiddenProjects.length > 0 } },
     activeCycle: t.activeCycle,
     cycles: { nodes: t.cycles },
-    members: { nodes: [ME], pageInfo: last },
+    members: { nodes: MEMBERS[t.key] ?? [], pageInfo: { hasNextPage: t.key === "ENG" && hiddenMembers.length > 0 } },
   });
 
   /** Applies IssueUpdateInput the way Linear does, including the id checks that make it reject. */
@@ -336,7 +353,10 @@ export function startMockLinear() {
       known(team.states.some((s) => s.id === input.stateId), "stateId");
       i.stateId = input.stateId;
     }
-    if ("assigneeId" in input) i.assigneeId = input.assigneeId;
+    if ("assigneeId" in input) {
+      known(input.assigneeId === null || [...USERS, ...hiddenMembers].some((u) => u.id === input.assigneeId), "assigneeId");
+      i.assigneeId = input.assigneeId;
+    }
     if (input.priority !== undefined) i.priority = input.priority;
     if (input.title !== undefined) i.title = input.title;
     if (input.description !== undefined) i.description = input.description;
@@ -451,6 +471,7 @@ export function startMockLinear() {
         issueLabels: page(labels),
         projects: page(projectsAll()),
         projectMilestones: page(milestones),
+        users: page([...USERS, ...hiddenMembers]),
       };
     },
     CommentById: (v) => {
@@ -500,8 +521,12 @@ export function startMockLinear() {
       const t = TEAMS.find((x) => x.key === v.key);
       const starts = (n: { name: string }) => n.name.toLowerCase().startsWith(String(v.name).toLowerCase());
       const projects = t ? [...t.projects, ...(t.key === "ENG" ? hiddenProjects : [])] : [];
+      const v0 = String(v.name).toLowerCase();
+      const members = t ? membersOf(t.key).filter((u) => [u.displayName, u.name, u.email].some((x) => x.toLowerCase().startsWith(v0))) : [];
       return {
-        teams: { nodes: t ? [{ labels: { nodes: t.labels.filter(starts) }, projects: { nodes: projects.filter(starts) } }] : [] },
+        teams: {
+          nodes: t ? [{ labels: { nodes: t.labels.filter(starts) }, projects: { nodes: projects.filter(starts) }, members: { nodes: members } }] : [],
+        },
       };
     },
     AgentStart: (v) => {
@@ -533,7 +558,7 @@ export function startMockLinear() {
           case "assignee":
             if (c.isMe) return i.assigneeId === ME.id;
             if (c.null) return !i.assigneeId;
-            return cmp(i.assigneeId ? ME.displayName : null, c.displayName);
+            return !!i.assigneeId && userMatches(userById(i.assigneeId), c);
           case "state":
             return cmp(state.type, c.type) && cmp(state.name, c.name) && cmp(state.id, c.id) && known(c, ["type", "name", "id"]);
           case "team":
@@ -573,6 +598,13 @@ export function startMockLinear() {
       if (!ok) return false;
     }
     return true;
+  }
+
+  /** NullableUserFilter, as far as lin uses it. */
+  function userMatches(u: User, c: any): boolean {
+    known(c, ["id", "displayName", "name", "email", "or"]);
+    if (c.or && !c.or.some((g: any) => userMatches(u, g))) return false;
+    return cmp(u.id, c.id) && cmp(u.displayName, c.displayName) && cmp(u.name, c.name) && cmp(u.email, c.email);
   }
 
   function runMutation(op: OperationDefinitionNode, vars: Record<string, any>, frags: Fragments) {
@@ -685,6 +717,7 @@ export function startMockLinear() {
     flags,
     faults,
     hiddenProjects,
+    hiddenMembers,
     issue: (ref: string) => byRef(ref),
     /** Adds `count` plain issues to a team; returns their identifiers. */
     seed: (teamKey: string, count: number) =>

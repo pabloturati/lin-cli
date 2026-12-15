@@ -17,6 +17,7 @@ import type {
   SearchFieldsFragment,
   StateFieldsFragment,
   TeamFieldsFragment,
+  UserFieldsFragment,
 } from "../gql/graphql.ts";
 
 export const ISSUE_FIELDS = graphql(`
@@ -131,9 +132,15 @@ export const STATE_FIELDS = graphql(`
   fragment StateFields on WorkflowState { id name type position }
 `);
 
+/** What `--assignee <user>` matches on: display name, name or email. */
+export const USER_FIELDS = graphql(`
+  fragment UserFields on User { id name displayName email }
+`);
+
 /**
- * What writes need to turn names into ids for one team. Small page sizes keep it near 570 complexity
- * points per team [live]. Team.labels includes workspace labels (team: null) [live], groups included.
+ * What writes need to turn names into ids for one team. Small page sizes keep it near 670 complexity
+ * points per team [live: 547 without members, 672 with 50 members]. Team.labels includes workspace labels
+ * (team: null) [live], groups included. Members are active users only (Linear's default).
  */
 export const TEAM_FIELDS = graphql(`
   fragment TeamFields on Team {
@@ -144,21 +151,32 @@ export const TEAM_FIELDS = graphql(`
     projects(first: 50, orderBy: updatedAt) { nodes { id name } pageInfo { hasNextPage } }
     activeCycle { id number name }
     cycles(first: 6, filter: { isPast: { eq: false } }) { nodes { id number name isActive isNext } }
+    members(first: 50) { nodes { ...UserFields } pageInfo { hasNextPage } }
   }
 `);
 
 /**
- * A label or project name that isn't in the team's first page (TeamFields lists 100 labels and the 50
- * most recently updated projects): one targeted lookup by prefix before the name counts as unknown.
+ * A label, project or member that isn't in the team's first page (TeamFields lists 100 labels, the 50
+ * most recently updated projects and 50 members): one targeted lookup by prefix before it counts as unknown.
  */
 export const TEAM_NAME_LOOKUP = graphql(`
-  query TeamNameLookup($key: String!, $name: String!, $labels: Boolean!, $projects: Boolean!) {
+  query TeamNameLookup($key: String!, $name: String!, $labels: Boolean!, $projects: Boolean!, $members: Boolean!) {
     teams(first: 1, filter: { key: { eq: $key } }) {
       nodes {
         labels(first: 25, filter: { name: { startsWithIgnoreCase: $name } }) @include(if: $labels) {
           nodes { id name isGroup parent { name } }
         }
         projects(first: 25, filter: { name: { startsWithIgnoreCase: $name } }) @include(if: $projects) { nodes { id name } }
+        members(
+          first: 25
+          filter: {
+            or: [
+              { displayName: { startsWithIgnoreCase: $name } }
+              { name: { startsWithIgnoreCase: $name } }
+              { email: { startsWithIgnoreCase: $name } }
+            ]
+          }
+        ) @include(if: $members) { nodes { ...UserFields } }
       }
     }
   }
@@ -169,7 +187,7 @@ export const TEAM_NAME_LOOKUP = graphql(`
  * exact-then-unique-prefix rules as writes, then filtered by the exact name. Only the asked kinds are fetched.
  */
 export const WORKSPACE_NAMES = graphql(`
-  query WorkspaceNames($states: Boolean!, $labels: Boolean!, $projects: Boolean!, $milestones: Boolean!) {
+  query WorkspaceNames($states: Boolean!, $labels: Boolean!, $projects: Boolean!, $milestones: Boolean!, $users: Boolean!) {
     workflowStates(first: 250) @include(if: $states) { nodes { ...StateFields } pageInfo { hasNextPage } }
     issueLabels(first: 250) @include(if: $labels) { nodes { id name isGroup parent { name } } pageInfo { hasNextPage } }
     projects(first: 250, orderBy: updatedAt) @include(if: $projects) { nodes { id name } pageInfo { hasNextPage } }
@@ -177,6 +195,7 @@ export const WORKSPACE_NAMES = graphql(`
       nodes { id name project { name } }
       pageInfo { hasNextPage }
     }
+    users(first: 250) @include(if: $users) { nodes { ...UserFields } pageInfo { hasNextPage } }
   }
 `);
 
@@ -320,6 +339,7 @@ export type IssueNode = (IssueFieldsFragment | SearchFieldsFragment) & {
 export type CommentNode = CommentFieldsFragment;
 export type StateNode = StateFieldsFragment;
 export type TeamNode = TeamFieldsFragment;
+export type UserNode = UserFieldsFragment;
 
 /** The variables that switch issue fields on and off, in the order the fragment uses them. */
 export const INCLUDE_VARS = [

@@ -62,6 +62,43 @@ export function resolveName<T extends { id: string }>(
   );
 }
 
+export interface UserLike {
+  id: string;
+  name: string;
+  displayName: string;
+  email: string;
+}
+
+/** `--assignee` values that are not user names. */
+export const isAssigneeKeyword = (raw: string) => ["me", "none"].includes(raw.trim().toLowerCase());
+
+/**
+ * A user by display name, name or email: a UUID matching an id, then an exact match on any of the three,
+ * then a unique prefix of any of them, all case-insensitive. Unknown is `unknown_user`, more than one
+ * person is `ambiguous`; both exit 2 and list display names (what --assignee takes) as candidates.
+ */
+export function resolveUser<T extends UserLike>(users: T[], raw: string): T {
+  const v = raw.trim().toLowerCase();
+  if (isUuid(v)) {
+    const byId = users.find((u) => u.id.toLowerCase() === v);
+    if (byId) return byId;
+  }
+  const keys = (u: T) => [u.displayName, u.name, u.email].filter(Boolean).map((s) => s.toLowerCase());
+  const exact = v ? users.filter((u) => keys(u).includes(v)) : [];
+  if (exact.length === 1) return exact[0]!;
+  const matches = exact.length > 1 ? exact : v ? users.filter((u) => keys(u).some((k) => k.startsWith(v))) : [];
+  if (matches.length === 1) return matches[0]!;
+  const ambiguous = matches.length > 1;
+  const candidates = (ambiguous ? matches : users).map((u) => u.displayName);
+  throw new LinError(
+    ambiguous ? "ambiguous" : "unknown_user",
+    EXIT.usage,
+    `${ambiguous ? "ambiguous" : "unknown"} user: ${raw}`,
+    ambiguous ? `candidates: ${candidates.join(", ")}` : `valid: ${[...candidates, "me", "none"].join(", ")}`,
+    { candidates },
+  );
+}
+
 export interface LabelNode {
   id: string;
   name: string;

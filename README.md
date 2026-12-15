@@ -43,10 +43,10 @@ reads and rewrites it.
 
 | Command | What it does | Requests warm / cold |
 |---|---|---|
-| `lin issue list` | `--assignee me\|none --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> (a number needs --team) --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --limit N` | 1 / 1 (2 cold when names are used; see below) |
+| `lin issue list` | `--assignee me\|none\|<user> --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> (a number needs --team) --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --limit N` | 1 / 1 (2 cold when names are used; see below) |
 | `lin issue list --search TEXT` | same filters, Linear's text + semantic search (30 per minute: exit 5 `search_rate_limited`) | 1 / 1 |
 | `lin issue view ENG-1` | description, relations (blocks, blocked by, related, duplicate), project, milestone, cycle, estimate, due, parent; `--comments` | 1 / 1 |
-| `lin issue create` | `--team --title [--id UUID] [--description md\|- --state --assignee me --priority --label… --project --milestone --cycle --estimate --due --parent --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
+| `lin issue create` | `--team --title [--id UUID] [--description md\|- --state --assignee me\|<user> --priority --label… --project --milestone --cycle --estimate --due --parent --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
 | `lin issue update ENG-1` | same field flags plus `--title --description --add-label --remove-label`; `none` clears (`--due none`) | 1 / 2 (1 when no names are involved) |
 | `lin issue update ENG-1 ENG-2 OPS-3` | multi-ref, multi-team: one `issueBatchUpdate` per team, aliased into one request | 2 / 3 |
 | `lin issue start ENG-1` | assign me, move to the team's first started state, print the branch; `--checkout` | 1 / 2 |
@@ -67,14 +67,16 @@ Relations ride in the same request as the issue write. A UUID ref costs one extr
 names. `@branch` costs one extra read (`issueVcsBranchSearch`) only until the team key is cached.
 
 **Refs:** `ENG-123` (any case), a UUID, an issue URL, `@branch` (the current git branch) or `@branch:<name>`.
-**Names** (states, labels, projects, milestones, cycles): exact, then unique prefix, case-insensitive; a state
-also takes its type (`started`). An ambiguous name is exit 2 with the candidates, never a guess. Label groups are not
-assignable; `Group/Child` picks a child. A label or project beyond the team's first page (100 labels, the 50 most
-recently updated projects) costs one extra lookup. **Multi-ref updates** check every name in every team before
-writing anything. **List filters** resolve names by the same rules before the request: from the team with
-`--team`, else from the workspace's lists (cached for an hour per credential, one extra request cold). If a
-workspace list is too long to hold the name, it is sent as typed (exact, any case) and stderr says so.
-`--cycle <n>` in a list needs `--team`.
+**Names** (states, labels, projects, milestones, cycles, users): exact, then unique prefix, case-insensitive; a
+state also takes its type (`started`). A user (`--assignee`) matches on display name, name or email and must be a
+member of the issue's team (lists without `--team`: any active user in the workspace); `me` and `none` are keywords.
+An ambiguous name is exit 2 with the candidates, never a guess. Label groups are not assignable; `Group/Child` picks
+a child. A label, project or member beyond the team's first page (100 labels, the 50 most recently updated projects,
+50 members) costs one extra lookup. **Multi-ref updates** check every name in every team before writing anything,
+and `--assignee` must mean the same person in every team. **List filters** resolve names by the same rules before
+the request: from the team with `--team`, else from the workspace's lists (cached for an hour per credential, one
+extra request cold). If a workspace list is too long to hold the name, it is sent as typed (exact, any case) and
+stderr says so. `--cycle <n>` in a list needs `--team`.
 
 **Retrying writes.** Creates and comments carry a client-chosen id. If one fails in flight (timeout, network),
 the error is exit 7 with `retryable: false` and a hint with `--id <uuid>`: running the same command with it is
@@ -253,7 +255,7 @@ macOS and Linux keychains, trace, a fake Linear server (with fake OAuth endpoint
 
 Not yet (from the proposal): a registered OAuth app (so browser login is untested against Linear), named
 profiles beyond `LIN_PROFILE`, native Linear agent sessions (need a registered agent app),
-`--assignee <other user>` on writes (lists take a display name), `--delegate`, `--duplicate-of`, signed and notarized releases (see docs/RELEASING.md).
+`--delegate`, `--duplicate-of`, signed and notarized releases (see docs/RELEASING.md).
 
 ## Development
 
