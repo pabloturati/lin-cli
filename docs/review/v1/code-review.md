@@ -322,3 +322,51 @@ starts with Examples and stays at or under 24 lines.
 - `lin api` classifies from a real parse that follows aliases and fragments. The allowlist fails closed.
 - Startup is about 7 ms compiled. Non-TTY output is compact and deterministic; `--json` lists are NDJSON with
   paging on stderr.
+
+---
+
+## Resolution (2026-12-14)
+
+Fixed on branch `worktree-agent-af32520b0c983044c`. Every fix has a regression test, most of them in
+`test/review-v1.test.ts`, which uses a fresh mock and temp dir per test. `npm run check` is green. Findings owned by
+the security review's fixes (M7, L13) are left to that branch.
+
+| # | Status | What changed (commit) |
+|---|---|---|
+| H1 | Fixed | Creates, comments and relations send a client-chosen `id`. A write that fails in flight is exit 7 with `retryable: false`, "the write may have been applied", and a hint with `--id <uuid>`. `issue create --id` / `issue comment --id` read that id first and send nothing if it landed. Plain updates stay retryable (`idempotent`). (786bf81) |
+| H2 | Fixed | HTTP ≥ 500, `INTERNAL_SERVER_ERROR` or Linear's `lock timeout` is exit 7 `server_error`, checked before the not-found and invalid-input rules, and retried for queries. (786bf81) |
+| H3 | Fixed | Cache files are scoped per credential: `env-<hash of the key>` or `profile-<hash>-<hash of the workspace id>`, never the raw secret. (d098adf) |
+| H4 | Fixed | Linear's `validateAccess` rejection is `stale_reference`. lin drops the team and milestone lists it took from the disk cache, reloads once and retries; a second rejection is exit 6 with a hint. `--fresh` skips reads and rewrites the cache. (d098adf) |
+| H5 | Fixed | List filters resolve state, label, project and milestone names by the write rules (team lists with `--team`, else workspace lists cached per credential, one request cold). A name a truncated list can't hold is sent as typed, with a stderr note. (dff60ab) |
+| M1 | Fixed | One stdin module (`src/stdin.ts`). `-` refuses a terminal and empty input (exit 2); one trailing newline is dropped. `auth login --complete -` still accepts a paste at a terminal. (bf67c67) |
+| M2 | Fixed | `--state none` and empty values for any field flag are exit 2. (bf67c67) |
+| M3 | Fixed | One shared reload per team per invocation, so N unknown labels cost one reload. (d098adf) |
+| M4 | Fixed | `lin open @branch` and `@branch:<name>` resolve like other commands. (a9db9cb) |
+| M5 | Fixed | `--dry-run` on `agent start|plan|end`: prints `{dryRun, operation, issue, body}`, writes no state and sends nothing. (b238d52) |
+| M6 | Fixed | The trace keeps the command path, flag names, values of enum-like flags, `me`/`none` and issue refs; everything else (search text, errors, plan steps, names, URLs, `@branch:<name>`) is a byte count. Boolean flags come from the command registry. (8d112bf) |
+| M7 | Not here | Permission recipes belong to the security-review fixes. |
+| M8 | Fixed | TeamFields records `hasNextPage` and orders projects by `updatedAt`; a missing label or project gets one prefix lookup (`TeamNameLookup`) before it is unknown. `lin team` marks cut lists ("more not shown", JSON `truncated`). (0b497c4) |
+| M9 | Fixed | `issue comment` passes the ref as `issueId`: 1 request. (786bf81) |
+| M10 | Fixed | The mock evaluates IssueFilter (and throws on keys it doesn't know), shapes every response by the selection, fragments and `@include`/`@skip`, and refuses duplicate client ids. (dff60ab, 786bf81) |
+| M11 | Fixed | An unknown group or subcommand is exit 2 `unknown_command` with candidates, as a JSON envelope under `--json`. (a9db9cb) |
+| M12 | Fixed | `--fields` is an option of the issue commands only; elsewhere it is exit 2. It implies `--json`, so its errors are JSON. (a9db9cb) |
+| M13 | Fixed | `issue list`, `issue create`, `agent end`, `auth *` and `skill` refuse stray positionals. (a9db9cb) |
+| M14 | Fixed | One pattern list in `src/redact.ts` (Linear, `sk-`, GitHub, AWS, Slack, PEM, `password=`-style), used by stderr, the trace, `hook.log` and the run comment. (2fb8287) |
+| M15 | Fixed | The throttle test runs on a test clock (`LIN_TEST_CLOCK_FILE`, test builds only) with a 60 s window; the OAuth fallback test uses port 0 instead of a freed port. (ac7bf66) |
+| L1 | Fixed | UUID and identifier patterns in `refs.ts`; git calls in `src/git.ts`; stdin in `src/stdin.ts`; secret patterns in `redact.ts`; `cache.ts` uses `paths.ts`. The two locks and the two lin-path resolvers stay separate on purpose (comments say why). (bf67c67, 2fb8287, d098adf, a0ad11b) |
+| L2 | Fixed | `saveRun` removed; `team.ts` uses codegen types; `issueUuid` removed (M9). (0b497c4, a0ad11b) |
+| L3 | Fixed | Global flags may come before the command path. (a9db9cb) |
+| L4 | Fixed | An ambiguous state lists only its matches; input is trimmed. (dff60ab) |
+| L5 | Fixed | `lin team` prints `Group/Label` and leaves out groups. (0b497c4) |
+| L6 | Partly | Network errors give the cause code and timeout; `requestId` is added to error envelopes. Key casing (`retry_after_s` vs `requestId`) is unchanged: renaming is a contract change. (786bf81) |
+| L7 | Fixed | `lock timeout` → 7, `usage limit exceeded` → 5, `state_locked` → 7 retryable. `busy` stays exit 7: it is transient. (786bf81, a0ad11b) |
+| L8 | Fixed | A timeout is retried once, other network errors twice. (786bf81) |
+| L9 | Fixed | `calendarDate` round-trips (2026-02-30 is exit 2); help says the due bounds are exclusive. (a0ad11b) |
+| L10 | Partly | Multi-ref updates select `previousIdentifiers`, so an old identifier matches. The single-issue path still loads metadata for the identifier's old team; an id Linear rejects then goes through the H4 reload, which does not fix a team mismatch. Unverified live. (a0ad11b) |
+| L11 | Partly | Cache file names add a hash, so `a:b` and `a_b` no longer collide, and profiles never share the env scope (H3). The `rememberTeamKey` read-modify-write is still unlocked; a lost key costs one extra lookup. (d098adf) |
+| L12 | Fixed | `--cycle <n>` in `issue list` needs `--team`. (dff60ab) |
+| L13 | Not here | `lin api` confirmation wording belongs to the security-review fixes. |
+| L14 | Deferred | Single and multi-ref update output still differ; `--fields` gives a compact shape today. |
+| L15 | Deferred | Lazy imports are optional; startup is within target. |
+| L16 | Fixed | README, primer (1,918 bytes), list help, DECISIONS D4 date, BUILD-PLAN start date and M6 remark. (0c4d29c) |
+| L17 | Partly | New tests use a fresh mock and temp dir each and remove them; H1–H5, M1–M4 and the retry policy are now tested. Older suites still share one mock per file, and detached hook flushers can outlive a test. |
