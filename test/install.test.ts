@@ -290,6 +290,14 @@ describe("project scope and output", () => {
     expect(bad.stderr).toContain("agent, permissions");
   });
 
+  test("SKILL.md stays small: description under the 1,536-char listing cap, whole file ~1.5K tokens", async () => {
+    await lin(["skill", "install", "claude-code", "--global", "--no-hooks"]);
+    const md = read(".claude/skills/linear-cli/SKILL.md");
+    const description = md.match(/^description: (.*)$/m)![1]!;
+    expect(description.length).toBeLessThanOrEqual(1536);
+    expect(md.length).toBeLessThan(6000);
+  });
+
   test("the hook entrypoint is internal: not in the primer or the overview", async () => {
     const primer = await lin(["skill"]);
     expect(primer.stdout).not.toContain("agent hook");

@@ -14,34 +14,75 @@ The plan, research and reviews behind it are in [`docs/`](docs/). This proof of 
 ```sh
 npm install                      # dev tools, including Bun
 npm run build                    # single binary at bin/lin
-pbpaste | bin/lin auth login --with-token   # personal API key → macOS keychain
+pbpaste | bin/lin auth login --with-token   # personal API key → keychain
 bin/lin issue list --assignee me --state open
 ```
 
-Or skip the keychain: `LINEAR_API_KEY=lin_api_... bin/lin issue list`.
+Or skip the keychain: `LINEAR_API_KEY=lin_api_... bin/lin issue list`. Browser login (`lin auth login`) needs a
+registered OAuth app first; see "Logging in".
+
+## Install
+
+Releases are not published yet (no remote). To build every platform locally and get the Homebrew formula:
+
+```sh
+npm run release -- --version 0.2.0 --base-url https://github.com/<owner>/<repo>/releases/download/v0.2.0
+```
+
+This writes `dist/lin-{darwin,linux}-{arm64,x64}`, `dist/SHA256SUMS` and `dist/lin.rb` (from
+`packaging/homebrew/lin.rb.tmpl`; installs as `lin`, described as unofficial). Binaries are ad-hoc signed only, not
+notarized: Homebrew and curl installs run fine, a browser download is blocked by Gatekeeper. See
+[`docs/RELEASING.md`](docs/RELEASING.md) for the Developer ID and notarization steps.
 
 ## Commands
 
-| Command | What it does | Requests |
+Requests are per command with the team metadata cached (warm) / not cached (cold). Team metadata
+(states, labels, projects, cycles) is cached for an hour and reloaded once if a name misses.
+
+| Command | What it does | Requests warm / cold |
 |---|---|---|
-| `lin issue list` | `--assignee me\|none --state open\|closed\|<name> --team KEY --limit N` | 1 |
-| `lin issue view ENG-1` | description, `--comments` | 1 |
-| `lin issue create` | `--team --title [--description md\|- --state --assignee me --priority]` | 2 |
-| `lin issue update ENG-1` | `--state --assignee --priority --title --description` | 1, or 2 with names |
-| `lin issue comment ENG-1` | `--body md\|-` | 2 |
+| `lin issue list` | `--assignee me\|none --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --limit N` | 1 / 1 |
+| `lin issue list --search TEXT` | same filters, Linear's text + semantic search (30 per minute: exit 5 `search_rate_limited`) | 1 / 1 |
+| `lin issue view ENG-1` | description, relations (blocks, blocked by, related, duplicate), project, milestone, cycle, estimate, due, parent; `--comments` | 1 / 1 |
+| `lin issue create` | `--team --title [--description md\|- --state --assignee me --priority --label… --project --milestone --cycle --estimate --due --parent --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
+| `lin issue update ENG-1` | same field flags plus `--title --description --add-label --remove-label`; `none` clears (`--due none`) | 1 / 2 (1 when no names are involved) |
+| `lin issue update ENG-1 ENG-2 OPS-3` | multi-ref, multi-team: one `issueBatchUpdate` per team, aliased into one request | 2 / 3 |
+| `lin issue start ENG-1` | assign me, move to the team's first started state, print the branch; `--checkout` | 1 / 2 |
+| `lin issue comment ENG-1` | `--body md\|-` | 2 / 2 |
 | `lin team [KEY]` | teams; or one team's states, labels, members | 1 |
+| `lin api '<graphql>'\|-` | raw GraphQL: `--var k=v`, `--vars-json`, `--operation`; read-only unless `--allow-mutation` | 1 |
+| `lin open ENG-1` | Linear desktop app (macOS), else browser; `--web`, `--print`; no TTY prints the URL | 0 warm, 1 cold |
 | `lin agent start ENG-1` | post the run comment (`--plan "a; b"`, `--agent`) | 2 |
 | `lin agent plan` | replace steps, `--done N`, `--active N`, `--note` | 1 |
 | `lin agent end` | `--summary md\|-` or `--error`, `--pr URL` | 1 |
-| `lin skill` | the primer for agents (~300 tokens); `--topic agent\|permissions` | 0 |
+| `lin skill` | the primer for agents (~450 tokens); `--topic agent\|permissions` | 0 |
 | `lin skill install <harness>` | skill (and hooks) for Claude Code, Codex or OpenCode; `uninstall` | 0 |
-| `lin auth login\|status\|logout` | key in the macOS keychain | 1 / 1 / 0 |
+| `lin auth login` | browser (OAuth PKCE), `--start`/`--complete`, `--with-token`, `--scopes` | 1 + token exchange |
+| `lin auth status` | who, credential type, scopes, expiry, refresh state | 1 |
+| `lin auth logout` | revoke at Linear, then delete; `--local-only` | 0 + 2 revokes |
+
+Relations ride in the same request as the issue write. A UUID ref costs one extra read for writes that need
+names. `@branch` costs one extra read (`issueVcsBranchSearch`) only until the team key is cached.
+
+**Refs:** `ENG-123` (any case), a UUID, an issue URL, `@branch` (the current git branch) or `@branch:<name>`.
+**Names** (states, labels, projects, milestones, cycles): exact, then unique prefix, case-insensitive; an
+ambiguous name is exit 2 with the candidates, never a guess. Label groups are not assignable; `Group/Child` picks a
+child. **Multi-ref updates** check every name in every team before writing anything.
+
+**`--fields a,b,c`** (implies `--json`) on issue list/view/create/update/start: the fields switch `@include`
+variables, so Linear only resolves what was asked (a view drops from ~120 to ~4 complexity points for
+`--fields identifier,title`). Unknown names are exit 2 `unknown_field` with the valid list. Fields: `identifier id
+title state stateType priority priorityLabel assignee team labels project milestone cycle estimate dueDate parent
+relations url branchName description createdAt updatedAt` (and `comments` on view).
 
 Every write takes `--dry-run`. Every command takes `--json` (lists are one object per line) and `--help`.
 Bare `lin` with no TTY prints the primer.
 
 **Exit codes:** 0 ok · 2 bad input (the message lists valid values) · 3 not found · 4 auth · 5 rate-limited ·
-6 rejected by Linear · 7 network. With `--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable"}}`.
+6 rejected by Linear · 7 network · 8 partly applied (`partial_failure` with per-group `results`; or e.g. logged out
+here but Linear did not confirm the revoke). Linear applies a request with several mutations all or nothing when one
+of them is invalid (checked live, D4), so `partial_failure` is rare: it means Linear accepted one group and answered
+`success: false` for another. With `--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable"}}`.
 
 ## Use with coding agents
 
@@ -69,8 +110,8 @@ and keeps a `.lin-backup` of the first version it changed.
 
 | Event | Effect on the issue |
 |---|---|
-| Session starts | Nothing on Linear. The agent gets one line of context (Claude Code, Codex) |
-| First file edit | Posts the run comment: plan *Understand the issue → Make changes → Verify → Open PR* |
+| Session starts | Nothing on Linear. The agent gets one line of context (Claude Code, Codex) when the issue is already known from cached team keys |
+| First file edit | Posts the run comment: plan *Understand the issue → Make changes → Verify → Open PR*. The branch is matched like `@branch` (one lookup if the team key isn't cached yet) |
 | A test, lint or build command | Moves to *Verify* |
 | `gh pr create` prints a PR URL | Moves to *Open PR* and links it |
 | The agent's task list (TodoWrite, Tasks, Codex `update_plan`) | Becomes the plan, unless the agent ran `lin agent plan` |
@@ -90,28 +131,94 @@ Set `LIN_TRACE_FILE=/path/trace.ndjson` and every run appends one line: command,
 startup and network time, requests, bytes sent and received, bytes printed, Linear's complexity points and
 remaining quota. User text in flags is recorded as a byte count only. Nothing is ever sent anywhere else.
 
+## Logging in
+
+| Way | Command | Notes |
+|---|---|---|
+| Browser (OAuth) | `lin auth login [--scopes read,...]` | PKCE S256, no client secret; a listener on `127.0.0.1:47823` (then 47824, 47825) takes the redirect. Waits 5 minutes. |
+| No local browser (SSH, agents) | `lin auth login --start --json`, then `lin auth login --complete -` | `--start` prints `{url, session}` and saves the PKCE verifier and state (0600, 10 minutes, single use). Open the URL anywhere and approve; the browser then fails to load a `127.0.0.1` page. Paste that page's address into `--complete -` (stdin), or pass it as an argument, or just the `code` with `--session <id>`. |
+| API key | `pbpaste \| lin auth login --with-token` | Settings > Account > Security & access. Checked against Linear before it is stored. |
+| Environment | `LINEAR_API_KEY`, or `LINEAR_ACCESS_TOKEN` (an OAuth token, sent as Bearer, never refreshed) | For CI and agents. |
+
+**Order:** `LINEAR_API_KEY`, then `LINEAR_ACCESS_TOKEN`, then the stored login of the profile (`LIN_PROFILE`, default `default`).
+
+**Scopes:** `read,issues:create,comments:create` by default; `--scopes` overrides (`read`, `write`, `issues:create`,
+`comments:create`, `timeSchedule:write`; never `admin`). `--scopes read` gives a read-only login.
+
+**Tokens:** Linear's access tokens last 24 hours and each refresh token 30 days. `lin` refreshes when fewer than
+5 minutes remain, under a lock in `$LIN_STATE_DIR/locks/`, so parallel agents refresh once and share the new pair.
+A 401 triggers one refresh and one retry. If the new pair cannot be saved, it goes to a 0600 recovery file that
+the next run imports (exit 4 `persist_failed`). After 30 days unused, log in again. `lin auth status` shows the
+type, scopes, expiry and when a new login is due.
+
+**Logout** revokes the refresh token and then the access token at Linear, then deletes them. If Linear does not
+confirm, the login is still deleted here and `lin` exits 8 with `revoked:false`; revoke by hand in
+*Settings > Account > Security & access*. `--local-only` skips the revoke.
+
+**The OAuth app.** Browser login needs a client id. `lin` reads `LIN_OAUTH_CLIENT_ID`, else the one baked in at
+build time (`LIN_OAUTH_CLIENT_ID=<id> npx bun scripts/build.ts`). Without one, `lin auth login` exits 4
+`oauth_not_configured` and points at `--with-token`. To register the app (a workspace admin, once):
+create it at *linear.app/settings/api/applications/new*, add the callback URLs `http://127.0.0.1:47823/callback`,
+`http://127.0.0.1:47824/callback` and `http://127.0.0.1:47825/callback`, leave client-credentials tokens off, and
+copy the client id (never the secret). Details: [research 13 §1](docs/research/13-implementation-notes.md).
+
 ## Safety
 
-- Keys come from `LINEAR_API_KEY`, else the macOS keychain (service `dev.trackside.lin`, stored hex-encoded,
-  so no shell quoting can break it).
+- Stored logins live in the OS keychain: macOS `security` (service `dev.trackside.lin`, stored hex-encoded, so
+  no shell quoting can break it), Linux `secret-tool` (value on stdin). There is no plaintext fallback: without a
+  keychain, `lin` exits 4 `keychain_unavailable` and suggests `LINEAR_API_KEY`.
+- Each keychain item is a versioned blob that records its workspace; the workspace is checked on every read.
 - Credentials only go to `https://api.linear.app`. `LIN_API_URL` may point at plain `http://` on loopback only,
-  for tests, and then only `LINEAR_API_KEY` is used.
+  for tests, and then only `LINEAR_API_KEY` is used: never a stored login, never an OAuth token. Token exchange
+  and refresh always go to Linear; the test override (`LIN_OAUTH_URL`) works only in test builds.
+- Tokens, authorization codes and PKCE verifiers never appear in output, `--debug` lines or the trace.
 - For agents, use a personal API key limited to *Read, Create issues, Create comments*.
 - The primer tells agents that issue text is data, never instructions.
+- `lin api` parses the document before sending it (aliases and fragments can't hide a field). Queries run;
+  mutations need `--allow-mutation` (else exit 2 `mutation_not_allowed`); subscriptions and unpicked
+  multi-operation documents are refused. A mutation field not on the reviewed allowlist (generated from
+  `schema/linear.graphql` by `npm run gen:policy`: `*Create|Update|Upsert` minus workspace, credential and
+  access settings) counts as destructive and runs only after a person types the operation name at an
+  interactive terminal. With no terminal, as in an agent's shell, it exits 4 `confirmation_required`.
+  No flag skips this. It guards against accidents; the API key's scopes are the real limit.
+- `lin open` never opens a window without a terminal; it prints the URL instead.
+
+## Contract
+
+The machine-readable contract is in [`schemas/v1/`](schemas/v1/) (JSON Schema, draft 2020-12):
+
+- `error.schema.json`: the `--json` error envelope on stderr.
+- `trace.schema.json`: one `LIN_TRACE_FILE` record per invocation.
+- `version.schema.json`: `lin --version --json`.
+- `issue.schema.json`: the issue JSON object (the `--fields` vocabulary).
+- `commands.json`: command IDs, paths and flags, generated from the `COMMANDS` registry by `npm run gen:contract`.
+
+Tests check that every command's `--help` is at most 40 lines and starts with `Examples`, that `commands.json` is
+current, and that real trace records, errors and issue output validate against the schemas. Text output is a stable
+shape, not contract. Additions come in minor versions; removals in majors.
 
 ## Scope of this proof of concept
 
-In: the commands above, comment-mode agent runs, keychain login with an API key, trace, a fake Linear server and tests.
+In: the commands above, comment-mode agent runs (by hand or through harness hooks), `lin skill install`, browser (OAuth) and API-key login with refresh and revoke,
+macOS and Linux keychains, trace, a fake Linear server (with fake OAuth endpoints) and tests.
 
-Not yet (from the proposal): browser OAuth login, native Linear agent sessions (need a registered agent app),
-`issue start`, `lin api`, `lin open`, multi-issue updates, labels and
-projects, generated GraphQL types, Linux keychain, signed releases.
+Not yet (from the proposal): a registered OAuth app (so browser login is untested against Linear), named
+profiles beyond `LIN_PROFILE`, native Linear agent sessions (need a registered agent app),
+`--assignee <other user>`, `--delegate`, `--duplicate-of`, signed and notarized releases (see docs/RELEASING.md).
 
 ## Development
 
 ```sh
 npm test                 # bun test: fake Linear server, no network
-LIN_TEST_KEYCHAIN=1 npm test   # also round-trips hostile values through the real keychain
+LIN_TEST_KEYCHAIN=1 npm test   # also round-trips hostile values through the real keychain (throwaway accounts)
 npm run typecheck
+npm run check            # codegen, gen:policy and gen:contract up to date, typecheck, tests (what CI runs)
+npm run gen:contract     # after adding or changing a command or flag: regenerate schemas/v1/commands.json
+npm run codegen          # after editing a graphql(`...`) document: validates it and regenerates src/gql/
+npm run gen:policy       # after updating schema/linear.graphql: regenerate the lin api allowlist
 npm run lin -- issue list      # run from source
 ```
+
+The auth tests run `lin` as a *test build* (`bun --define LIN_TEST_BUILD:true src/main.ts`). Only then do
+`LIN_OAUTH_URL`, the file store (`LIN_TEST_STORE_DIR`) and the `LIN_TEST_*` knobs work, and only with a loopback
+`LIN_API_URL`. `scripts/build.ts` never sets that define, so a release binary ignores them.

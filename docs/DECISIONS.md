@@ -13,30 +13,52 @@
 - **Deviations from the proposal, on purpose, for speed:** `node:util` parseArgs instead of Stricli; hand-written GraphQL types instead of codegen; Bun installed as a dev dependency (Homebrew was blocked by an Xcode update).
 - **Keychain encoding:** values are stored as `v1:` + hex, because `security -w` prints non-ASCII secrets as hex and would make reads ambiguous.
 
-## D3 (2026-12-14): the installed skill is named `linear-cli`
+## D3 (2026-12-14): browser login, refresh and logout (M4)
+
+- **Loopback ports 47823, 47824, 47825** (`/callback`), tried in order. Not schpet/linear-cli's 47653, so both CLIs can log in at once; not the proposal's 47801/47802, to have a third. Linear is believed to match redirect URIs exactly, port included [UNVERIFIED until the app exists].
+- **`--start` has no background listener.** It saves the verifier and state (0600, 10 minutes, single use) and prints `{url, session}`. The redirect goes to port 47823 where nothing listens; the human pastes the failed page's address into `--complete -` (stdin, preferred) or as an argument (shown to same-user `ps` for a moment; the trace keeps only its size). A bare `code` works with `--session`; with a bare code there is no state to check, and PKCE alone binds it.
+- **A callback with the wrong state does not end the browser flow** (proposal §5.1); `--complete` with the wrong state is exit 4 `oauth_state_mismatch` and leaves the pending login in place.
+- **Env precedence, not an error:** `LINEAR_API_KEY` beats `LINEAR_ACCESS_TOKEN`, which beats the stored login. The proposal called "both set" an error; the M4 brief asked for an order. `LINEAR_ACCESS_TOKEN` is never refreshed.
+- **Header form by source:** OAuth logins and `LINEAR_ACCESS_TOKEN` send `Bearer`, keys go bare. The old `lin_oauth_` prefix sniffing is gone.
+- **Blob for keys too.** Every keychain item is a v1 JSON blob (`api_key`, `oauth` or `tombstone`); bare keys stored by 0.1 still read. The keychain account stays the profile name. The workspace check on read compares the blob's `org_id` with the one recorded at login in `$LIN_STATE_DIR/profiles.json` (non-secret, 0600); with no record, the blob is accepted.
+- **Lock details:** `mkdir` lock per profile in `$LIN_STATE_DIR/locks/`, owner file with PID, process start time, nonce and host. PID reuse is detected by comparing start times (`ps -o etime=`), and a lock from another host is never stolen. After a refresh the holder checks its nonce; if the lock was stolen meanwhile it prefers a newer stored pair. A refresh never writes over a tombstone.
+- **Logout writes a tombstone that keeps the tokens**, so an interrupted logout can be rerun and still revoke them. Revoke sends `token`, `token_type_hint` and `client_id` as a form; whether Linear wants the access token as a Bearer header instead is [UNVERIFIED]. Revoke failure: exit 8 `revoke_failed`, the login is deleted anyway.
+- **No plaintext fallback on Linux** (overrides research 13 §6, which suggested a 0600 file): no `secret-tool` or no Secret Service is exit 4 `keychain_unavailable`. The only file with tokens is the transient 0600 recovery file after a failed persist, imported and deleted on the next run.
+- **Test builds:** `bun --define LIN_TEST_BUILD:true`. Only they honour `LIN_OAUTH_URL`, the file store `LIN_TEST_STORE_DIR` and the `LIN_TEST_*` knobs (ports, waits, failing writes), and only with a loopback `LIN_API_URL`. A release build with `LIN_OAUTH_URL` set exits 2. Something that can inject a preload into the binary could fake the flag, but it could also read the keychain directly, so this is not a new hole.
+- **Client id:** `LIN_OAUTH_CLIENT_ID` at run time, else the same name as a build-time define (`scripts/build.ts`, optional). `npm run build` does not pass it; use `scripts/build.ts`.
+- **Default scopes `read,issues:create,comments:create`** (proposal §5.1, not research 13's `read,write`); `admin` is always refused.
+- **Not done:** logging in again over an OAuth login does not revoke the old grant; status estimates the refresh token's end as `issued_at + 30 days`; named profiles beyond `LIN_PROFILE`; the `/dev/tty` copy of the `--start` URL.
+## D4 (2026-12-15): typed GraphQL via codegen; Linear's aliased mutations are all or nothing
+
+- **Codegen replaces the hand-written types** (D2 deviation undone), as research 13 §2 recommends: `@graphql-codegen/client-preset` in string mode, output committed in `src/gql/`, `npm run codegen` after editing a document. `client.request` still takes plain strings.
+- **`--fields`** switches `@include` variables in static documents, so Linear resolves only what was asked. Scalars are always selected (no cost) and filtered client-side.
+- **Live finding (MYP-13):** when one aliased mutation in a request fails validation (bad id, self-relation), Linear answers `data: null` with the error's `path` and applies **none** of the request, including aliases that ran before it. So multi-team batches and relations are effectively atomic per request; exit 8 `partial_failure` covers the remaining case (a payload with `success: false` next to a successful one).
+
+## D5 (2026-12-14): the installed skill is named `linear-cli`
 
 Not `linear`: that name is taken by our MCP skill and by OpenAI's curated Codex skill, and Codex 0.176+ lists skills by name only, so the name has to say what it does (research 12 §2.2, §4.1). Same directory name in every harness.
 
-## D4 (2026-12-14): hooks post the run comment on the first file edit
+## D6 (2026-12-14): hooks post the run comment on the first file edit
 
 Not at session start. Until the first edit (or an explicit `lin agent start|plan|end`), the run is local only, so opening a session on a feature branch to ask a question posts nothing. `LIN_AGENT_AUTOSTART=off` stops hooks from starting runs at all.
 
-## D5 (2026-12-14): session end pauses a run; only `lin agent end` finishes it
+## D7 (2026-12-14): session end pauses a run; only `lin agent end` finishes it
 
 When the harness session ends, the comment shows "⏸ Paused, session ended" (sent by a detached process, because the SessionEnd budget is 1–3 s). The next session in that worktree reattaches. A run that was never posted is simply dropped.
 
-## D6 (2026-12-14): hooks are installed per user and enabled per repo
+## D8 (2026-12-14): hooks are installed per user and enabled per repo
 
 `lin skill install <harness> --global` installs the skill and the hooks (`--no-hooks` skips them). Hooks do nothing until a human runs `lin agent hook enable` inside a repo (`disable`, `status`). The list is keyed by the main repo, so its worktrees count too. A cloned repo can't enable itself, nothing is committed, and no hook is registered twice.
 
-## D7 (2026-12-14): the MCP skill stays, and defers to `lin` for everyday issue work
+## D9 (2026-12-14): the MCP skill stays, and defers to `lin` for everyday issue work
 
 `skills/linear/SKILL.md` (Linear's MCP) gets a short section: when `lin` and the `linear-cli` skill are installed, use them for issue list/view/create/update/comment and for runs; use the MCP for everything else. The installed copy in `~/.claude/skills/linear/` was updated to match.
 
-## D8 (2026-12-14): implementation choices in M5
+## D10 (2026-12-14): implementation choices in M5
 
 - **Throttle:** hooks edit the comment at most once per 60 s (`LIN_HOOK_THROTTLE_MS`), and only when the rendered comment would change. Exceptions: posting it (first edit) and the session-end flush. A throttled Stop schedules one detached flush for when the window opens, so "waiting on the developer" still shows.
 - **Explicit commands are not throttled:** `lin agent start|plan|end` always send, because the agent asked for it and, without hooks, nothing else would.
 - **Plan priority:** any `lin agent plan` makes the plan `explicit`; hooks then never replace it. Task tools (TodoWrite, TaskCreated/TaskUpdate/TaskCompleted, Codex `update_plan`) replace the phase plan.
 - **State lock:** one O_EXCL lock file in the state dir, with stale-lock recovery (dead pid or older than 30 s). Network calls happen outside the lock.
+- **Branch → issue** uses M2's `@branch` rules (src/branch.ts): cached team keys first, no request; otherwise the first edit asks Linear once (`issueVcsBranchSearch`) and a miss is remembered per branch. Session start stays offline, so with a cold cache it names no issue.
 - **Permission recipes** ship as `references/permissions.md` next to the skill (and `lin skill --topic permissions`), not in SKILL.md, to keep the skill short. `--permissions` merges the Claude Code recipe into settings; Codex always gets `~/.codex/rules/lin.rules`.

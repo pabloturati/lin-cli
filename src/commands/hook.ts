@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { LinearClient } from "../api/client.ts";
-import type { Output } from "../context.ts";
+import { identifierInBranch } from "../branch.ts";
+import { makeContext, Output, type Context } from "../context.ts";
 import { EXIT, LinError } from "../errors.ts";
 import { hooksInstalled } from "../install/manifest.ts";
-import { advanceTo, newRun, syncRun, throttleMs, type SyncMode, type SyncResult } from "../run.ts";
+import { advanceTo, newRun, resolvePending, syncRun, throttleMs, type SyncMode, type SyncResult } from "../run.ts";
 import {
   enabledRepos,
   getMeta,
@@ -19,6 +19,7 @@ import {
   type Run,
   type Step,
 } from "../state.ts";
+import { knownTeamKeys } from "../team-info.ts";
 import { newStats } from "../trace.ts";
 
 /**
@@ -142,11 +143,13 @@ export function parseInput(raw: string): Input {
 
 // ---- what the hooks recognise ----
 
-/** Issue-like token in a branch name (`feat/ENG-123-login`, `jane/eng-123-fix`). Checked against Linear on first edit. */
-export function branchIssue(branch: string | null): string | null {
-  if (!branch) return null;
-  const m = branch.match(/(?:^|[/_.-])([A-Za-z][A-Za-z0-9]{0,6})-(\d{1,7})(?=$|[/_.-])/);
-  return m ? `${m[1]!.toUpperCase()}-${m[2]}` : null;
+/** Worth a lookup at all: the branch has an issue-like token (`feat/ENG-123-login`). `main` costs nothing. */
+const ISSUE_LIKE = /[A-Za-z][A-Za-z0-9]{0,6}-\d+/;
+
+/** The issue a branch names, from cached team keys only (no request); src/branch.ts rules. */
+function branchIssue(ctx: Context, branch: string | null): string | null {
+  if (!branch || !ISSUE_LIKE.test(branch)) return null;
+  return identifierInBranch(branch, knownTeamKeys(ctx)) ?? null;
 }
 
 const EDIT_TOOLS = new Set(["edit", "write", "multiedit", "notebookedit", "apply_patch", "patch"]);
@@ -220,7 +223,8 @@ interface Env {
   input: Input;
   git: GitInfo;
   key: string;
-  client: () => LinearClient;
+  /** Built on first use: cache (no I/O) and a client with the hook's time budget. */
+  ctx: () => Context;
 }
 
 export async function runHook(argv: string[], out: Output): Promise<number> {
@@ -251,14 +255,14 @@ export async function runHook(argv: string[], out: Output): Promise<number> {
     const git = gitInfo(cwd);
     if (!git) return 0;
     if (!enabledRepos().includes(git.repo)) return 0;
-    const timeoutMs = Math.max(1_000, budget - (Date.now() - started) - 300);
-    let client: LinearClient | undefined;
+    const timeoutS = Math.max(1, Math.floor((budget - (Date.now() - started) - 300) / 1000));
+    let ctx: Context | undefined;
     const env: Env = {
       harness: flags.harness as Harness,
       input,
       git,
       key: git.toplevel,
-      client: () => (client ??= new LinearClient(newStats(), { timeoutMs })),
+      ctx: () => (ctx ??= hookContext(out, timeoutS)),
     };
     await handle(flags.event, env, out);
   } catch (e) {
@@ -266,6 +270,10 @@ export async function runHook(argv: string[], out: Output): Promise<number> {
     hookLog(`${flags.event} ${flags.harness ?? "-"} error ${err}`);
   }
   return 0;
+}
+
+function hookContext(out: Output, timeoutS: number): Context {
+  return makeContext(newStats(), { values: { timeout: String(timeoutS) }, positionals: [] }, out);
 }
 
 async function handle(event: string, env: Env, out: Output) {
@@ -365,22 +373,28 @@ function ensureRun(env: Env): Run | undefined {
   if (existing) return existing;
   if (process.env.LIN_AGENT_AUTOSTART === "off") return undefined;
   const branch = env.git.branch;
-  const identifier = branchIssue(branch);
-  if (!identifier) return undefined;
+  if (!branch || !ISSUE_LIKE.test(branch)) return undefined;
   const meta = getMeta(env.key);
   if (meta.miss?.branch === branch) return undefined;
+  // Known team key: the issue now, without a request. Otherwise Linear is asked on the first edit.
+  const identifier = branchIssue(env.ctx(), branch) ?? "";
+  if (identifier && recentlyEnded(env, identifier)) return undefined;
   const sessionId = typeof env.input.session_id === "string" ? env.input.session_id : undefined;
-  const ended = meta.ended;
-  if (ended && ended.identifier === identifier && ((sessionId && ended.sessionId === sessionId) || Date.now() - ended.at < 10 * 60_000)) {
-    return undefined; // `lin agent end` finished it moments ago: don't open a second comment
-  }
   return updateRun(env.key, (r) => {
     if (r) return undefined; // another hook won the race
     const run = newRun(identifier, process.env.LIN_AGENT_NAME || AGENT_NAMES[env.harness]);
+    run.branch = branch;
     run.harness = env.harness;
     if (sessionId) run.sessionId = sessionId;
     return run;
   });
+}
+
+/** `lin agent end` finished this issue moments ago (or in this session): don't open a second comment. */
+function recentlyEnded(env: Env, identifier: string): boolean {
+  const ended = getMeta(env.key).ended;
+  const sessionId = typeof env.input.session_id === "string" ? env.input.session_id : undefined;
+  return Boolean(ended && ended.identifier === identifier && ((sessionId && ended.sessionId === sessionId) || Date.now() - ended.at < 10 * 60_000));
 }
 
 async function postTool(env: Env) {
@@ -401,6 +415,15 @@ async function postTool(env: Env) {
     });
     if (!run) return;
     if (run.local) {
+      if (!run.identifier) {
+        if ((await resolvePending(key, env.ctx())) !== "ok") return;
+        const resolved = getRun(key);
+        if (!resolved) return;
+        if (recentlyEnded(env, resolved.identifier)) {
+          updateRun(key, (r) => (r && r.local ? null : undefined));
+          return;
+        }
+      }
       const result = await push(env, "start");
       if (result === "missing_issue") updateMeta(key, (m) => ({ ...m, miss: { branch: env.git.branch ?? "", at: Date.now() } }));
     } else await push(env, "hook");
@@ -470,12 +493,13 @@ async function postTool(env: Env) {
 }
 
 async function push(env: Env, mode: SyncMode): Promise<SyncResult> {
-  const r = await syncRun(env.key, env.client(), mode);
+  const r = await syncRun(env.key, env.ctx().client, mode);
   debug(`push ${mode} ${r.result}`);
   return r.result;
 }
 
 function emitContext(out: Output, run: Run) {
+  if (!run.identifier) return; // not known until the first edit asks Linear
   const id = /^[A-Z][A-Z0-9]{0,6}-\d+$/.test(run.identifier) ? run.identifier : "this branch's issue";
   let text: string;
   if (run.local) {
@@ -516,7 +540,7 @@ function scheduleFlush(key: string) {
 }
 
 async function flush(key: string, wait: boolean, budget: number) {
-  const client = new LinearClient(newStats(), { timeoutMs: 8_000 });
+  const client = hookContext(new Output(), 8).client;
   const deadline = Date.now() + budget - 9_000;
   try {
     if (!wait) {
@@ -559,7 +583,8 @@ function manage(action: "enable" | "disable" | "status", out: Output): number {
     const installed = hooksInstalled();
     out.line(`installed for: ${installed.length ? installed.join(", ") : "no harness (lin skill install <harness> --global)"}`);
     const run = getRun(git.toplevel);
-    if (!run) out.line(`run: none${branchIssue(git.branch) ? ` (branch names ${branchIssue(git.branch)}; posted on the first edit)` : ""}`);
+    const named = branchIssue(hookContext(out, 5), git.branch);
+    if (!run) out.line(`run: none${named ? ` (branch names ${named}; posted on the first edit)` : ""}`);
     else {
       const done = run.plan.filter((s) => s.done).length;
       out.line(

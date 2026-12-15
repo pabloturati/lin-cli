@@ -1,51 +1,70 @@
 import { EXIT, LinError } from "../errors.ts";
-import { keychainGet } from "./keychain.ts";
+import { addSecret } from "../redact.ts";
+import { DEFAULT_ENDPOINT, resolveEndpoint } from "./endpoint.ts";
+import { importRecovery, needsRefresh, refreshed } from "./refresh.ts";
+import { profileName, readBlob, secretStore, type OAuthBlob } from "./store.ts";
+import { isTestBuild } from "./testhooks.ts";
 
-export const DEFAULT_ENDPOINT = "https://api.linear.app/graphql";
+export { DEFAULT_ENDPOINT, resolveEndpoint } from "./endpoint.ts";
+export { profileName } from "./store.ts";
 
 export interface Credentials {
   token: string;
-  source: "env" | "keychain";
+  /** Header form, chosen by where the credential came from, never by its format. */
+  scheme: "key" | "bearer";
+  kind: "api_key" | "oauth";
+  source: "LINEAR_API_KEY" | "LINEAR_ACCESS_TOKEN" | "keychain" | "login";
   endpoint: string;
+  profile?: string;
+  /** Present for a stored OAuth login: what a 401 refresh starts from. */
+  blob?: OAuthBlob;
 }
 
-const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
-
-/** Endpoint policy (§5.4): credentials only go to Linear; LIN_API_URL may be plain http on loopback only. */
-export function resolveEndpoint(): string {
-  const raw = process.env.LIN_API_URL;
-  if (!raw) return DEFAULT_ENDPOINT;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new LinError("usage", EXIT.usage, `LIN_API_URL is not a URL: ${raw}`);
-  }
-  if (raw === DEFAULT_ENDPOINT) return raw;
-  if (url.protocol !== "http:" || !LOOPBACK.has(url.hostname)) {
-    throw new LinError("usage", EXIT.usage, "LIN_API_URL must be http:// on 127.0.0.1, ::1 or localhost");
-  }
-  return raw;
-}
-
-export function profileName(): string {
-  return process.env.LIN_PROFILE || "default";
-}
-
-/** LINEAR_API_KEY beats the keychain. A non-production endpoint only ever gets the env key. */
-export function loadCredentials(): Credentials {
-  const endpoint = resolveEndpoint();
-  const envKey = process.env.LINEAR_API_KEY;
-  if (envKey) return { token: envKey, source: "env", endpoint };
-  if (endpoint !== DEFAULT_ENDPOINT) {
-    throw new LinError("auth_required", EXIT.auth, "a test endpoint is set, so only LINEAR_API_KEY is used");
-  }
-  const stored = keychainGet(profileName());
-  if (stored) return { token: stored, source: "keychain", endpoint };
-  throw new LinError(
+export const notLoggedIn = () =>
+  new LinError(
     "auth_required",
     EXIT.auth,
     "not logged in",
-    "a human runs: lin auth login --with-token < key.txt   (or set LINEAR_API_KEY)",
+    "a human runs: lin auth login   (or: lin auth login --with-token < key.txt, or set LINEAR_API_KEY)",
   );
+
+/**
+ * Resolution order: LINEAR_API_KEY, then LINEAR_ACCESS_TOKEN (Bearer), then the stored login for the
+ * profile (API key or OAuth, refreshed if fewer than 5 minutes remain). A non-production endpoint only ever
+ * gets LINEAR_API_KEY, except in test builds (see testhooks.ts).
+ */
+export async function loadCredentials(): Promise<Credentials> {
+  const endpoint = resolveEndpoint();
+  const key = process.env.LINEAR_API_KEY;
+  if (key) {
+    addSecret(key);
+    return { token: key, scheme: "key", kind: "api_key", source: "LINEAR_API_KEY", endpoint };
+  }
+  const bearer = process.env.LINEAR_ACCESS_TOKEN;
+  if (bearer) {
+    if (endpoint !== DEFAULT_ENDPOINT && !isTestBuild()) {
+      throw new LinError("auth_required", EXIT.auth, "a test endpoint is set (LIN_API_URL), so only LINEAR_API_KEY is used");
+    }
+    addSecret(bearer);
+    return { token: bearer, scheme: "bearer", kind: "oauth", source: "LINEAR_ACCESS_TOKEN", endpoint };
+  }
+  const profile = profileName();
+  const store = secretStore();
+  const blob = (await importRecovery(profile, store)) ?? readBlob(profile, store);
+  if (!blob) throw notLoggedIn();
+  if (blob.type === "tombstone") {
+    throw new LinError("auth_required", EXIT.auth, "a logout did not finish", "a human runs: lin auth logout");
+  }
+  if (blob.type === "api_key") {
+    return { token: blob.token, scheme: "key", kind: "api_key", source: "keychain", endpoint, profile };
+  }
+  const fresh = needsRefresh(blob) ? await refreshed(profile, blob, store, false) : blob;
+  return { token: fresh.access_token, scheme: "bearer", kind: "oauth", source: "keychain", endpoint, profile, blob: fresh };
+}
+
+/** After a 401 with a stored OAuth login: one refresh (or adopt a newer pair). Null if not refreshable. */
+export async function refreshAfter401(c: Credentials): Promise<Credentials | null> {
+  if (!c.blob || !c.profile) return null;
+  const next = await refreshed(c.profile, c.blob, secretStore(), true);
+  return { ...c, token: next.access_token, blob: next };
 }

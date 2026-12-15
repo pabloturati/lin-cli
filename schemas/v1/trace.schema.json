@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lin.invalid/schemas/v1/trace.schema.json",
+  "title": "lin trace record",
+  "description": "One NDJSON line appended to LIN_TRACE_FILE per invocation. Never written to stdout or stderr.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ts", "version", "cmd", "argv", "exit", "error_code", "startup_ms", "network_ms", "wall_ms", "requests",
+    "bytes_sent", "bytes_received", "stdout_bytes", "complexity", "rate_remaining", "complexity_remaining",
+    "request_ids", "retries", "rate_limited", "cache_hits", "cache_misses", "endpoint"
+  ],
+  "properties": {
+    "ts": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T" },
+    "version": { "type": "string" },
+    "cmd": { "type": "string" },
+    "argv": { "type": "array", "items": { "type": "string" } },
+    "exit": { "type": "integer", "minimum": 0 },
+    "error_code": { "type": ["string", "null"] },
+    "startup_ms": { "type": "number", "minimum": 0 },
+    "network_ms": { "type": "number", "minimum": 0 },
+    "wall_ms": { "type": "number", "minimum": 0 },
+    "requests": { "type": "integer", "minimum": 0 },
+    "bytes_sent": { "type": "integer", "minimum": 0 },
+    "bytes_received": { "type": "integer", "minimum": 0 },
+    "stdout_bytes": { "type": "integer", "minimum": 0 },
+    "complexity": { "type": "number", "minimum": 0 },
+    "rate_remaining": { "type": ["number", "null"] },
+    "complexity_remaining": { "type": ["number", "null"] },
+    "request_ids": { "type": "array", "items": { "type": "string" } },
+    "retries": { "type": "integer", "minimum": 0 },
+    "rate_limited": { "type": "integer", "minimum": 0 },
+    "cache_hits": { "type": "integer", "minimum": 0 },
+    "cache_misses": { "type": "integer", "minimum": 0 },
+    "endpoint": { "type": "string" }
+  }
+}

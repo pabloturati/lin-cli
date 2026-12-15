@@ -81,6 +81,12 @@ async function until(cond: () => boolean, ms = 8_000) {
 
 const enable = async () => expect((await lin(["agent", "hook", "enable"])).exit).toBe(0);
 
+/** Teach lin's cache the ENG team key (as any team lookup does), so branches resolve without a request. */
+async function warmKeys() {
+  expect((await lin(["issue", "update", "ENG-2", "--state", "Todo"])).exit).toBe(0);
+  mock.requests.length = 0;
+}
+
 describe("gate", () => {
   test("a repo that isn't enabled: nothing happens, nothing is printed", async () => {
     for (const e of ["session-start", "post-tool", "stop", "session-end"]) {
@@ -99,6 +105,7 @@ describe("gate", () => {
   });
 
   test("enable, status, disable", async () => {
+    await warmKeys();
     const on = await lin(["agent", "hook", "enable"]);
     expect(on.stdout).toContain("lin hooks enabled for");
     const st = await lin(["agent", "hook", "status"]);
@@ -159,21 +166,20 @@ describe("never fails", () => {
 });
 
 describe("phase plan from hook events", () => {
-  test("session start is local; the first edit posts; session end pauses", async () => {
+  test("session start is local; the first edit asks Linear for the branch's issue and posts; session end pauses", async () => {
     await enable();
+    // Cold cache: the team key isn't known, so session start can't name the issue and stays silent.
     const start = await hook("session-start", { source: "startup" });
-    expect(start.exit).toBe(0);
-    const ctx = JSON.parse(start.stdout);
-    expect(ctx.hookSpecificOutput.hookEventName).toBe("SessionStart");
-    expect(ctx.hookSpecificOutput.additionalContext).toContain("Linear issue ENG-1");
-    expect(theRun()).toMatchObject({ identifier: "ENG-1", local: true, agent: "Claude Code", sessionId: "sess-1" });
+    expect(start).toEqual({ stdout: "", stderr: "", exit: 0 });
+    expect(theRun()).toMatchObject({ identifier: "", branch: "feat/ENG-1-login", local: true, agent: "Claude Code", sessionId: "sess-1" });
     expect(mock.requests).toHaveLength(0);
 
     await hook("prompt", { prompt: "fix the login loop" });
     expect(mock.requests).toHaveLength(0);
 
     await edit();
-    expect(ops()).toEqual(["AgentStart", "CommentCreate"]);
+    expect(ops()).toEqual(["IssueByBranch", "AgentStart", "CommentCreate"]);
+    expect(theRun().identifier).toBe("ENG-1");
     expect(comment()).toContain("**Claude Code** is working on this issue");
     expect(comment()).toContain("- [x] Understand the issue");
     expect(comment()).toContain("- [ ] Make changes ← now");
@@ -183,7 +189,7 @@ describe("phase plan from hook events", () => {
     await edit();
     await bash("npm test");
     await hook("prompt", { prompt: "again" });
-    expect(mock.requests).toHaveLength(2);
+    expect(mock.requests).toHaveLength(3);
     expect(theRun().active).toBe(2); // Verify, locally
 
     // Session end hands the flush to a detached process: one update, marked Paused.
@@ -198,11 +204,12 @@ describe("phase plan from hook events", () => {
     const again = await hook("session-start", { source: "startup", session_id: "sess-2" });
     expect(JSON.parse(again.stdout).hookSpecificOutput.additionalContext).toContain("live run comment");
     expect(theRun()).toMatchObject({ status: "working", sessionId: "sess-2" });
-    expect(mock.requests).toHaveLength(3);
+    expect(mock.requests).toHaveLength(4);
   }, 20_000);
 
   test("throttle: at most one edit per window; a throttled stop is flushed later", async () => {
     await enable();
+    await warmKeys();
     const fast = { env: { LIN_HOOK_THROTTLE_MS: "800" } };
     await edit(fast);
     expect(ops()).toEqual(["AgentStart", "CommentCreate"]);
@@ -256,10 +263,11 @@ describe("phase plan from hook events", () => {
     newRepo("fix/utf-8-names");
     await enable();
     await edit();
-    expect(ops()).toEqual(["AgentStart"]);
+    expect(ops()).toEqual(["IssueByBranch"]);
     await edit();
     await edit();
-    expect(ops()).toEqual(["AgentStart"]);
+    expect(ops()).toEqual(["IssueByBranch"]);
+    expect(runs()).toEqual({});
   });
 
   test("worktrees of an enabled repo are enabled too, each with its own run", async () => {
@@ -315,6 +323,7 @@ describe("plan sources: explicit > task tools > phase", () => {
 
   test("Codex: apply_patch posts, update_plan becomes the plan", async () => {
     await enable();
+    await warmKeys();
     const codex = { harness: "codex" };
     const s = await hook("session-start", { source: "startup" }, codex);
     expect(JSON.parse(s.stdout).hookSpecificOutput.additionalContext).toContain("ENG-1");
@@ -348,6 +357,7 @@ describe("explicit commands and hooks share one run", () => {
 
   test("an explicit start on another issue replaces the branch guess while it is still local", async () => {
     await enable();
+    await warmKeys();
     await hook("session-start");
     expect(theRun().identifier).toBe("ENG-1");
     const s = await lin(["agent", "start", "ENG-2"]);
@@ -390,8 +400,20 @@ describe("concurrency", () => {
     await hook("session-start");
     const results = await Promise.all([1, 2, 3, 4, 5].map(() => edit()));
     for (const r of results) expect(r).toEqual({ stdout: "", stderr: "", exit: 0 });
+    expect(count("IssueByBranch")).toBe(1);
     expect(count("CommentCreate")).toBe(1);
     expect(count("AgentStart")).toBe(1);
     expect(theRun().local).toBeUndefined();
+  });
+});
+
+describe("Codex sandbox", () => {
+  test("no network in the sandbox: exit 7 at once, with the fix as a hint, no request sent", async () => {
+    const r = await lin(["issue", "view", "ENG-1", "--json"], { env: { CODEX_SANDBOX_NETWORK_DISABLED: "1" } });
+    expect(r.exit).toBe(7);
+    const err = JSON.parse(r.stderr).error;
+    expect(err.code).toBe("network");
+    expect(err.hint).toContain("lin skill install codex --global");
+    expect(mock.requests).toHaveLength(0);
   });
 });

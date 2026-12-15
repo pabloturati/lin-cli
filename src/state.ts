@@ -185,6 +185,10 @@ export interface Run {
   notes: { at: string; text: string }[];
   /** Not on Linear yet: hooks post the comment on the first file edit. Absent = posted. */
   local?: boolean;
+  /** Hooks started the run from this branch; `identifier` stays empty until Linear says which issue it is. */
+  branch?: string;
+  /** Set while one process looks the branch up, so parallel hooks don't all ask. */
+  resolvingSince?: number;
   /** Set while one process creates the comment, so parallel hooks don't race to create it. */
   postingSince?: number;
   status?: "working" | "waiting" | "paused";

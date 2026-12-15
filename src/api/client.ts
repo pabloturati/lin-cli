@@ -1,10 +1,20 @@
-import { loadCredentials, type Credentials } from "../auth/credentials.ts";
+import type { DocumentTypeDecoration } from "@graphql-typed-document-node/core";
+import { loadCredentials, refreshAfter401, type Credentials } from "../auth/credentials.ts";
 import { EXIT, LinError } from "../errors.ts";
+import { redact } from "../redact.ts";
 import type { Stats } from "../trace.ts";
 import { VERSION } from "../version.ts";
 
-interface GraphQLError {
+export interface RequestOptions {
+  /** Sent as GraphQL operationName (for documents with several operations). */
+  operationName?: string;
+  /** Overrides the mutation check; mutations are never retried on network errors. */
+  mutation?: boolean;
+}
+
+export interface GraphQLError {
   message: string;
+  path?: (string | number)[];
   extensions?: { code?: string; type?: string; userPresentableMessage?: string; userError?: boolean };
 }
 
@@ -23,6 +33,15 @@ export class LinearClient {
     this.debug = opts.debug ?? false;
   }
 
+  /** Use these credentials instead of resolving them (login probes a token before storing it). */
+  useCredentials(c: Credentials): void {
+    this.creds = c;
+  }
+
+  get credentials(): Credentials | null {
+    return this.creds;
+  }
+
   get endpoint(): string {
     return this.creds?.endpoint ?? process.env.LIN_API_URL ?? "https://api.linear.app/graphql";
   }
@@ -32,17 +51,71 @@ export class LinearClient {
    * - network errors, timeouts and 5xx: retried twice with jittered backoff, but only for queries,
    *   so a write is never sent twice by accident;
    * - rate limits: waited out once if Linear says it resets within LIN_MAX_WAIT seconds (default 5),
-   *   otherwise exit 5 with retry_after_s so the agent can decide.
+   *   otherwise exit 5 with retry_after_s so the agent can decide;
+   * - a 401 with a stored OAuth login: one refresh (under the cross-process lock) and one retry.
+   *   Safe for writes too, since Linear rejected the request before running it.
    */
-  async request<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-    const isQuery = !/^\s*(?:#[^\n]*\n\s*)*mutation\b/.test(query);
+  request<R, V>(doc: DocumentTypeDecoration<R, V>, variables?: V, opts?: RequestOptions): Promise<R>;
+  /** Plain strings (and typed documents with an explicit result type) still work. */
+  request<T = unknown>(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    query: string | DocumentTypeDecoration<any, any>,
+    variables?: Record<string, unknown>,
+    opts?: RequestOptions,
+  ): Promise<T>;
+  async request<T>(
+    doc: string | DocumentTypeDecoration<T, unknown>,
+    variables: unknown = {},
+    opts: RequestOptions = {},
+  ): Promise<T> {
+    return (await this.send<T>(String(doc), (variables ?? {}) as Record<string, unknown>, false, opts)).data as T;
+  }
+
+  /**
+   * For aliased mutations: when Linear answers with errors tied to fields (`path`), returns them with
+   * whatever data came back instead of throwing, so the caller can report per-item results.
+   */
+  async requestPartial<T>(
+    doc: string | DocumentTypeDecoration<T, unknown>,
+    variables: Record<string, unknown> = {},
+    opts: RequestOptions = {},
+  ): Promise<{ data: T | null; errors: GraphQLError[] }> {
+    return this.send<T>(String(doc), variables, true, opts);
+  }
+
+  private async send<T>(
+    query: string,
+    variables: Record<string, unknown>,
+    partial: boolean,
+    opts: RequestOptions,
+  ): Promise<{ data: T | null; errors: GraphQLError[] }> {
+    // Codex's default sandbox has no network: say so at once instead of waiting out a TCP timeout.
+    if (process.env.CODEX_SANDBOX_NETWORK_DISABLED === "1") {
+      throw new LinError(
+        "network",
+        EXIT.network,
+        "no network: Codex's sandbox blocks it",
+        "let lin run outside the sandbox: lin skill install codex --global (writes ~/.codex/rules/lin.rules), then restart Codex",
+      );
+    }
+    const isQuery = !(opts.mutation ?? /^\s*(?:#[^\n]*\n\s*)*mutation\b/.test(query));
     const maxWait = Number(process.env.LIN_MAX_WAIT ?? 5) * 1000;
     let waitedForRate = false;
+    let refreshedFor401 = false;
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.once<T>(query, variables);
+        return await this.once<T>(query, variables, partial, opts.operationName);
       } catch (e) {
         if (!(e instanceof LinError)) throw e;
+        if (e.code === "auth_expired" && !refreshedFor401 && this.creds?.blob) {
+          refreshedFor401 = true;
+          const next = await refreshAfter401(this.creds);
+          if (next) {
+            this.creds = next;
+            this.stats.retries++;
+            continue;
+          }
+        }
         if (e.exit === EXIT.rateLimited) {
           this.stats.rateLimited++;
           const after = Number(e.extra.retry_after_s ?? NaN) * 1000;
@@ -64,12 +137,17 @@ export class LinearClient {
     }
   }
 
-  private async once<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-    this.creds ??= loadCredentials();
-    const { token, endpoint } = this.creds;
-    // Personal API keys go bare; OAuth access tokens use Bearer.
-    const authorization = token.startsWith("lin_oauth_") ? `Bearer ${token}` : token;
-    const body = JSON.stringify({ query, variables });
+  private async once<T>(
+    query: string,
+    variables: Record<string, unknown>,
+    partial: boolean,
+    operationName?: string,
+  ): Promise<{ data: T | null; errors: GraphQLError[] }> {
+    this.creds ??= await loadCredentials();
+    const { token, endpoint, scheme } = this.creds;
+    // Personal API keys go bare; OAuth access tokens use Bearer. Decided by source, never by token format.
+    const authorization = scheme === "bearer" ? `Bearer ${token}` : token;
+    const body = JSON.stringify(operationName ? { query, variables, operationName } : { query, variables });
     this.stats.requests++;
     this.stats.bytesSent += Buffer.byteLength(body);
 
@@ -91,10 +169,10 @@ export class LinearClient {
     this.stats.bytesReceived += Buffer.byteLength(text);
     this.readHeaders(res.headers);
     if (this.debug) {
-      const op = query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
+      const op = operationName ?? query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
       process.stderr.write(
-        `debug: ${op} → HTTP ${res.status} in ${Math.round(performance.now() - started)} ms, ` +
-          `${Buffer.byteLength(text)} bytes, complexity ${res.headers.get("x-complexity") ?? "?"}\n`,
+        redact(`debug: ${op} → HTTP ${res.status} in ${Math.round(performance.now() - started)} ms, ` +
+          `${Buffer.byteLength(text)} bytes, complexity ${res.headers.get("x-complexity") ?? "?"}\n`),
       );
     }
     this.lastRetryAfter = retryAfter(res.headers);
@@ -105,10 +183,12 @@ export class LinearClient {
     } catch {
       throw this.httpError(res.status, text.slice(0, 200));
     }
-    if (payload.errors?.length) throw this.graphqlError(res.status, payload.errors);
+    const errors = payload.errors ?? [];
+    const fieldErrors = partial && res.ok && errors.length > 0 && errors.every((e) => e.path?.length);
+    if (errors.length && !fieldErrors) throw this.graphqlError(res.status, errors);
     if (!res.ok) throw this.httpError(res.status, text.slice(0, 200));
-    if (payload.data === undefined) throw new LinError("internal", EXIT.internal, "empty response from Linear");
-    return payload.data;
+    if (payload.data === undefined && !fieldErrors) throw new LinError("internal", EXIT.internal, "empty response from Linear");
+    return { data: payload.data ?? null, errors };
   }
 
   private readHeaders(h: Headers) {
@@ -140,7 +220,7 @@ export class LinearClient {
     return new LinError("invalid_input", EXIT.rejected, `HTTP ${status}: ${snippet}`);
   }
 
-  private graphqlError(status: number, errors: GraphQLError[]): LinError {
+  graphqlError(status: number, errors: GraphQLError[]): LinError {
     const e = errors[0]!;
     const code = (e.extensions?.code ?? "").toUpperCase();
     const type = (e.extensions?.type ?? "").toLowerCase();

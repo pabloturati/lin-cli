@@ -1,7 +1,7 @@
 import { one, str, type Command, type Context } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
-import { issueRef } from "../refs.ts";
-import { advanceTo, detectAgent, markEnded, newRun, PHASES, syncRun, type Final } from "../run.ts";
+import { resolveRef } from "../branch.ts";
+import { advanceTo, detectAgent, markEnded, newRun, PHASES, resolvePending, syncRun, type Final } from "../run.ts";
 import { clearRun, updateRun, worktreeKey, type Run } from "../state.ts";
 
 /**
@@ -29,6 +29,8 @@ function report(ctx: Context, run: Run, extra: Record<string, unknown> = {}) {
 }
 
 async function push(ctx: Context, key: string, final?: Final): Promise<Run> {
+  // A hook may have started this run from the branch before knowing the issue.
+  if ((await resolvePending(key, ctx)) === "missing") throw new LinError("not_found", EXIT.notFound, "no issue matches this branch");
   const r = await syncRun(key, ctx.client, "explicit", final);
   if (r.result === "missing_issue") throw new LinError("not_found", EXIT.notFound, "issue not found");
   if (r.result === "busy") throw new LinError("busy", EXIT.network, "a hook is posting this run's comment right now", "retry in a few seconds");
@@ -53,7 +55,7 @@ Flags:
   --plan "a; b; c"   steps (default: ${PHASES.join("; ")})
   --agent <name>     shown in the comment (default: $LIN_AGENT_NAME or the detected harness)`,
   async run(ctx, args) {
-    const ref = issueRef(one(args, "issue reference, e.g. ENG-123"));
+    const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
     const planArg = str(args.values.plan);
     const agentArg = str(args.values.agent);
     const plan = planArg ? parsePlan([planArg]) : undefined;

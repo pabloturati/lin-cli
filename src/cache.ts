@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -43,6 +43,16 @@ export class Cache {
     return undefined;
   }
 
+  /** Reads regardless of age and without counting a hit or miss (for merging into an entry). */
+  peek<T>(key: string): T | undefined {
+    if (!this.enabled) return undefined;
+    try {
+      return (JSON.parse(readFileSync(this.file(key), "utf8")) as { value: T }).value;
+    } catch {
+      return undefined;
+    }
+  }
+
   set(key: string, value: unknown) {
     if (!this.enabled) return;
     try {
@@ -52,6 +62,16 @@ export class Cache {
       renameSync(tmp, f);
     } catch {
       // A cache that can't be written is just a slower CLI.
+    }
+  }
+
+  /** Drops every entry of this scope (login and logout: the workspace may change). */
+  clear() {
+    const prefix = `${this.scope}:`.replace(/[^A-Za-z0-9._-]/g, "_");
+    try {
+      for (const f of readdirSync(this.dir())) if (f.startsWith(prefix)) rmSync(join(this.dir(), f), { force: true });
+    } catch {
+      // nothing cached
     }
   }
 

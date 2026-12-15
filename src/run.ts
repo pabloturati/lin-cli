@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import type { LinearClient } from "./api/client.ts";
-import { COMMENT_CREATE, COMMENT_UPDATE } from "./api/queries.ts";
-import { updateMeta, updateRun, type Run, type Step } from "./state.ts";
+import { AGENT_START, COMMENT_CREATE, COMMENT_UPDATE } from "./api/queries.ts";
+import { resolveRef } from "./branch.ts";
+import type { Context } from "./context.ts";
+import { LinError } from "./errors.ts";
+import { getRun, updateMeta, updateRun, type Run, type Step } from "./state.ts";
 
 /**
  * A run in comment mode (proposal §2.2, mode D): ONE comment on the issue, edited in place.
@@ -11,10 +14,6 @@ import { updateMeta, updateRun, type Run, type Step } from "./state.ts";
 /** The phase plan (proposal §2.4, priority 3): always on, advanced by what the hooks observe. */
 export const PHASES = ["Understand the issue", "Make changes", "Verify", "Open PR"];
 export const phasePlan = (): Step[] => PHASES.map((text) => ({ text, done: false }));
-
-export const AGENT_START = /* GraphQL */ `
-  query AgentStart($id: String!) { viewer { name } issue(id: $id) { id identifier } }
-`;
 
 export type Final = { kind: "done"; summary: string } | { kind: "failed"; error: string };
 
@@ -132,10 +131,7 @@ export async function syncRun(
   if (s.local) {
     try {
       if (!s.issueId) {
-        const c = await client.request<{ viewer: { name: string }; issue: { id: string; identifier: string } | null }>(
-          AGENT_START,
-          { id: s.identifier },
-        );
+        const c = await client.request(AGENT_START, { id: s.identifier });
         if (!c.issue) {
           updateRun(key, (r) => (r && r.commentId === s.commentId ? null : undefined));
           return { result: "missing_issue" };
@@ -147,14 +143,14 @@ export async function syncRun(
       const body = render(s, final);
       let url: string;
       try {
-        const d = await client.request<{ commentCreate: { comment: { url: string } } }>(COMMENT_CREATE, {
+        const d = await client.request(COMMENT_CREATE, {
           input: { id: s.commentId, issueId: s.issueId, body },
         });
         url = d.commentCreate.comment.url;
       } catch (e) {
         // The comment id is ours: if an earlier attempt did create it, an update finishes the job.
         try {
-          const d = await client.request<{ commentUpdate: { comment: { url: string } } }>(COMMENT_UPDATE, {
+          const d = await client.request(COMMENT_UPDATE, {
             id: s.commentId,
             input: { body },
           });
@@ -190,6 +186,51 @@ export async function syncRun(
     return r;
   });
   return { result, run: stored ?? s };
+}
+
+/**
+ * A run hooks started from a branch whose issue isn't known yet (no cached team key matched): ask
+ * Linear once, with the same rules as `@branch` (src/branch.ts). "missing" drops the run and
+ * remembers the branch, so it isn't looked up again.
+ */
+export async function resolvePending(key: string, ctx: Context): Promise<"ok" | "missing" | "busy"> {
+  const now = Date.now();
+  let branch: string | undefined;
+  updateRun(key, (r) => {
+    if (!r || !r.local || r.identifier || !r.branch) return undefined;
+    if (r.resolvingSince && now - r.resolvingSince < 30_000) return undefined;
+    r.resolvingSince = now;
+    branch = r.branch;
+    return r;
+  });
+  if (!branch) {
+    const r = getRun(key);
+    return !r || r.identifier ? "ok" : "busy";
+  }
+  const b: string = branch;
+  let id: string;
+  try {
+    id = await resolveRef(ctx, `@branch:${b}`);
+  } catch (e) {
+    if (e instanceof LinError && e.code === "not_found") {
+      updateRun(key, (r) => (r && !r.identifier ? null : undefined));
+      updateMeta(key, (m) => ({ ...m, miss: { branch: b, at: Date.now() } }));
+      return "missing";
+    }
+    updateRun(key, (r) => {
+      if (!r) return undefined;
+      delete r.resolvingSince;
+      return r;
+    });
+    throw e;
+  }
+  updateRun(key, (r) => {
+    if (!r) return undefined;
+    r.identifier = id;
+    delete r.resolvingSince;
+    return r;
+  });
+  return "ok";
 }
 
 /** Remember a finished run so hooks don't autostart it again in the same session. */

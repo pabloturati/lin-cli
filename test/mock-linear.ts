@@ -1,59 +1,205 @@
 /**
- * A tiny in-memory stand-in for api.linear.app. It answers by operation name, records every request,
- * and sends the same rate-limit and complexity headers Linear does, so tests can check the trace too.
+ * A tiny in-memory stand-in for api.linear.app. Queries are answered by operation name; mutations run
+ * root field by root field (so aliased batches and relations work), and like Linear [live] a failing
+ * field makes the whole request return `data: null` with nothing applied. It records every request and
+ * sends the same rate-limit and complexity headers Linear does, so tests can check the trace too.
  */
+import { createMockOAuth } from "./mock-oauth.ts";
+import { Kind, parse, type FieldNode, type OperationDefinitionNode, type ValueNode } from "graphql";
+
 export interface Recorded {
   operation: string;
   variables: Record<string, any>;
   authorization: string | null;
+  query: string;
+  /** Root fields as `alias:name` (alias omitted when absent). */
+  fields: string[];
 }
 
-const STATES = [
-  { id: "st-backlog", name: "Backlog", type: "backlog", position: 0 },
-  { id: "st-todo", name: "Todo", type: "unstarted", position: 1 },
-  { id: "st-progress", name: "In Progress", type: "started", position: 2 },
-  { id: "st-review", name: "In Review", type: "started", position: 3 },
-  { id: "st-done", name: "Done", type: "completed", position: 4 },
-  { id: "st-canceled", name: "Canceled", type: "canceled", position: 5 },
-];
-
-const TEAM = { id: "team-1", key: "ENG", name: "Engineering" };
 const ME = { id: "user-1", name: "Test User", displayName: "test", email: "test@example.com" };
 
-function issue(n: number, title: string, stateId = "st-todo", assigned = true) {
+const states = (p: string) => [
+  { id: `${p}st-backlog`, name: "Backlog", type: "backlog", position: 0 },
+  { id: `${p}st-todo`, name: "Todo", type: "unstarted", position: 1 },
+  { id: `${p}st-progress`, name: "In Progress", type: "started", position: 2 },
+  { id: `${p}st-review`, name: "In Review", type: "started", position: 3 },
+  { id: `${p}st-done`, name: "Done", type: "completed", position: 4 },
+  { id: `${p}st-canceled`, name: "Canceled", type: "canceled", position: 5 },
+];
+
+const WORKSPACE_LABELS = [
+  { id: "lb-bug", name: "Bug", isGroup: false, parent: null },
+  { id: "lb-feature", name: "Feature", isGroup: false, parent: null },
+];
+
+export const TEAMS = [
+  {
+    id: "team-1",
+    key: "ENG",
+    name: "Engineering",
+    states: states(""),
+    labels: [
+      ...WORKSPACE_LABELS,
+      { id: "lb-design", name: "Design", isGroup: false, parent: null },
+      { id: "lb-docs", name: "Docs", isGroup: false, parent: null },
+      { id: "lb-area", name: "Area", isGroup: true, parent: null },
+      { id: "lb-frontend", name: "Frontend", isGroup: false, parent: { name: "Area" } },
+      { id: "lb-backend", name: "Backend", isGroup: false, parent: { name: "Area" } },
+    ],
+    projects: [
+      { id: "pj-mobile-app", name: "Mobile App" },
+      { id: "pj-mobile-web", name: "Mobile Web" },
+      { id: "pj-rewrite", name: "Backend Rewrite" },
+    ],
+    activeCycle: { id: "cy-7", number: 7, name: "Sprint 7" },
+    cycles: [
+      { id: "cy-7", number: 7, name: "Sprint 7", isActive: true, isNext: false },
+      { id: "cy-8", number: 8, name: null, isActive: false, isNext: true },
+    ],
+  },
+  {
+    id: "team-2",
+    key: "OPS",
+    name: "Operations",
+    states: states("ops-"),
+    labels: [...WORKSPACE_LABELS, { id: "lb-oncall", name: "Oncall", isGroup: false, parent: null }],
+    projects: [{ id: "pj-infra", name: "Infra" }],
+    activeCycle: null,
+    cycles: [],
+  },
+];
+
+const MILESTONES: Record<string, { id: string; name: string }[]> = {
+  "pj-mobile-app": [
+    { id: "ms-beta", name: "Beta" },
+    { id: "ms-ga", name: "GA" },
+  ],
+};
+const PROJECTS = TEAMS.flatMap((t) => t.projects);
+const CYCLES = TEAMS.flatMap((t) => t.cycles);
+const LABELS = TEAMS.flatMap((t) => t.labels);
+const PRIORITY = ["No priority", "Urgent", "High", "Medium", "Low"];
+
+interface Issue {
+  id: string;
+  identifier: string;
+  teamKey: string;
+  title: string;
+  description: string;
+  url: string;
+  branchName: string;
+  priority: number;
+  createdAt: string;
+  updatedAt: string;
+  stateId: string;
+  assigneeId: string | null;
+  labelIds: string[];
+  projectId: string | null;
+  milestoneId: string | null;
+  cycleId: string | null;
+  estimate: number | null;
+  dueDate: string | null;
+  parentId: string | null;
+}
+
+let seq = 0;
+function issue(teamKey: string, n: number, title: string, state = "st-todo", assigned = true): Issue {
+  seq++;
+  const prefix = teamKey === "ENG" ? "" : "ops-";
   return {
-    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
-    identifier: `ENG-${n}`,
-    number: n,
+    id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+    identifier: `${teamKey}-${n}`,
+    teamKey,
     title,
     description: `Description of ${title}`,
-    url: `https://linear.app/test/issue/ENG-${n}`,
-    branchName: `test/eng-${n}`,
+    url: `https://linear.app/test/issue/${teamKey}-${n}`,
+    branchName: `test/${teamKey.toLowerCase()}-${n}`,
     priority: 3,
     createdAt: "2026-12-01T10:00:00.000Z",
     updatedAt: `2026-12-${String(n).padStart(2, "0")}T10:00:00.000Z`,
-    stateId,
+    stateId: prefix + state,
     assigneeId: assigned ? ME.id : null,
+    labelIds: ["lb-bug"],
+    projectId: null,
+    milestoneId: null,
+    cycleId: null,
+    estimate: null,
+    dueDate: null,
+    parentId: null,
   };
 }
 
-const PRIORITY = ["No priority", "Urgent", "High", "Medium", "Low"];
+/** Resolves a GraphQL argument value (literal or variable) to plain JSON. */
+function value(node: ValueNode, vars: Record<string, any>): any {
+  switch (node.kind) {
+    case Kind.VARIABLE:
+      return vars[node.name.value];
+    case Kind.INT:
+    case Kind.FLOAT:
+      return Number(node.value);
+    case Kind.STRING:
+    case Kind.ENUM:
+      return node.value;
+    case Kind.BOOLEAN:
+      return node.value;
+    case Kind.NULL:
+      return null;
+    case Kind.LIST:
+      return node.values.map((v) => value(v, vars));
+    case Kind.OBJECT:
+      return Object.fromEntries(node.fields.map((f) => [f.name.value, value(f.value, vars)]));
+  }
+}
 
 export function startMockLinear() {
   const requests: Recorded[] = [];
-  const issues = [issue(1, "Fix login loop", "st-progress"), issue(2, "Crash on save"), issue(3, "Old bug", "st-done", false)];
+  const oauth = createMockOAuth();
+  seq = 0;
+  let issues: Issue[] = [
+    issue("ENG", 1, "Fix login loop", "st-progress"),
+    issue("ENG", 2, "Crash on save"),
+    issue("ENG", 3, "Old bug", "st-done", false),
+    { ...issue("OPS", 4, "Rotate keys"), updatedAt: "2026-11-30T10:00:00.000Z" },
+  ];
+  let relations: { id: string; type: string; issueId: string; relatedIssueId: string }[] = [];
   const comments: { id: string; issueId: string; body: string; createdAt: string }[] = [];
+  /** Issue ids whose batch returns `success: false` (Linear's only partial outcome). */
+  const softFail = new Set<string>();
+  /** Set to make the next searchIssues answer 429. */
+  const flags = { searchRateLimited: false };
 
-  const view = (i: (typeof issues)[number]) => {
-    const state = STATES.find((s) => s.id === i.stateId)!;
+  const teamOf = (key: string) => TEAMS.find((t) => t.key === key)!;
+  const byRef = (ref: string) => issues.find((i) => i.id === ref || i.identifier === String(ref).toUpperCase());
+  const must = (ref: string) => {
+    const i = byRef(ref);
+    if (!i) throw new Error("Entity not found: Issue");
+    return i;
+  };
+
+  const view = (i: Issue) => {
+    const team = teamOf(i.teamKey);
+    const state = team.states.find((s) => s.id === i.stateId)!;
+    const cycle = CYCLES.find((c) => c.id === i.cycleId);
+    const ident = (id: string) => ({ identifier: issues.find((x) => x.id === id)!.identifier });
     return {
       ...i,
       priorityLabel: PRIORITY[i.priority],
       state: { name: state.name, type: state.type },
       assignee: i.assigneeId ? { name: ME.name, displayName: ME.displayName } : null,
-      team: { key: TEAM.key },
-      labels: { nodes: [{ name: "Bug" }] },
-      parent: null,
+      team: { key: i.teamKey },
+      labels: { nodes: i.labelIds.map((id) => ({ name: LABELS.find((l) => l.id === id)!.name })) },
+      project: i.projectId ? { name: PROJECTS.find((p) => p.id === i.projectId)!.name } : null,
+      projectMilestone: i.milestoneId
+        ? { name: Object.values(MILESTONES).flat().find((m) => m.id === i.milestoneId)!.name }
+        : null,
+      cycle: cycle ? { number: cycle.number, name: cycle.name } : null,
+      parent: i.parentId ? ident(i.parentId) : null,
+      relations: {
+        nodes: relations.filter((r) => r.issueId === i.id).map((r) => ({ type: r.type, relatedIssue: ident(r.relatedIssueId) })),
+      },
+      inverseRelations: {
+        nodes: relations.filter((r) => r.relatedIssueId === i.id).map((r) => ({ type: r.type, issue: ident(r.issueId) })),
+      },
       comments: {
         nodes: comments
           .filter((c) => c.issueId === i.id)
@@ -61,77 +207,169 @@ export function startMockLinear() {
       },
     };
   };
-  const byRef = (ref: string) => issues.find((i) => i.id === ref || i.identifier === ref.toUpperCase());
-  const teamWithStates = { ...TEAM, states: { nodes: STATES } };
 
-  const handlers: Record<string, (v: any) => unknown> = {
-    Viewer: () => ({ viewer: { ...ME, organization: { name: "Test Org", urlKey: "test" } } }),
-    IssueList: (v) => {
-      let list = [...issues];
-      const f = v.filter ?? {};
-      if (f.assignee?.isMe) list = list.filter((i) => i.assigneeId === ME.id);
-      if (f.assignee?.null) list = list.filter((i) => !i.assigneeId);
-      if (f.state?.type?.in) list = list.filter((i) => f.state.type.in.includes(STATES.find((s) => s.id === i.stateId)!.type));
-      if (f.state?.type?.eq) list = list.filter((i) => STATES.find((s) => s.id === i.stateId)!.type === f.state.type.eq);
-      list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      const nodes = list.slice(0, v.first).map(view);
-      return { issues: { nodes, pageInfo: { hasNextPage: list.length > v.first, endCursor: "cursor-1" } } };
+  const teamFields = (t: (typeof TEAMS)[number]) => ({
+    id: t.id,
+    key: t.key,
+    name: t.name,
+    states: { nodes: t.states },
+    labels: { nodes: t.labels },
+    projects: { nodes: t.projects },
+    activeCycle: t.activeCycle,
+    cycles: { nodes: t.cycles },
+    members: { nodes: [ME] },
+  });
+
+  /** Applies IssueUpdateInput the way Linear does, including the id checks that make it reject. */
+  function apply(i: Issue, input: any) {
+    const team = teamOf(i.teamKey);
+    const known = (ok: boolean, field: string) => {
+      if (!ok) throw new Error(`Entity not found in validateAccess: ${field}`);
+    };
+    if (input.labelIds && (input.addedLabelIds || input.removedLabelIds)) throw new Error("Argument Validation Error");
+    if (input.stateId) {
+      known(team.states.some((s) => s.id === input.stateId), "stateId");
+      i.stateId = input.stateId;
+    }
+    if ("assigneeId" in input) i.assigneeId = input.assigneeId;
+    if (input.priority !== undefined) i.priority = input.priority;
+    if (input.title !== undefined) i.title = input.title;
+    if (input.description !== undefined) i.description = input.description;
+    for (const id of [...(input.labelIds ?? []), ...(input.addedLabelIds ?? [])]) known(team.labels.some((l) => l.id === id && !l.isGroup), "labelIds");
+    if (input.labelIds) i.labelIds = [...input.labelIds];
+    if (input.addedLabelIds) i.labelIds = [...new Set([...i.labelIds, ...input.addedLabelIds])];
+    if (input.removedLabelIds) i.labelIds = i.labelIds.filter((l) => !input.removedLabelIds.includes(l));
+    if ("projectId" in input) {
+      known(input.projectId === null || team.projects.some((p) => p.id === input.projectId), "projectId");
+      i.projectId = input.projectId;
+      if (input.projectId === null) i.milestoneId = null;
+    }
+    if ("projectMilestoneId" in input) i.milestoneId = input.projectMilestoneId;
+    if ("cycleId" in input) {
+      known(input.cycleId === null || team.cycles.some((c) => c.id === input.cycleId), "cycleId");
+      i.cycleId = input.cycleId;
+    }
+    if ("estimate" in input) i.estimate = input.estimate;
+    if ("dueDate" in input) i.dueDate = input.dueDate;
+    if ("parentId" in input) i.parentId = input.parentId === null ? null : must(input.parentId).id;
+  }
+
+  const mutations: Record<string, (a: any) => unknown> = {
+    issueCreate: ({ input }) => {
+      const team = TEAMS.find((t) => t.id === input.teamId);
+      if (!team) throw new Error("Entity not found in validateAccess: teamId");
+      const n = issues.length + 1;
+      const i = issue(team.key, n, input.title, "st-todo", false);
+      if (team.key !== "ENG") i.stateId = "ops-st-todo";
+      if (input.id) i.id = input.id;
+      i.labelIds = [];
+      issues.push(i);
+      apply(i, input);
+      return { success: true, issue: view(i) };
+    },
+    issueUpdate: ({ id, input }) => {
+      const i = must(id);
+      apply(i, input);
+      return { success: true, issue: view(i) };
+    },
+    issueBatchUpdate: ({ ids, input }) => {
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 50) throw new Error("Argument Validation Error");
+      const list = ids.map((id: string) => {
+        if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("Argument Validation Error: ids must be UUIDs");
+        return must(id);
+      });
+      if (list.some((i) => softFail.has(i.id))) return { success: false, issues: [], lastSyncId: 1 };
+      for (const i of list) apply(i, input);
+      return { success: true, issues: list.map(view), lastSyncId: 1 };
+    },
+    issueRelationCreate: ({ input }) => {
+      const a = must(input.issueId);
+      const b = must(input.relatedIssueId);
+      if (a.id === b.id) throw new Error("Argument Validation Error");
+      const r = { id: crypto.randomUUID(), type: input.type, issueId: a.id, relatedIssueId: b.id };
+      relations = relations.filter((x) => !(x.issueId === a.id && x.relatedIssueId === b.id));
+      relations.push(r);
+      return {
+        success: true,
+        issueRelation: { type: r.type, issue: { identifier: a.identifier }, relatedIssue: { identifier: b.identifier } },
+      };
+    },
+    commentCreate: ({ input }) => {
+      const c = { id: input.id ?? crypto.randomUUID(), issueId: input.issueId, body: input.body, createdAt: new Date().toISOString() };
+      comments.push(c);
+      return { success: true, comment: { id: c.id, url: `https://linear.app/test/comment/${c.id}` } };
+    },
+    // From `lin api` tests.
+    reactionCreate: ({ input }) => ({ success: true, emoji: input?.emoji }),
+    commentUpdate: ({ id, input }) => {
+      const c = comments.find((x) => x.id === id);
+      if (!c) throw new Error("Entity not found: Comment");
+      c.body = input.body;
+      return { success: true, comment: { id: c.id, url: `https://linear.app/test/comment/${c.id}` } };
+    },
+  };
+
+  const queries: Record<string, (v: any) => unknown> = {
+    // Raw documents from `lin api`: an anonymous one, and a named one the tests send.
+    anonymous: () => ({ viewer: { name: ME.name } }),
+    Mine: (v) => ({ issues: { nodes: issues.slice(0, v.first ?? 50).map((i) => ({ identifier: i.identifier })) } }),
+    Viewer: () => ({ viewer: { ...ME, organization: { id: "org-1", name: "Test Org", urlKey: "test" } } }),
+    IssueList: (v) => ({ issues: listIssues(v) }),
+    IssueSearch: (v) => {
+      if (flags.searchRateLimited) throw Object.assign(new Error("Rate limit exceeded"), { status: 429 });
+      const term = String(v.term).toLowerCase();
+      const r = listIssues(v, (i) => i.title.toLowerCase().includes(term));
+      return { searchIssues: { ...r, totalCount: r.nodes.length } };
     },
     IssueView: (v) => {
-      const i = byRef(v.id);
-      if (!i) throw new Error("Entity not found: Issue");
-      const out: any = view(i);
+      const out: any = view(must(v.id));
       if (!v.withComments) delete out.comments;
       return { issue: out };
     },
     IssueId: (v) => {
-      const i = byRef(v.id);
-      if (!i) throw new Error("Entity not found: Issue");
+      const i = must(v.id);
       return { issue: { id: i.id, identifier: i.identifier, url: i.url } };
     },
     TeamContext: (v) => ({
       viewer: { id: ME.id },
-      teams: { nodes: v.key.toUpperCase() === TEAM.key ? [teamWithStates] : [] },
+      teams: { nodes: TEAMS.filter((t) => v.keys.includes(t.key)).slice(0, v.n).map(teamFields) },
     }),
     IssueContext: (v) => {
-      const i = byRef(v.id);
-      if (!i) throw new Error("Entity not found: Issue");
-      return { viewer: { id: ME.id }, issue: { id: i.id, identifier: i.identifier, team: teamWithStates } };
+      const i = must(v.id);
+      return { viewer: { id: ME.id }, issue: { id: i.id, identifier: i.identifier, team: teamFields(teamOf(i.teamKey)) } };
     },
-    IssueCreate: (v) => {
-      const n = issues.length + 1;
-      const i = issue(n, v.input.title, v.input.stateId ?? "st-todo", v.input.assigneeId === ME.id);
-      if (v.input.priority !== undefined) i.priority = v.input.priority;
-      issues.push(i);
-      return { issueCreate: { success: true, issue: view(i) } };
+    IssueRefs: (v) => ({
+      issues: {
+        nodes: issues
+          .filter((i) => v.refs.some((r: string) => r === i.id || r.toUpperCase() === i.identifier))
+          .slice(0, v.n)
+          .map((i) => ({ id: i.id, identifier: i.identifier, team: { key: i.teamKey } })),
+      },
+    }),
+    ProjectMilestones: (v) => {
+      const p = PROJECTS.find((x) => x.id === v.id);
+      if (!p) throw new Error("Entity not found: Project");
+      return { project: { id: p.id, name: p.name, projectMilestones: { nodes: MILESTONES[p.id] ?? [] } } };
     },
-    IssueUpdate: (v) => {
-      const i = byRef(v.id);
-      if (!i) throw new Error("Entity not found: Issue");
-      if (v.input.stateId) i.stateId = v.input.stateId;
-      if ("assigneeId" in v.input) i.assigneeId = v.input.assigneeId;
-      if (v.input.priority !== undefined) i.priority = v.input.priority;
-      if (v.input.title) i.title = v.input.title;
-      return { issueUpdate: { success: true, issue: view(i) } };
+    IssueProject: (v) => {
+      const i = must(v.id);
+      const p = PROJECTS.find((x) => x.id === i.projectId);
+      return {
+        issue: { project: p ? { id: p.id, name: p.name, projectMilestones: { nodes: MILESTONES[p.id] ?? [] } } : null },
+      };
     },
-    CommentCreate: (v) => {
-      const c = { id: v.input.id ?? crypto.randomUUID(), issueId: v.input.issueId, body: v.input.body, createdAt: new Date().toISOString() };
-      comments.push(c);
-      return { commentCreate: { success: true, comment: { id: c.id, url: `https://linear.app/test/comment/${c.id}` } } };
+    IssueByBranch: (v) => {
+      const m = String(v.branchName).match(/([a-z]+)-(\d+)/i);
+      const i = m ? byRef(`${m[1]}-${m[2]}`) : undefined;
+      return { issueVcsBranchSearch: i ? { id: i.id, identifier: i.identifier, team: { key: i.teamKey } } : null };
     },
-    CommentUpdate: (v) => {
-      const c = comments.find((x) => x.id === v.id);
-      if (!c) throw new Error("Entity not found: Comment");
-      c.body = v.input.body;
-      return { commentUpdate: { success: true, comment: { id: c.id, url: `https://linear.app/test/comment/${c.id}` } } };
-    },
-    Teams: () => ({ teams: { nodes: [TEAM] } }),
+    Teams: () => ({ teams: { nodes: TEAMS.map(({ id, key, name }) => ({ id, key, name })) } }),
     TeamDetail: (v) => ({
       teams: {
-        nodes:
-          v.key.toUpperCase() === TEAM.key
-            ? [{ ...TEAM, states: { nodes: STATES }, labels: { nodes: [{ name: "Bug" }] }, members: { nodes: [ME] } }]
-            : [],
+        nodes: TEAMS.filter((t) => t.key === String(v.key).toUpperCase()).map((t) => ({
+          ...teamFields(t),
+          labels: { nodes: t.labels.map((l) => ({ name: l.name })) },
+        })),
       },
     }),
     AgentStart: (v) => {
@@ -140,13 +378,63 @@ export function startMockLinear() {
     },
   };
 
+  function listIssues(v: any, extra: (i: Issue) => boolean = () => true) {
+    let list = issues.filter(extra);
+    const f = v.filter ?? {};
+    const stateOf = (i: Issue) => teamOf(i.teamKey).states.find((s) => s.id === i.stateId)!;
+    if (f.assignee?.isMe) list = list.filter((i) => i.assigneeId === ME.id);
+    if (f.assignee?.null) list = list.filter((i) => !i.assigneeId);
+    if (f.state?.type?.in) list = list.filter((i) => f.state.type.in.includes(stateOf(i).type));
+    if (f.state?.type?.eq) list = list.filter((i) => stateOf(i).type === f.state.type.eq);
+    if (f.team?.key?.eqIgnoreCase) list = list.filter((i) => i.teamKey === f.team.key.eqIgnoreCase.toUpperCase());
+    if (f.priority?.in) list = list.filter((i) => f.priority.in.includes(i.priority));
+    list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const nodes = list.slice(0, v.first).map(view);
+    return { nodes, pageInfo: { hasNextPage: list.length > v.first, endCursor: "cursor-1" } };
+  }
+
+  function runMutation(op: OperationDefinitionNode, vars: Record<string, any>) {
+    // Linear applies a request with several mutations all or nothing [live]: snapshot, roll back on error.
+    const snapshot = { issues: structuredClone(issues), relations: structuredClone(relations) };
+    const data: Record<string, unknown> = {};
+    for (const sel of op.selectionSet.selections) {
+      const field = sel as FieldNode;
+      const name = field.name.value;
+      const alias = field.alias?.value ?? name;
+      const args = Object.fromEntries((field.arguments ?? []).map((a) => [a.name.value, value(a.value, vars)]));
+      const h = mutations[name];
+      try {
+        if (!h) throw new Error(`mock: no mutation ${name}`);
+        data[alias] = h(args);
+      } catch (e) {
+        issues = snapshot.issues;
+        relations = snapshot.relations;
+        return { errors: [{ message: (e as Error).message, path: [alias] }], data: null };
+      }
+    }
+    return { data };
+  }
+
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     async fetch(req) {
-      const { query, variables } = (await req.json()) as { query: string; variables: any };
-      const operation = query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
-      requests.push({ operation, variables, authorization: req.headers.get("authorization") });
+      if (new URL(req.url).pathname.startsWith("/oauth/")) return oauth.handle(req);
+      const { query, variables, operationName } = (await req.json()) as {
+        query: string;
+        variables: any;
+        operationName?: string;
+      };
+      const doc = parse(query);
+      const op = doc.definitions.find(
+        (d) => d.kind === Kind.OPERATION_DEFINITION && (!operationName || d.name?.value === operationName),
+      ) as OperationDefinitionNode;
+      const operation = op.name?.value ?? "anonymous";
+      const fields = op.selectionSet.selections.map((s) => {
+        const f = s as FieldNode;
+        return f.alias ? `${f.alias.value}:${f.name.value}` : f.name.value;
+      });
+      requests.push({ operation, variables, authorization: req.headers.get("authorization"), query, fields });
       const headers = {
         "content-type": "application/json",
         "x-complexity": "12",
@@ -160,15 +448,54 @@ export function startMockLinear() {
           { status: 400, headers },
         );
       }
-      const h = handlers[operation];
+      const auth = req.headers.get("authorization") ?? "";
+      if (auth.startsWith("Bearer ") && !oauth.validAccess(auth.slice(7))) {
+        return Response.json(
+          { errors: [{ message: "Authentication required, not authenticated", extensions: { code: "AUTHENTICATION_ERROR" } }] },
+          { status: 401, headers },
+        );
+      }
+      // Defaults declared in the document apply when a variable is not sent.
+      const vars: Record<string, any> = {};
+      for (const d of op.variableDefinitions ?? []) {
+        if (d.defaultValue) vars[d.variable.name.value] = value(d.defaultValue, {});
+      }
+      Object.assign(vars, variables ?? {});
+      if (op.operation === "mutation") return Response.json(runMutation(op, vars), { headers });
+      const h = queries[operation];
       if (!h) return Response.json({ errors: [{ message: `mock: no handler for ${operation}` }] }, { status: 400, headers });
       try {
-        return Response.json({ data: h(variables ?? {}) }, { headers });
+        return Response.json({ data: h(vars) }, { headers });
       } catch (e) {
+        if ((e as { status?: number }).status === 429) {
+          return Response.json(
+            { errors: [{ message: "Rate limit exceeded", extensions: { code: "RATELIMITED" } }] },
+            { status: 429, headers: { ...headers, "retry-after": "40" } },
+          );
+        }
         return Response.json({ errors: [{ message: (e as Error).message }] }, { status: 200, headers });
       }
     },
   });
 
-  return { url: `http://127.0.0.1:${server.port}/graphql`, requests, comments, stop: () => server.stop(true) };
+  return {
+    url: `http://127.0.0.1:${server.port}/graphql`,
+    origin: `http://127.0.0.1:${server.port}`,
+    requests,
+    oauth,
+    comments,
+    softFail,
+    flags,
+    issue: (ref: string) => byRef(ref),
+    /** Adds `count` plain issues to a team; returns their identifiers. */
+    seed: (teamKey: string, count: number) =>
+      Array.from({ length: count }, () => {
+        const i = issue(teamKey, issues.length + 1, "Seeded");
+        if (teamKey !== "ENG") i.stateId = "ops-st-todo";
+        issues.push(i);
+        return i.identifier;
+      }),
+    relations: () => relations,
+    stop: () => server.stop(true),
+  };
 }

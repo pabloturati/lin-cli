@@ -1,9 +1,25 @@
 /**
- * Hand-written GraphQL documents. Each command sends one purpose-built query instead of walking
- * the SDK's lazy getters (research 02: 1 request / ~16 KB vs 152 requests / ~362 KB).
+ * GraphQL documents. Each command sends one purpose-built query instead of walking the SDK's lazy getters
+ * (research 02: 1 request / ~16 KB vs 152 requests / ~362 KB).
+ *
+ * Every graphql(`...`) call here is validated against schema/linear.graphql and typed by `npm run codegen`
+ * (output in src/gql/, committed). The call returns a typed string, so `client.request` infers both the
+ * variables and the result. Edit a document → run `npm run codegen` (tests fail until you do).
+ *
+ * Issue fields: one fragment, every non-trivial field behind an @include variable. Each operation gives the
+ * variables its own defaults (its default field set); `--fields` overrides them so Linear resolves only what
+ * was asked (proposal §3.5). Scalars are always selected: they cost nothing and are filtered client-side.
  */
+import { graphql } from "../gql/gql.ts";
+import type {
+  CommentFieldsFragment,
+  IssueFieldsFragment,
+  SearchFieldsFragment,
+  StateFieldsFragment,
+  TeamFieldsFragment,
+} from "../gql/graphql.ts";
 
-export const ISSUE_FIELDS = /* GraphQL */ `
+export const ISSUE_FIELDS = graphql(`
   fragment IssueFields on Issue {
     id
     identifier
@@ -12,96 +28,229 @@ export const ISSUE_FIELDS = /* GraphQL */ `
     branchName
     priority
     priorityLabel
+    estimate
+    dueDate
     createdAt
     updatedAt
-    state { name type }
-    assignee { name displayName }
-    team { key }
-    labels { nodes { name } }
+    description @include(if: $withDescription)
+    state @include(if: $withState) { name type }
+    assignee @include(if: $withAssignee) { name displayName }
+    team @include(if: $withTeam) { key }
+    labels(first: 20) @include(if: $withLabels) { nodes { name } }
+    project @include(if: $withProject) { name }
+    projectMilestone @include(if: $withMilestone) { name }
+    cycle @include(if: $withCycle) { number name }
+    parent @include(if: $withParent) { identifier }
+    relations(first: 25) @include(if: $withRelations) { nodes { type relatedIssue { identifier } } }
+    inverseRelations(first: 25) @include(if: $withRelations) { nodes { type issue { identifier } } }
   }
-`;
+`);
 
-export const ISSUE_LIST = /* GraphQL */ `
-  query IssueList($filter: IssueFilter, $first: Int!, $after: String) {
+/** searchIssues returns IssueSearchResult, which has the same fields: keep this selection identical (tested). */
+export const SEARCH_FIELDS = graphql(`
+  fragment SearchFields on IssueSearchResult {
+    id
+    identifier
+    title
+    url
+    branchName
+    priority
+    priorityLabel
+    estimate
+    dueDate
+    createdAt
+    updatedAt
+    description @include(if: $withDescription)
+    state @include(if: $withState) { name type }
+    assignee @include(if: $withAssignee) { name displayName }
+    team @include(if: $withTeam) { key }
+    labels(first: 20) @include(if: $withLabels) { nodes { name } }
+    project @include(if: $withProject) { name }
+    projectMilestone @include(if: $withMilestone) { name }
+    cycle @include(if: $withCycle) { number name }
+    parent @include(if: $withParent) { identifier }
+    relations(first: 25) @include(if: $withRelations) { nodes { type relatedIssue { identifier } } }
+    inverseRelations(first: 25) @include(if: $withRelations) { nodes { type issue { identifier } } }
+  }
+`);
+
+export const COMMENT_FIELDS = graphql(`
+  fragment CommentFields on Comment { id body createdAt user { name displayName } }
+`);
+
+// Default field sets live in the variable defaults below. List: the compact set. View: everything.
+// Mutations: everything but description and relations.
+
+export const ISSUE_LIST = graphql(`
+  query IssueList(
+    $filter: IssueFilter, $first: Int!, $after: String,
+    $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
+    $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false,
+    $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false,
+    $withRelations: Boolean! = false
+  ) {
     issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) {
       nodes { ...IssueFields }
       pageInfo { hasNextPage endCursor }
     }
   }
-  ${ISSUE_FIELDS}
-`;
+`);
 
-export const ISSUE_VIEW = /* GraphQL */ `
-  query IssueView($id: String!, $withComments: Boolean!, $commentsFirst: Int!) {
+/** Hybrid text + semantic search. Linear allows 30 of these per minute. */
+export const ISSUE_SEARCH = graphql(`
+  query IssueSearch(
+    $term: String!, $filter: IssueFilter, $first: Int!, $after: String,
+    $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
+    $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false,
+    $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false,
+    $withRelations: Boolean! = false
+  ) {
+    searchIssues(term: $term, filter: $filter, first: $first, after: $after) {
+      nodes { ...SearchFields }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`);
+
+export const ISSUE_VIEW = graphql(`
+  query IssueView(
+    $id: String!, $withComments: Boolean! = false, $commentsFirst: Int! = 20,
+    $withDescription: Boolean! = true, $withState: Boolean! = true, $withAssignee: Boolean! = true,
+    $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
+    $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
+    $withRelations: Boolean! = true
+  ) {
     issue(id: $id) {
       ...IssueFields
-      description
-      parent { identifier }
-      comments(first: $commentsFirst) @include(if: $withComments) {
-        nodes { id body createdAt user { name displayName } }
-      }
+      comments(first: $commentsFirst) @include(if: $withComments) { nodes { ...CommentFields } }
     }
   }
-  ${ISSUE_FIELDS}
-`;
+`);
 
-/** Everything `issue create` needs to turn names into ids, in one round trip. */
-export const TEAM_CONTEXT = /* GraphQL */ `
-  query TeamContext($key: String!) {
+export const STATE_FIELDS = graphql(`
+  fragment StateFields on WorkflowState { id name type position }
+`);
+
+/**
+ * What writes need to turn names into ids for one team. Small page sizes keep it near 570 complexity
+ * points per team [live]. Team.labels includes workspace labels (team: null) [live], groups included.
+ */
+export const TEAM_FIELDS = graphql(`
+  fragment TeamFields on Team {
+    id
+    key
+    states(first: 50) { nodes { ...StateFields } }
+    labels(first: 100) { nodes { id name isGroup parent { name } } }
+    projects(first: 50) { nodes { id name } }
+    activeCycle { id number name }
+    cycles(first: 6, filter: { isPast: { eq: false } }) { nodes { id number name isActive isNext } }
+  }
+`);
+
+/** Team keys are upper case; `in` lets one request load several teams (multi-team batch updates). */
+export const TEAM_CONTEXT = graphql(`
+  query TeamContext($keys: [String!]!, $n: Int!) {
     viewer { id }
-    teams(first: 1, filter: { key: { eqIgnoreCase: $key } }) {
-      nodes { id key name states(first: 50) { nodes { id name type position } } }
-    }
+    teams(first: $n, filter: { key: { in: $keys } }) { nodes { ...TeamFields } }
   }
-`;
+`);
 
-/** Everything `issue update` needs, keyed off the issue itself. */
-export const ISSUE_CONTEXT = /* GraphQL */ `
+/** For a UUID ref: the team comes from the issue itself. */
+export const ISSUE_CONTEXT = graphql(`
   query IssueContext($id: String!) {
     viewer { id }
-    issue(id: $id) {
-      id
-      identifier
-      team { id key states(first: 50) { nodes { id name type position } } }
-    }
+    issue(id: $id) { id identifier team { ...TeamFields } }
   }
-`;
+`);
 
-export const ISSUE_ID = /* GraphQL */ `
+/** Identifiers or UUIDs → UUIDs and team keys, in one request (issueBatchUpdate takes UUIDs only). */
+export const ISSUE_REFS = graphql(`
+  query IssueRefs($refs: [ID!]!, $n: Int!) {
+    issues(filter: { id: { in: $refs } }, first: $n) { nodes { id identifier team { key } } }
+  }
+`);
+
+export const PROJECT_MILESTONES = graphql(`
+  query ProjectMilestones($id: String!) {
+    project(id: $id) { id name projectMilestones(first: 50) { nodes { id name } } }
+  }
+`);
+
+/** `--milestone` on update without `--project`: the milestone belongs to the issue's current project. */
+export const ISSUE_PROJECT = graphql(`
+  query IssueProject($id: String!) {
+    issue(id: $id) { project { id name projectMilestones(first: 50) { nodes { id name } } } }
+  }
+`);
+
+export const ISSUE_BY_BRANCH = graphql(`
+  query IssueByBranch($branchName: String!) {
+    issueVcsBranchSearch(branchName: $branchName) { id identifier team { key } }
+  }
+`);
+
+export const ISSUE_ID = graphql(`
   query IssueId($id: String!) { issue(id: $id) { id identifier url } }
-`;
+`);
 
-export const ISSUE_CREATE = /* GraphQL */ `
-  mutation IssueCreate($input: IssueCreateInput!) {
+export const ISSUE_CREATE = graphql(`
+  mutation IssueCreate(
+    $input: IssueCreateInput!,
+    $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
+    $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
+    $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
+    $withRelations: Boolean! = false
+  ) {
     issueCreate(input: $input) { success issue { ...IssueFields } }
   }
-  ${ISSUE_FIELDS}
-`;
+`);
 
-export const ISSUE_UPDATE = /* GraphQL */ `
-  mutation IssueUpdate($id: String!, $input: IssueUpdateInput!) {
+export const ISSUE_UPDATE = graphql(`
+  mutation IssueUpdate(
+    $id: String!, $input: IssueUpdateInput!,
+    $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
+    $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
+    $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
+    $withRelations: Boolean! = false
+  ) {
     issueUpdate(id: $id, input: $input) { success issue { ...IssueFields } }
   }
-  ${ISSUE_FIELDS}
-`;
+`);
 
-export const COMMENT_CREATE = /* GraphQL */ `
+/**
+ * Not sent as is: the template for the aliased mutations built in src/api/compose.ts (batch groups,
+ * relations), so codegen validates the field selections and types the payloads.
+ */
+export const ISSUE_BATCH_TEMPLATE = graphql(`
+  mutation IssueBatchTemplate(
+    $input: IssueUpdateInput!, $ids: [UUID!]!, $relation: IssueRelationCreateInput!,
+    $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
+    $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
+    $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
+    $withRelations: Boolean! = false
+  ) {
+    issueBatchUpdate(input: $input, ids: $ids) { success issues { ...IssueFields } }
+    issueRelationCreate(input: $relation) { success issueRelation { type issue { identifier } relatedIssue { identifier } } }
+  }
+`);
+
+export const COMMENT_CREATE = graphql(`
   mutation CommentCreate($input: CommentCreateInput!) {
     commentCreate(input: $input) { success comment { id url } }
   }
-`;
+`);
 
-export const COMMENT_UPDATE = /* GraphQL */ `
+export const COMMENT_UPDATE = graphql(`
   mutation CommentUpdate($id: String!, $input: CommentUpdateInput!) {
     commentUpdate(id: $id, input: $input) { success comment { id url } }
   }
-`;
+`);
 
-export const TEAMS = /* GraphQL */ `
+export const TEAMS = graphql(`
   query Teams { teams(first: 100) { nodes { id key name } } }
-`;
+`);
 
-export const TEAM_DETAIL = /* GraphQL */ `
+export const TEAM_DETAIL = graphql(`
   query TeamDetail($key: String!) {
     # first: 1 and tight page sizes keep this under Linear's 10,000-point query limit
     # (the default 50 per connection, nested, cost 14,815).
@@ -114,43 +263,37 @@ export const TEAM_DETAIL = /* GraphQL */ `
       }
     }
   }
-`;
+`);
 
-export const VIEWER = /* GraphQL */ `
-  query Viewer { viewer { id name email organization { name urlKey } } }
-`;
+export const VIEWER = graphql(`
+  query Viewer { viewer { id name email organization { id name urlKey } } }
+`);
 
-// ---- Response types (kept minimal; codegen from the schema is the M1 plan) ----
+export const AGENT_START = graphql(`
+  query AgentStart($id: String!) { viewer { name } issue(id: $id) { id identifier } }
+`);
 
-export interface IssueNode {
-  id: string;
-  identifier: string;
-  title: string;
-  url: string;
-  branchName: string;
-  priority: number;
-  priorityLabel: string;
-  createdAt: string;
-  updatedAt: string;
-  state: { name: string; type: string };
-  assignee: { name: string; displayName: string } | null;
-  team: { key: string };
-  labels: { nodes: { name: string }[] };
-  description?: string | null;
-  parent?: { identifier: string } | null;
+// ---- Names the rest of the code (and other branches) import ----
+
+/** An issue as any of the issue documents return it. Fields behind @include are optional. */
+export type IssueNode = (IssueFieldsFragment | SearchFieldsFragment) & {
   comments?: { nodes: CommentNode[] };
-}
+};
+export type CommentNode = CommentFieldsFragment;
+export type StateNode = StateFieldsFragment;
+export type TeamNode = TeamFieldsFragment;
 
-export interface CommentNode {
-  id: string;
-  body: string;
-  createdAt: string;
-  user: { name: string; displayName: string } | null;
-}
-
-export interface StateNode {
-  id: string;
-  name: string;
-  type: string;
-  position: number;
-}
+/** The variables that switch issue fields on and off, in the order the fragment uses them. */
+export const INCLUDE_VARS = [
+  "withDescription",
+  "withState",
+  "withAssignee",
+  "withTeam",
+  "withLabels",
+  "withProject",
+  "withMilestone",
+  "withCycle",
+  "withParent",
+  "withRelations",
+] as const;
+export type IncludeVar = (typeof INCLUDE_VARS)[number];
