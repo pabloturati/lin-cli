@@ -114,3 +114,11 @@ describe("schemas", () => {
     expect(validate(JSON.parse(v.stdout)), JSON.stringify(validate.errors) + v.stdout + v.stderr).toBe(true);
   });
 });
+
+describe("ci", () => {
+  test("workflow YAML parses and has the expected jobs", () => {
+    const wf = (Bun as unknown as { YAML: { parse(s: string): any } }).YAML.parse(readFileSync(join(ROOT, ".github", "workflows", "ci.yml"), "utf8"));
+    expect(Object.keys(wf.jobs).sort()).toEqual(["macos", "test"]);
+    expect(JSON.stringify(wf.jobs.macos)).toContain("LIN_TEST_KEYCHAIN=1");
+  });
+});

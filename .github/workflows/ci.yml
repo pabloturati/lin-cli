@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # TODO: pin actions by commit SHA (proposal §4) once there is a remote to look the SHAs up on.
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Codegen check (generated files unchanged)
+        run: |
+          npm run codegen:check
+          npx bun scripts/gen-policy.ts --check
+          npx bun scripts/gen-contract.ts --check
+          git diff --exit-code
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Startup time smoke (warn only)
+        run: |
+          bin/lin --version
+          best=999999
+          for i in 1 2 3 4 5; do
+            s=$(date +%s%N); bin/lin --version >/dev/null; e=$(date +%s%N)
+            ms=$(( (e - s) / 1000000 ))
+            [ "$ms" -lt "$best" ] && best=$ms
+          done
+          echo "lin --version: best of 5 = ${best} ms"
+          if [ "$best" -ge 50 ]; then
+            echo "::warning::lin --version took ${best} ms (budget 50 ms)"
+          fi
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Tests including the real keychain
+        run: LIN_TEST_KEYCHAIN=1 npm test
