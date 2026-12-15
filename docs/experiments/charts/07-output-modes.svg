@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="395" viewBox="0 0 820 395" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<title id="t">Same four reads, five output modes</title>
+<desc id="d">MCP default: 7140; lin --json: 2784; MCP with fields: 1991; lin --json --fields: 1503; lin (compact text): 1097</desc>
+<rect width="820" height="395" fill="#ffffff"/>
+<text x="24.0" y="34.0" font-size="19" fill="#191919" font-weight="600">Same four reads, five output modes</text>
+<text x="24.0" y="56.0" font-size="13" fill="#666666">~Tokens returned for: my open issues, one issue, one issue with comments, a team's Done issues (same issues in every mode).</text>
+<line x1="190.0" y1="94" x2="190.0" y2="300" stroke="#e7e7e7"/>
+<text x="190.0" y="316.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<line x1="320.0" y1="94" x2="320.0" y2="300" stroke="#e7e7e7"/>
+<text x="320.0" y="316.0" font-size="11" fill="#666666" text-anchor="middle">2,000</text>
+<line x1="450.0" y1="94" x2="450.0" y2="300" stroke="#e7e7e7"/>
+<text x="450.0" y="316.0" font-size="11" fill="#666666" text-anchor="middle">4,000</text>
+<line x1="580.0" y1="94" x2="580.0" y2="300" stroke="#e7e7e7"/>
+<text x="580.0" y="316.0" font-size="11" fill="#666666" text-anchor="middle">6,000</text>
+<line x1="710.0" y1="94" x2="710.0" y2="300" stroke="#e7e7e7"/>
+<text x="710.0" y="316.0" font-size="11" fill="#666666" text-anchor="middle">8,000</text>
+<text x="180.0" y="124.0" font-size="12" fill="#191919" text-anchor="end">MCP default (8 calls)</text>
+<path d="M190.0,108.0 H650.1 Q654.1,108.0 654.1,112.0 V128.0 Q654.1,132.0 650.1,132.0 H190.0 Z" fill="#f47230"><title>MCP default: 7,140 ~tokens</title></path>
+<text x="660.1" y="124.0" font-size="12" fill="#191919" font-weight="600">7,140</text>
+<text x="180.0" y="164.0" font-size="12" fill="#191919" text-anchor="end">lin --json (4 calls)</text>
+<path d="M190.0,148.0 H367.0 Q371.0,148.0 371.0,152.0 V168.0 Q371.0,172.0 367.0,172.0 H190.0 Z" fill="#f2a600"><title>lin --json: 2,784 ~tokens</title></path>
+<text x="377.0" y="164.0" font-size="12" fill="#191919" font-weight="600">2,784</text>
+<text x="180.0" y="204.0" font-size="12" fill="#191919" text-anchor="end">MCP with fields (8 calls)</text>
+<path d="M190.0,188.0 H315.4 Q319.4,188.0 319.4,192.0 V208.0 Q319.4,212.0 315.4,212.0 H190.0 Z" fill="#00b894"><title>MCP with fields: 1,991 ~tokens</title></path>
+<text x="325.4" y="204.0" font-size="12" fill="#191919" font-weight="600">1,991</text>
+<text x="180.0" y="244.0" font-size="12" fill="#191919" text-anchor="end">lin --json --fields (4 calls)</text>
+<path d="M190.0,228.0 H283.7 Q287.7,228.0 287.7,232.0 V248.0 Q287.7,252.0 283.7,252.0 H190.0 Z" fill="#ee7fac"><title>lin --json --fields: 1,503 ~tokens</title></path>
+<text x="293.7" y="244.0" font-size="12" fill="#191919" font-weight="600">1,503</text>
+<text x="180.0" y="284.0" font-size="12" fill="#191919" text-anchor="end">lin (compact text) (4 calls)</text>
+<path d="M190.0,268.0 H257.3 Q261.3,268.0 261.3,272.0 V288.0 Q261.3,292.0 257.3,292.0 H190.0 Z" fill="#257de0"><title>lin (compact text): 1,097 ~tokens</title></path>
+<text x="267.3" y="284.0" font-size="12" fill="#191919" font-weight="600">1,097</text>
+<line x1="190" y1="94" x2="190" y2="300" stroke="#c2c2c2"/>
+<text x="24.0" y="340.0" font-size="11" fill="#666666">MCP default → MCP fields: 3.6× (default verbosity). MCP fields → lin --json --fields: 1.3× (list_comments has no fields option).</text>
+<text x="24.0" y="355.0" font-size="11" fill="#666666">lin --json --fields → lin compact: 1.4× (JSON → one line per issue). End to end: 6.5×. lin --json vs MCP fields: 1.4×.</text>
+<text x="24.0" y="370.0" font-size="11" fill="#666666">&quot;My open issues&quot; on MCP is its exact equivalent: one call per open state type (4 calls), as MCP has no &quot;open&quot; filter.</text>
+</svg>

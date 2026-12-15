@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="426" viewBox="0 0 820 426" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<title id="t">How far off is bytes divided by 4</title>
+<desc id="d">MCP tool definitions (66): 0.93; MCP server instructions: 0.82; lin primer: 1.14; lin output, compact text (session): 1.35; lin --json output (session): 1.36; MCP fields output (session): 1.41; MCP default output (session): 1.46</desc>
+<rect width="820" height="426" fill="#ffffff"/>
+<text x="24.0" y="34.0" font-size="19" fill="#191919" font-weight="600">How far off is “bytes ÷ 4”?</text>
+<text x="24.0" y="56.0" font-size="13" fill="#666666">o200k_base tokens divided by bytes ÷ 4, per kind of text. 1.0 = the estimate is exact.</text>
+<line x1="260.0" y1="86" x2="260.0" y2="316" stroke="#e7e7e7"/>
+<text x="260.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">0.0</text>
+<line x1="320.0" y1="86" x2="320.0" y2="316" stroke="#e7e7e7"/>
+<text x="320.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">0.2</text>
+<line x1="380.0" y1="86" x2="380.0" y2="316" stroke="#e7e7e7"/>
+<text x="380.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">0.4</text>
+<line x1="440.0" y1="86" x2="440.0" y2="316" stroke="#e7e7e7"/>
+<text x="440.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">0.6</text>
+<line x1="500.0" y1="86" x2="500.0" y2="316" stroke="#e7e7e7"/>
+<text x="500.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">0.8</text>
+<line x1="560.0" y1="86" x2="560.0" y2="316" stroke="#666666"/>
+<text x="560.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">1.0</text>
+<line x1="620.0" y1="86" x2="620.0" y2="316" stroke="#e7e7e7"/>
+<text x="620.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">1.2</text>
+<line x1="680.0" y1="86" x2="680.0" y2="316" stroke="#e7e7e7"/>
+<text x="680.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">1.4</text>
+<line x1="740.0" y1="86" x2="740.0" y2="316" stroke="#e7e7e7"/>
+<text x="740.0" y="332.0" font-size="11" fill="#666666" text-anchor="middle">1.6</text>
+<text x="250.0" y="112.0" font-size="12" fill="#191919" text-anchor="end">MCP tool definitions (66)</text>
+<path d="M260.0,98.0 H534.4 Q538.4,98.0 538.4,102.0 V114.0 Q538.4,118.0 534.4,118.0 H260.0 Z" fill="#8a8a8a"><title>MCP tool definitions (66): 0.93</title></path>
+<text x="544.4" y="112.0" font-size="12" fill="#191919" font-weight="600">0.93×</text>
+<text x="250.0" y="144.0" font-size="12" fill="#191919" text-anchor="end">MCP server instructions</text>
+<path d="M260.0,130.0 H500.9 Q504.9,130.0 504.9,134.0 V146.0 Q504.9,150.0 500.9,150.0 H260.0 Z" fill="#8a8a8a"><title>MCP server instructions: 0.82</title></path>
+<text x="510.9" y="144.0" font-size="12" fill="#191919" font-weight="600">0.82×</text>
+<text x="250.0" y="176.0" font-size="12" fill="#191919" text-anchor="end">lin primer</text>
+<path d="M260.0,162.0 H597.6 Q601.6,162.0 601.6,166.0 V178.0 Q601.6,182.0 597.6,182.0 H260.0 Z" fill="#8a8a8a"><title>lin primer: 1.14</title></path>
+<text x="607.6" y="176.0" font-size="12" fill="#191919" font-weight="600">1.14×</text>
+<text x="250.0" y="208.0" font-size="12" fill="#191919" text-anchor="end">lin output, compact text (session)</text>
+<path d="M260.0,194.0 H662.0 Q666.0,194.0 666.0,198.0 V210.0 Q666.0,214.0 662.0,214.0 H260.0 Z" fill="#8a8a8a"><title>lin output, compact text (session): 1.35</title></path>
+<text x="672.0" y="208.0" font-size="12" fill="#191919" font-weight="600">1.35×</text>
+<text x="250.0" y="240.0" font-size="12" fill="#191919" text-anchor="end">lin --json output (session)</text>
+<path d="M260.0,226.0 H664.7 Q668.7,226.0 668.7,230.0 V242.0 Q668.7,246.0 664.7,246.0 H260.0 Z" fill="#8a8a8a"><title>lin --json output (session): 1.36</title></path>
+<text x="674.7" y="240.0" font-size="12" fill="#191919" font-weight="600">1.36×</text>
+<text x="250.0" y="272.0" font-size="12" fill="#191919" text-anchor="end">MCP fields output (session)</text>
+<path d="M260.0,258.0 H678.4 Q682.4,258.0 682.4,262.0 V274.0 Q682.4,278.0 678.4,278.0 H260.0 Z" fill="#8a8a8a"><title>MCP fields output (session): 1.41</title></path>
+<text x="688.4" y="272.0" font-size="12" fill="#191919" font-weight="600">1.41×</text>
+<text x="250.0" y="304.0" font-size="12" fill="#191919" text-anchor="end">MCP default output (session)</text>
+<path d="M260.0,290.0 H693.8 Q697.8,290.0 697.8,294.0 V306.0 Q697.8,310.0 693.8,310.0 H260.0 Z" fill="#8a8a8a"><title>MCP default output (session): 1.46</title></path>
+<text x="703.8" y="304.0" font-size="12" fill="#191919" font-weight="600">1.46×</text>
+<text x="24.0" y="356.0" font-size="11" fill="#666666">Prose-heavy tool definitions come out slightly under the estimate; JSON with UUIDs and timestamps ~1.4× over it, and so does lin's compact</text>
+<text x="24.0" y="371.0" font-size="11" fill="#666666">text.</text>
+<text x="24.0" y="386.0" font-size="11" fill="#666666">o200k_base (gpt-tokenizer) is OpenAI's tokenizer, used offline as a cross-check; it is not Claude's. Anthropic's legacy tokenizer gives the</text>
+<text x="24.0" y="401.0" font-size="11" fill="#666666">same picture.</text>
+</svg>
