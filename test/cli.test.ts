@@ -187,6 +187,95 @@ describe("errors and usage", () => {
   });
 });
 
+describe("api", () => {
+  const err = (r: { stderr: string }) => JSON.parse(r.stderr).error;
+
+  test("a query runs and prints the data object as compact JSON", async () => {
+    const r = await lin(["api", "{ viewer { name } }"]);
+    expect(r.exit).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual({ viewer: { name: "Test User" } });
+    expect(r.stdout.trim().split("\n")).toHaveLength(1);
+  });
+
+  test("--var values are JSON when they parse, strings otherwise; --var beats --vars-json", async () => {
+    const doc = "query Mine($first: Int, $who: String) { issues(first: $first) { nodes { identifier } } }";
+    const r = await lin(["api", doc, "--vars-json", '{"first": 1, "who": "x"}', "--var", "first=2", "--var", "who=me"]);
+    expect(r.exit).toBe(0);
+    expect(mock.requests[0]!.variables).toEqual({ first: 2, who: "me" });
+    expect(JSON.parse(r.stdout).issues.nodes).toHaveLength(2);
+  });
+
+  test("the document comes from stdin with -", async () => {
+    const r = await lin(["api", "-"], { stdin: "{ viewer { name } }" });
+    expect(r.exit).toBe(0);
+    expect(mock.requests[0]!.query).toBe("{ viewer { name } }");
+  });
+
+  test("a mutation needs --allow-mutation: exit 2, nothing sent", async () => {
+    const r = await lin(["api", 'mutation React { reactionCreate(input: {emoji: "+1"}) { success } }', "--json"]);
+    expect(r.exit).toBe(2);
+    expect(err(r).code).toBe("mutation_not_allowed");
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("an allowed, non-destructive mutation runs with --allow-mutation", async () => {
+    const doc = "mutation React($emoji: String!) { reactionCreate(input: {emoji: $emoji}) { success } }";
+    const r = await lin(["api", doc, "--var", "emoji=+1", "--allow-mutation"]);
+    expect(r.exit).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual({ reactionCreate: { success: true, emoji: "+1" } });
+  });
+
+  test("an alias does not hide a delete: no TTY means exit 4 confirmation_required", async () => {
+    const doc = 'mutation React { ok: reactionCreate(input: {emoji: "+1"}) { success } reactionCreate: issueDelete(id: "ENG-1") { success } }';
+    const r = await lin(["api", doc, "--allow-mutation", "--json"]);
+    expect(r.exit).toBe(4);
+    expect(err(r)).toMatchObject({ code: "confirmation_required", destructive: ["issueDelete"] });
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("a destructive field inside a fragment is found", async () => {
+    const doc = 'mutation M { ...F } fragment F on Mutation { ... on Mutation { issueArchive(id: "x") { success } } }';
+    const dry = await lin(["api", doc, "--dry-run"]);
+    expect(JSON.parse(dry.stdout)).toEqual({ dryRun: true, operation: "M", kind: "mutation", fields: ["issueArchive"], destructive: ["issueArchive"] });
+    const r = await lin(["api", doc, "--allow-mutation"]);
+    expect(r.exit).toBe(4);
+    expect(r.stderr).toContain("error[confirmation_required]");
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("several operations need --operation, and only the chosen one is classified", async () => {
+    const doc = 'query Mine { issues(first: 1) { nodes { identifier } } } mutation Wipe { issueDelete(id: "x") { success } }';
+    const none = await lin(["api", doc, "--json"]);
+    expect(none.exit).toBe(2);
+    expect(err(none).hint).toContain("Mine, Wipe");
+    const q = await lin(["api", doc, "--operation", "Mine"]);
+    expect(q.exit).toBe(0);
+    expect(mock.requests.at(-1)!.operation).toBe("Mine");
+    const m = await lin(["api", doc, "--operation", "Wipe", "--allow-mutation"]);
+    expect(m.exit).toBe(4);
+    expect(mock.requests).toHaveLength(1);
+  });
+
+  test("subscriptions are refused", async () => {
+    const r = await lin(["api", "subscription { issueCreated { id } }", "--json"]);
+    expect(r.exit).toBe(2);
+    expect(err(r).code).toBe("subscription_not_supported");
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("a syntax error is exit 2 and nothing is sent", async () => {
+    const r = await lin(["api", "{ viewer { name }", "--json"]);
+    expect(r.exit).toBe(2);
+    expect(err(r).code).toBe("invalid_query");
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("the trace keeps only the size of the document and variables", async () => {
+    await lin(["api", "{ viewer { name } }", "--vars-json", '{"a":1}']);
+    expect(trace().at(-1).argv).toEqual(["api", "<19 bytes>", "--vars-json", "<7 bytes>"]);
+  });
+});
+
 describe("agent runs (comment mode)", () => {
   test("start, plan, end edit one comment in place", async () => {
     const start = await lin(["agent", "start", "ENG-1", "--plan", "Reproduce; Fix; Test", "--agent", "Claude Code"]);
