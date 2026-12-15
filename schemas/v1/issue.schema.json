@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lin.invalid/schemas/v1/issue.schema.json",
   "title": "lin issue JSON object",
-  "description": "One object per issue (issue list prints NDJSON). Which keys appear depends on the command's default set and --fields; the vocabulary is closed. Names follow Linear's API. description is raw markdown, user-authored.",
+  "description": "One object per issue. issue list and issue update (one ref or several) print NDJSON, one object per line. Which keys appear depends on the command's default set and --fields; the vocabulary is closed. Names follow Linear's API. description is raw markdown, user-authored.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

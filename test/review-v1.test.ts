@@ -129,7 +129,7 @@ const cacheFiles = () => readdirSync(join(dir, "cache"));
 
 /** Rewrites a cached team entry, as if Linear had since replaced an id. */
 function corruptTeam(key: string, from: string, to: string) {
-  const f = cacheFiles().find((n) => n.includes(`team-v3-${key}`))!;
+  const f = cacheFiles().find((n) => n.includes(`team-v4-${key}`))!;
   const p = join(dir, "cache", f);
   writeFileSync(p, readFileSync(p, "utf8").split(from).join(to));
 }
@@ -560,5 +560,61 @@ describe("H2: a 5xx with a JSON error body is exit 7 and retried", () => {
     const r = await lin(["issue", "list", "--json"]);
     expect(r.exit).toBe(5);
     expect(errorOf(r.stderr).code).toBe("usage_limited");
+  });
+});
+
+describe("L14: issue update prints the same shape for one ref and for several", () => {
+  const lines = (s: string) => s.replace(/\n$/, "").split("\n");
+
+  test("text: one compact line per issue, whatever the number of refs", async () => {
+    const one = await lin(["issue", "update", "ENG-1", "--priority", "high"]);
+    expect(one.exit).toBe(0);
+    expect(lines(one.stdout)).toEqual([expect.stringMatching(/^ENG-1  In Progress  High  test  Fix login loop  updated \d{4}-\d\d-\d\d$/)]);
+    const many = await lin(["issue", "update", "ENG-1", "OPS-4", "--priority", "high"]);
+    expect(many.exit).toBe(0);
+    expect(lines(many.stdout)).toHaveLength(2);
+    expect(lines(many.stdout)[0]).toBe(lines(one.stdout)[0]!);
+  });
+
+  test("json: one object per line, with the same keys for one ref and for several", async () => {
+    const one = await lin(["issue", "update", "ENG-1", "--priority", "low", "--json"]);
+    const many = await lin(["issue", "update", "ENG-1", "OPS-4", "--priority", "low", "--json"]);
+    const a = lines(one.stdout).map((l) => JSON.parse(l));
+    const b = lines(many.stdout).map((l) => JSON.parse(l));
+    expect(a).toHaveLength(1);
+    expect(b).toHaveLength(2);
+    expect(Object.keys(a[0])).toEqual(Object.keys(b[0]));
+    expect(b[0]).toEqual(a[0]);
+    const f = await lin(["issue", "update", "ENG-1", "--priority", "low", "--fields", "identifier,priority"]);
+    expect(lines(f.stdout)).toEqual(['{"identifier":"ENG-1","priority":4}']);
+  });
+
+  test("with relations: the issue's line, then one line per relation", async () => {
+    const r = await lin(["issue", "update", "ENG-2", "--priority", "low", "--blocks", "ENG-3"]);
+    expect(r.exit).toBe(0);
+    expect(lines(r.stdout)).toEqual([expect.stringMatching(/^ENG-2  Todo  Low  test  Crash on save/), "relation: ENG-2 blocks ENG-3"]);
+  });
+});
+
+describe("L15: command modules load on dispatch", () => {
+  const SRC = join(import.meta.dir, "..", "src");
+  /** Static `import ... from "x"` specifiers (not `import("x")`, not type-only imports). */
+  const staticImports = (file: string) =>
+    [...readFileSync(join(SRC, file), "utf8").matchAll(/^import (?!type )[^;]*? from "([^"]+)";/gms)].map((m) => m[1]!);
+
+  test("cli.ts and the registry import no command module, the primer or the hooks statically", () => {
+    expect(staticImports("cli.ts").filter((s) => s.startsWith("./commands/"))).toEqual(["./commands/index.ts"]);
+    expect(staticImports("cli.ts")).not.toContain("./install/content.ts");
+    expect(staticImports("commands/index.ts")).toEqual(["../context.ts"]);
+  });
+
+  test("every command runs through a lazy loader; the default plan in help matches src/run.ts", async () => {
+    const { COMMANDS } = await import("../src/cli.ts");
+    const { DEFAULT_PLAN_TEXT } = await import("../src/commands/index.ts");
+    const { PHASES } = await import("../src/run.ts");
+    expect(DEFAULT_PLAN_TEXT).toBe(PHASES.join("; "));
+    expect(COMMANDS.find((c) => c.id === "agent.start")!.help).toContain(`(default: ${DEFAULT_PLAN_TEXT})`);
+    const src = readFileSync(join(SRC, "commands", "index.ts"), "utf8");
+    expect(src.match(/run: lazy\(load\.\w+, \(m\) => m\.\w+\)/g)!.length).toBe(COMMANDS.length);
   });
 });

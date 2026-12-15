@@ -1,6 +1,6 @@
 import { closeSync, openSync, readSync, writeSync } from "node:fs";
 import { classify, confirmationWord, type Classified } from "../api/policy.ts";
-import { str, type Command, type Parsed } from "../context.ts";
+import { str, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
 
 /** --var k=v (repeatable; JSON when it parses, else a string) over --vars-json. */
@@ -103,77 +103,42 @@ export async function confirmDestructive(c: Classified, io: Prompter = ttyPrompt
   if (answer !== word) throw new LinError("confirmation_required", EXIT.auth, "not confirmed; nothing was sent");
 }
 
-export const api: Command = {
-  id: "api",
-  path: ["api"],
-  summary: "Send raw GraphQL (read-only unless --allow-mutation)",
-  options: {
-    var: { type: "string", multiple: true },
-    "vars-json": { type: "string" },
-    operation: { type: "string" },
-    "allow-mutation": { type: "boolean" },
-    "dry-run": { type: "boolean" },
-  },
-  help: `Examples:
-  lin api '{ viewer { name email } }'
-  lin api 'query($id: String!) { issue(id: $id) { title } }' --var id=ENG-123
-  lin api - --vars-json '{"first": 5}' < query.graphql
-  lin api 'mutation { commentCreate(input: {issueId: "…", body: "hi"}) { success } }' --allow-mutation
-  lin api "$DOC" --operation Mine --dry-run     classify only, send nothing
+/** `lin api`: flags and help are in src/commands/index.ts (api). */
+export async function run(ctx: Context, args: Parsed): Promise<void> {
+  // TODO(agent identity, proposal §5.4 point 2): with an agent-app token, refuse lin api entirely
+  // with exit 4 app_profile_restricted, before parsing anything.
+  const [arg, ...rest] = args.positionals;
+  if (!arg) throw usage("missing query (a GraphQL document, or - for stdin)");
+  if (rest.length) throw usage(`unexpected argument: ${rest[0]}`, "quote the query");
+  const source = (await ctx.text(arg))!;
+  const operationName = str(args.values.operation);
+  const vars = variables(args);
+  const c = classify(source, operationName, vars);
 
-Prints the response's data object as JSON (indented on a terminal).
-
-Flags:
-  --var k=v          repeatable; the value is JSON if it parses (5, true, ["a"]), else a string
-  --vars-json JSON   an object of variables; --var wins on the same key
-  --operation NAME   which operation to run when the document has several
-  --allow-mutation   needed for any mutation
-  --dry-run          print the classification and send nothing
-
-Policy (from a real GraphQL parse; aliases, fragments and variables don't hide anything):
-  queries run; subscriptions are refused; mutations need --allow-mutation (else exit 2).
-  Only a short reviewed list of mutations is non-destructive (issueCreate, issueUpdate,
-  commentCreate, issueRelationCreate, attachmentLinkURL, …; see the README), and only without
-  destructive arguments (trashed, teamId on an update, subscriberIds, createAsUser, …).
-  Anything else, and selecting a secret field (Webhook.secret, …), needs a person to type the
-  operation name at an interactive terminal. Without one: exit 4 confirmation_required.
-This is a speed bump, not a security boundary (a fake terminal passes it): your key's scopes are.`,
-  async run(ctx, args) {
-    // TODO(agent identity, proposal §5.4 point 2): with an agent-app token, refuse lin api entirely
-    // with exit 4 app_profile_restricted, before parsing anything.
-    const [arg, ...rest] = args.positionals;
-    if (!arg) throw usage("missing query (a GraphQL document, or - for stdin)");
-    if (rest.length) throw usage(`unexpected argument: ${rest[0]}`, "quote the query");
-    const source = (await ctx.text(arg))!;
-    const operationName = str(args.values.operation);
-    const vars = variables(args);
-    const c = classify(source, operationName, vars);
-
-    if (args.values["dry-run"]) {
-      ctx.out.json({
-        dryRun: true,
-        operation: c.name ?? null,
-        kind: c.kind,
-        fields: c.fields,
-        destructive: c.destructive,
-        destructiveArgs: c.destructiveArgs,
-        sensitive: c.sensitive,
-      });
-      return;
+  if (args.values["dry-run"]) {
+    ctx.out.json({
+      dryRun: true,
+      operation: c.name ?? null,
+      kind: c.kind,
+      fields: c.fields,
+      destructive: c.destructive,
+      destructiveArgs: c.destructiveArgs,
+      sensitive: c.sensitive,
+    });
+    return;
+  }
+  if (c.kind === "mutation") {
+    if (!args.values["allow-mutation"]) {
+      throw new LinError(
+        "mutation_not_allowed",
+        EXIT.usage,
+        `this is a mutation (${c.fields.join(", ")}); lin api is read-only by default`,
+        "add --allow-mutation if you mean to change data",
+      );
     }
-    if (c.kind === "mutation") {
-      if (!args.values["allow-mutation"]) {
-        throw new LinError(
-          "mutation_not_allowed",
-          EXIT.usage,
-          `this is a mutation (${c.fields.join(", ")}); lin api is read-only by default`,
-          "add --allow-mutation if you mean to change data",
-        );
-      }
-    }
-    if (c.destructive.length || c.sensitive.length) await confirmDestructive(c);
+  }
+  if (c.destructive.length || c.sensitive.length) await confirmDestructive(c);
 
-    const data = await ctx.client.request<unknown>(source, vars, { operationName, mutation: c.kind === "mutation" });
-    ctx.out.json(data, process.stdout.isTTY ? 2 : undefined);
-  },
-};
+  const data = await ctx.client.request<unknown>(source, vars, { operationName, mutation: c.kind === "mutation" });
+  ctx.out.json(data, process.stdout.isTTY ? 2 : undefined);
+}

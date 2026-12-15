@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { ISSUE_ID, VIEWER } from "../api/queries.ts";
 import { HOUR } from "../cache.ts";
-import { one, type Command, type Context } from "../context.ts";
+import { one, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError } from "../errors.ts";
 import { resolveRef } from "../branch.ts";
 import { isUuid, issueRef } from "../refs.ts";
@@ -60,31 +60,13 @@ export async function issueWebUrl(ctx: Context, raw: string): Promise<string> {
   return `https://linear.app/${await workspaceKey(ctx)}/issue/${ref}`;
 }
 
-export const open: Command = {
-  id: "open",
-  path: ["open"],
-  summary: "Open an issue in the Linear app or the browser",
-  options: {
-    web: { type: "boolean" },
-    print: { type: "boolean" },
-  },
-  help: `Examples:
-  lin open ENG-123            the Linear desktop app if installed, else the browser
-  lin open ENG-123 --web      always the browser
-  lin open ENG-123 --print    print the URL, open nothing
-  lin open https://linear.app/acme/issue/ENG-123/title
-  lin open @branch            the issue of the current git branch
-
-Without a terminal (agents, pipes) it only prints the URL: opening windows from an agent is a surprise.
-The URL is built locally (the workspace key is cached for a day), so a typo'd ID is not checked.
-With --json: {"url": "...", "opened": "app"|"browser"|null}.`,
-  async run(ctx, args) {
-    const url = await issueWebUrl(ctx, one(args, "issue reference (ENG-123, a UUID, an issue URL or @branch)"));
-    const show = (opened: "app" | "browser" | null) =>
-      ctx.out.line(ctx.json ? JSON.stringify({ url, opened }) : url);
-    if (args.values.print || !process.stdout.isTTY) return show(null);
-    const opened = openIssueUrl(url, { web: Boolean(args.values.web), platform: process.platform }, systemLauncher);
-    if (!opened) process.stderr.write("could not open a browser; here is the URL\n");
-    show(opened);
-  },
-};
+/** `lin open`: flags and help are in src/commands/index.ts (open). */
+export async function run(ctx: Context, args: Parsed): Promise<void> {
+  const url = await issueWebUrl(ctx, one(args, "issue reference (ENG-123, a UUID, an issue URL or @branch)"));
+  const show = (opened: "app" | "browser" | null) =>
+    ctx.out.line(ctx.json ? JSON.stringify({ url, opened }) : url);
+  if (args.values.print || !process.stdout.isTTY) return show(null);
+  const opened = openIssueUrl(url, { web: Boolean(args.values.web), platform: process.platform }, systemLauncher);
+  if (!opened) process.stderr.write("could not open a browser; here is the URL\n");
+  show(opened);
+}

@@ -34,7 +34,7 @@ import {
 } from "../auth/store.ts";
 import { isTestBuild } from "../auth/testhooks.ts";
 import { originOf, transportState } from "../auth/transport.ts";
-import { str, type Command, type Context } from "../context.ts";
+import { str, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
 import { addSecret } from "../redact.ts";
 
@@ -220,199 +220,150 @@ async function loginComplete(ctx: Context, value: string, sessionId: string | un
   await finishOAuth(ctx, { code, verifier: p.verifier, redirectUri: p.redirect_uri, clientId: p.client_id, scopes: p.scopes, profile: p.profile });
 }
 
-export const authLogin: Command = {
-  id: "auth.login",
-  path: ["auth", "login"],
-  noPositionals: true,
-  summary: "Log in: browser (OAuth), or an API key on stdin (humans only)",
-  options: {
-    "with-token": { type: "boolean" },
-    start: { type: "boolean" },
-    complete: { type: "string" },
-    session: { type: "string" },
-    scopes: { type: "string" },
-    "no-browser": { type: "boolean" },
-  },
-  help: `Examples:
-  lin auth login                          # browser, OAuth with PKCE; waits up to 5 minutes
-  lin auth login --scopes read            # read-only login
-  pbpaste | lin auth login --with-token   # a personal API key instead
+/** `lin auth login`: flags and help are in src/commands/index.ts (authLogin). */
+export async function runLogin(ctx: Context, args: Parsed): Promise<void> {
+  const withToken = Boolean(args.values["with-token"]);
+  const start = Boolean(args.values.start);
+  const complete = str(args.values.complete);
+  if ([withToken, start, complete !== undefined].filter(Boolean).length > 1) {
+    throw usage("use one of --with-token, --start, --complete");
+  }
+  if (args.positionals.length) throw usage(`unexpected argument: ${args.positionals[0]}`);
+  if (args.values.session !== undefined && complete === undefined) throw usage("--session goes with --complete");
+  if (withToken) {
+    if (args.values.scopes !== undefined) throw usage("an API key's permissions are set in Linear, not with --scopes");
+    return loginWithToken(ctx);
+  }
+  if (complete !== undefined) return loginComplete(ctx, complete, str(args.values.session));
+  const scopes = parseScopes(str(args.values.scopes));
+  if (start) return loginStart(ctx, scopes);
+  return loginBrowser(ctx, scopes, Boolean(args.values["no-browser"]));
+}
 
-Without a local browser (SSH, agents):
-  lin auth login --start --json           # prints {url, session}; open the URL anywhere
-  lin auth login --complete -             # paste the address the browser ends on (stdin)
-  lin auth login --complete '<url>' [--session <id>]
-
-Scopes default to read,issues:create,comments:create; --scopes overrides (write,
-timeSchedule:write also allowed; never admin). Tokens go to the keychain and
-refresh themselves. A personal API key: Settings > Account > Security & access.
-For agents, prefer a key limited to Read, Create issues and Create comments.`,
-  async run(ctx, args) {
-    const withToken = Boolean(args.values["with-token"]);
-    const start = Boolean(args.values.start);
-    const complete = str(args.values.complete);
-    if ([withToken, start, complete !== undefined].filter(Boolean).length > 1) {
-      throw usage("use one of --with-token, --start, --complete");
+/** `lin auth status`: flags and help are in src/commands/index.ts (authStatus). */
+export async function runStatus(ctx: Context): Promise<void> {
+  const endpoint = resolveEndpoint();
+  let v: Viewer["viewer"];
+  try {
+    v = (await ctx.client.request<Viewer>(VIEWER)).viewer;
+  } catch (e) {
+    if (e instanceof LinError && e.code === "auth_required") {
+      if (ctx.json) ctx.out.json({ loggedIn: false, endpoint, reason: e.message });
+      else ctx.out.line(`Not logged in (${e.message}). A human runs: lin auth login`);
+      throw new LinError("auth_required", EXIT.auth, e.message, undefined, { quiet: true });
     }
-    if (args.positionals.length) throw usage(`unexpected argument: ${args.positionals[0]}`);
-    if (args.values.session !== undefined && complete === undefined) throw usage("--session goes with --complete");
-    if (withToken) {
-      if (args.values.scopes !== undefined) throw usage("an API key's permissions are set in Linear, not with --scopes");
-      return loginWithToken(ctx);
-    }
-    if (complete !== undefined) return loginComplete(ctx, complete, str(args.values.session));
-    const scopes = parseScopes(str(args.values.scopes));
-    if (start) return loginStart(ctx, scopes);
-    return loginBrowser(ctx, scopes, Boolean(args.values["no-browser"]));
-  },
-};
+    throw e;
+  }
+  const c = ctx.client.credentials!;
+  const b = c.blob;
+  const refresh = b
+    ? {
+        mode: "automatic",
+        after: new Date(Date.parse(b.expires_at) - 5 * 60_000).toISOString(),
+        loginExpiresAt: new Date(Date.parse(b.issued_at) + REFRESH_TOKEN_DAYS * 86_400_000).toISOString(),
+        recoveryPending: c.profile ? readRecovery(c.profile) !== null : false,
+      }
+    : c.kind === "oauth"
+      ? { mode: "none" }
+      : null;
+  const out = {
+    loggedIn: true,
+    user: v.name,
+    workspace: v.organization.urlKey,
+    type: c.kind,
+    source: c.source === "keychain" ? `keychain (profile ${c.profile})` : c.source,
+    scopes: b?.scopes ?? null,
+    expiresAt: b?.expires_at ?? null,
+    refresh,
+    endpoint,
+    transport: transportState(originOf(c.source)),
+    requestsRemaining: ctx.stats.rateRemaining ?? null,
+    complexityRemaining: ctx.stats.complexityRemaining ?? null,
+  };
+  if (ctx.json) return ctx.out.json(out);
+  ctx.out.line(`Logged in as ${out.user} in ${v.organization.name} (${out.workspace})`);
+  const kind = c.kind === "api_key" ? "API key" : "OAuth token";
+  ctx.out.line(`credential: ${kind} from ${out.source}${b ? `; scopes ${b.scopes.join(", ")}` : ""}`);
+  if (b) {
+    ctx.out.line(`expires: ${b.expires_at}; refreshes automatically; log in again by ${refresh!.loginExpiresAt?.slice(0, 10)}`);
+  } else if (c.kind === "oauth") {
+    ctx.out.line("expires: unknown; LINEAR_ACCESS_TOKEN is never refreshed (Linear tokens last 24 h)");
+  }
+  ctx.out.line(`endpoint: ${endpoint}`);
+  const t = out.transport;
+  const notes = [
+    t.proxy.ignored.length ? `${t.proxy.ignored.join(", ")} ignored` : "no proxy",
+    "certificate checked",
+    ...(t.customTrust.length ? [`custom trust store from ${t.customTrust.join(", ")}`] : []),
+  ];
+  ctx.out.line(`transport: ${notes.join("; ")}`);
+  if (out.requestsRemaining !== null) {
+    ctx.out.line(`quota left this hour: ${out.requestsRemaining} requests, ${out.complexityRemaining} points`);
+  }
+}
 
-export const authStatus: Command = {
-  id: "auth.status",
-  path: ["auth", "status"],
-  noPositionals: true,
-  summary: "Show who you are logged in as, the credential type, scopes and expiry",
-  options: {},
-  help: `Examples:
-  lin auth status
-  lin auth status --json`,
-  async run(ctx) {
-    const endpoint = resolveEndpoint();
-    let v: Viewer["viewer"];
+/** `lin auth logout`: flags and help are in src/commands/index.ts (authLogout). */
+export async function runLogout(ctx: Context, args: Parsed): Promise<void> {
+  const localOnly = Boolean(args.values["local-only"]);
+  const profile = profileName();
+  const store = secretStore();
+  const read = (): Blob | null => {
     try {
-      v = (await ctx.client.request<Viewer>(VIEWER)).viewer;
-    } catch (e) {
-      if (e instanceof LinError && e.code === "auth_required") {
-        if (ctx.json) ctx.out.json({ loggedIn: false, endpoint, reason: e.message });
-        else ctx.out.line(`Not logged in (${e.message}). A human runs: lin auth login`);
-        throw new LinError("auth_required", EXIT.auth, e.message, undefined, { quiet: true });
-      }
-      throw e;
+      return readBlob(profile, store);
+    } catch {
+      return null; // unreadable or from another workspace: delete it anyway
     }
-    const c = ctx.client.credentials!;
-    const b = c.blob;
-    const refresh = b
-      ? {
-          mode: "automatic",
-          after: new Date(Date.parse(b.expires_at) - 5 * 60_000).toISOString(),
-          loginExpiresAt: new Date(Date.parse(b.issued_at) + REFRESH_TOKEN_DAYS * 86_400_000).toISOString(),
-          recoveryPending: c.profile ? readRecovery(c.profile) !== null : false,
-        }
-      : c.kind === "oauth"
-        ? { mode: "none" }
-        : null;
-    const out = {
-      loggedIn: true,
-      user: v.name,
-      workspace: v.organization.urlKey,
-      type: c.kind,
-      source: c.source === "keychain" ? `keychain (profile ${c.profile})` : c.source,
-      scopes: b?.scopes ?? null,
-      expiresAt: b?.expires_at ?? null,
-      refresh,
-      endpoint,
-      transport: transportState(originOf(c.source)),
-      requestsRemaining: ctx.stats.rateRemaining ?? null,
-      complexityRemaining: ctx.stats.complexityRemaining ?? null,
-    };
-    if (ctx.json) return ctx.out.json(out);
-    ctx.out.line(`Logged in as ${out.user} in ${v.organization.name} (${out.workspace})`);
-    const kind = c.kind === "api_key" ? "API key" : "OAuth token";
-    ctx.out.line(`credential: ${kind} from ${out.source}${b ? `; scopes ${b.scopes.join(", ")}` : ""}`);
-    if (b) {
-      ctx.out.line(`expires: ${b.expires_at}; refreshes automatically; log in again by ${refresh!.loginExpiresAt?.slice(0, 10)}`);
-    } else if (c.kind === "oauth") {
-      ctx.out.line("expires: unknown; LINEAR_ACCESS_TOKEN is never refreshed (Linear tokens last 24 h)");
+  };
+  const result = await withLock(lockName(profile), async () => {
+    const cur = read();
+    const raw = store.get(profile);
+    // A failed persist leaves the newest pair only in the recovery file: revoke that one too (security L2).
+    const rec = readRecovery(profile);
+    if (!cur && raw === null && !rec) return { removed: false, type: null, revoked: null };
+    let revoked: boolean | null = null;
+    if (rec && !localOnly && (cur?.type !== "oauth" || rec.refresh_token !== cur.refresh_token)) {
+      const r = await revokeToken(rec.refresh_token, "refresh_token", rec.client_id);
+      const a = await revokeToken(rec.access_token, "access_token", rec.client_id);
+      revoked = r && a;
     }
-    ctx.out.line(`endpoint: ${endpoint}`);
-    const t = out.transport;
-    const notes = [
-      t.proxy.ignored.length ? `${t.proxy.ignored.join(", ")} ignored` : "no proxy",
-      "certificate checked",
-      ...(t.customTrust.length ? [`custom trust store from ${t.customTrust.join(", ")}`] : []),
-    ];
-    ctx.out.line(`transport: ${notes.join("; ")}`);
-    if (out.requestsRemaining !== null) {
-      ctx.out.line(`quota left this hour: ${out.requestsRemaining} requests, ${out.complexityRemaining} points`);
-    }
-  },
-};
-
-export const authLogout: Command = {
-  id: "auth.logout",
-  path: ["auth", "logout"],
-  noPositionals: true,
-  summary: "Revoke the stored login at Linear and remove it from the keychain",
-  options: { "local-only": { type: "boolean" } },
-  help: `Examples:
-  lin auth logout
-  lin auth logout --local-only     # remove here, do not contact Linear
-
-OAuth logins are revoked at Linear (refresh token, then access token), then deleted.
-If Linear does not confirm, the login is still deleted here, and lin exits 8 with revoked:false.
-API keys cannot be revoked by lin: delete them in Settings > Account > Security & access.`,
-  async run(ctx, args) {
-    const localOnly = Boolean(args.values["local-only"]);
-    const profile = profileName();
-    const store = secretStore();
-    const read = (): Blob | null => {
+    if (cur && cur.type !== "api_key") {
+      // Tombstone first: a refresh racing this logout must never write the pair back.
+      const tomb: Blob = {
+        v: 1,
+        type: "tombstone",
+        at: new Date().toISOString(),
+        org_id: cur.org_id,
+        user_id: cur.user_id,
+        access_token: cur.access_token,
+        refresh_token: cur.refresh_token,
+        client_id: cur.client_id,
+      };
       try {
-        return readBlob(profile, store);
+        writeBlob(profile, tomb, store);
       } catch {
-        return null; // unreadable or from another workspace: delete it anyway
+        // deletion below still happens
       }
-    };
-    const result = await withLock(lockName(profile), async () => {
-      const cur = read();
-      const raw = store.get(profile);
-      // A failed persist leaves the newest pair only in the recovery file: revoke that one too (security L2).
-      const rec = readRecovery(profile);
-      if (!cur && raw === null && !rec) return { removed: false, type: null, revoked: null };
-      let revoked: boolean | null = null;
-      if (rec && !localOnly && (cur?.type !== "oauth" || rec.refresh_token !== cur.refresh_token)) {
-        const r = await revokeToken(rec.refresh_token, "refresh_token", rec.client_id);
-        const a = await revokeToken(rec.access_token, "access_token", rec.client_id);
-        revoked = r && a;
+      if (!localOnly) {
+        const r = cur.refresh_token ? await revokeToken(cur.refresh_token, "refresh_token", cur.client_id) : true;
+        const a = cur.access_token ? await revokeToken(cur.access_token, "access_token", cur.client_id) : true;
+        revoked = (revoked ?? true) && r && a;
       }
-      if (cur && cur.type !== "api_key") {
-        // Tombstone first: a refresh racing this logout must never write the pair back.
-        const tomb: Blob = {
-          v: 1,
-          type: "tombstone",
-          at: new Date().toISOString(),
-          org_id: cur.org_id,
-          user_id: cur.user_id,
-          access_token: cur.access_token,
-          refresh_token: cur.refresh_token,
-          client_id: cur.client_id,
-        };
-        try {
-          writeBlob(profile, tomb, store);
-        } catch {
-          // deletion below still happens
-        }
-        if (!localOnly) {
-          const r = cur.refresh_token ? await revokeToken(cur.refresh_token, "refresh_token", cur.client_id) : true;
-          const a = cur.access_token ? await revokeToken(cur.access_token, "access_token", cur.client_id) : true;
-          revoked = (revoked ?? true) && r && a;
-        }
-      }
-      store.delete(profile);
-      return { removed: true, type: cur?.type === "api_key" ? "api_key" : "oauth", revoked };
-    });
-    clearRecovery(profile);
-    recordProfile(profile, null);
-    ctx.cache.clear();
-
-    if (ctx.json) ctx.out.json({ ...result, localOnly });
-    else if (!result.removed) ctx.out.line("No stored login.");
-    else if (result.type === "api_key") ctx.out.line("Key removed from the keychain. To revoke it, delete it in Linear: Settings > Account > Security & access.");
-    else if (localOnly) ctx.out.line(`Login removed from the keychain (not revoked; ${REVOKE_BY_HAND}).`);
-    else if (result.revoked) ctx.out.line("Logged out: tokens revoked at Linear and removed from the keychain.");
-    if (result.revoked === false) {
-      throw new LinError("revoke_failed", EXIT.partial, "removed the login here, but Linear did not confirm the revocation", REVOKE_BY_HAND, {
-        revoked: false,
-      });
     }
-  },
-};
+    store.delete(profile);
+    return { removed: true, type: cur?.type === "api_key" ? "api_key" : "oauth", revoked };
+  });
+  clearRecovery(profile);
+  recordProfile(profile, null);
+  ctx.cache.clear();
+
+  if (ctx.json) ctx.out.json({ ...result, localOnly });
+  else if (!result.removed) ctx.out.line("No stored login.");
+  else if (result.type === "api_key") ctx.out.line("Key removed from the keychain. To revoke it, delete it in Linear: Settings > Account > Security & access.");
+  else if (localOnly) ctx.out.line(`Login removed from the keychain (not revoked; ${REVOKE_BY_HAND}).`);
+  else if (result.revoked) ctx.out.line("Logged out: tokens revoked at Linear and removed from the keychain.");
+  if (result.revoked === false) {
+    throw new LinError("revoke_failed", EXIT.partial, "removed the login here, but Linear did not confirm the revocation", REVOKE_BY_HAND, {
+      revoked: false,
+    });
+  }
+}

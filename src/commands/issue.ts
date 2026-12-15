@@ -13,30 +13,24 @@ import {
   type IssueNode,
 } from "../api/queries.ts";
 import { checkout, checkoutPreflight, resolveRef } from "../branch.ts";
-import { FIELDS_OPTION, one, required, str, type Command, type Context, type Parsed } from "../context.ts";
+import { one, required, str, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage, type ExitCode } from "../errors.ts";
 import { pick, selectFields, type FieldSelection } from "../fields.ts";
 import { issueBlock, issueJson, issueLine } from "../format.ts";
 import type { IssueCreateInput, IssueFilter, IssueRelationCreateInput, IssueUpdateInput } from "../gql/graphql.ts";
 import { calendarDate, isUuid, priorities, priority, since, teamKeyOf } from "../refs.ts";
 import { ListNames } from "../list-names.ts";
-import { STATE_KEYWORDS } from "../resolve.ts";
+import { isAssigneeKeyword, STATE_KEYWORDS } from "../resolve.ts";
 import { stripControls } from "../sanitize.ts";
-import { Teams, type TeamInfo } from "../team-info.ts";
+import { Teams } from "../team-info.ts";
+import { MAX_LIMIT } from "./index.ts";
 
-const MAX_LIMIT = 250;
 /** issueBatchUpdate takes at most 50 ids; bigger groups are split into several aliased batches. */
 const BATCH_SIZE = 50;
 const MAX_REFS = 250;
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : typeof v === "string" ? [v] : []);
 const isNone = (v: string | undefined) => v?.trim().toLowerCase() === "none";
-
-function assigneeFilter(raw: string) {
-  if (raw === "me") return { isMe: { eq: true } };
-  if (raw === "none") return { null: true };
-  return { displayName: { eqIgnoreCase: raw } };
-}
 
 /** `--fields` (implies JSON). View also takes `comments`. */
 function fieldsOf(ctx: Context, args: Parsed, extra: string[] = []): FieldSelection & { json: boolean } {
@@ -49,122 +43,101 @@ function printIssue(ctx: Context, issue: IssueNode, sel: { json: boolean; fields
   else ctx.out.line(issueBlock(issue));
 }
 
+/**
+ * What `issue update` prints per issue, for one ref or many (review v1 L14): one line each, the compact
+ * line as text or one JSON object, the same shape whatever the number of refs. `issue view` has the block.
+ */
+function printUpdated(ctx: Context, issue: IssueNode, sel: { json: boolean; fields?: string[] }) {
+  if (sel.json) ctx.out.json(pick(issueJson(issue), sel.fields));
+  else ctx.out.line(issueLine(issue));
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // issue list
 
-export const issueList: Command = {
-  id: "issue.list",
-  path: ["issue", "list"],
-  summary: "List issues, newest activity first",
-  noPositionals: true,
-  options: {
-    ...FIELDS_OPTION,
-    assignee: { type: "string" },
-    state: { type: "string" },
-    team: { type: "string" },
-    label: { type: "string", multiple: true },
-    project: { type: "string" },
-    milestone: { type: "string" },
-    cycle: { type: "string" },
-    priority: { type: "string" },
-    parent: { type: "string" },
-    "due-before": { type: "string" },
-    "due-after": { type: "string" },
-    "updated-since": { type: "string" },
-    search: { type: "string" },
-    limit: { type: "string" },
-    after: { type: "string" },
-  },
-  help: `Examples:
-  lin issue list --assignee me --state open
-  lin issue list --team ENG --label bug --priority urgent,high --cycle current
-  lin issue list --search "login redirect" --state open --json --fields identifier,title,state
+/** `lin issue list`: flags and help are in src/commands/index.ts (issueList). */
+export async function runList(ctx: Context, args: Parsed): Promise<void> {
+  const sel = fieldsOf(ctx, args);
+  const v = (k: string) => str(args.values[k]);
+  const filter: IssueFilter = {};
+  const and: IssueFilter[] = [];
+  const team = v("team")?.trim().toUpperCase();
+  const state = v("state");
+  const labels = list(args.values.label);
+  const p = v("project");
+  const m = v("milestone");
+  const assignee = v("assignee");
+  // Names resolve like they do for writes (exact, then unique prefix), from one cached source.
+  const names = new ListNames(ctx, team);
+  const named = (x: string | undefined) => x !== undefined && !isNone(x);
+  await names.prepare([
+    ...(state !== undefined && !STATE_KEYWORDS.has(state.trim().toLowerCase()) ? (["states"] as const) : []),
+    ...(labels.some((l) => !isNone(l)) ? (["labels"] as const) : []),
+    ...(named(p) ? (["projects"] as const) : []),
+    ...(named(m) ? (["milestones"] as const) : []),
+    ...(assignee !== undefined && !isAssigneeKeyword(assignee) ? (["users"] as const) : []),
+  ]);
+  if (assignee !== undefined) filter.assignee = await assigneeFilter(names, assignee);
+  if (state !== undefined) filter.state = await names.state(state);
+  if (team) filter.team = { key: { eqIgnoreCase: team } };
+  for (const l of labels) and.push(isNone(l) ? { labels: { length: { eq: 0 } } } : await names.label(l));
+  const project = named(p) ? await names.project(p!) : undefined;
+  if (p) filter.project = project === undefined ? { null: true } : { name: { eqIgnoreCase: project } };
+  if (m) filter.projectMilestone = isNone(m) ? { null: true } : { name: { eqIgnoreCase: await names.milestone(m, project) } };
+  const c = v("cycle");
+  if (c) filter.cycle = cycleFilter(c, team);
+  if (names.unresolved.length) {
+    process.stderr.write(`note: ${names.unresolved.join(", ")}: more than lin loads, so matched by exact name on Linear\n`);
+  }
+  if (v("priority")) filter.priority = { in: priorities(v("priority")!) };
+  const parent = v("parent");
+  if (parent) filter.parent = isNone(parent) ? { null: true } : { id: { eq: await resolveRef(ctx, parent) } };
+  const due: Record<string, string> = {};
+  if (v("due-before")) due.lt = calendarDate(v("due-before")!, "--due-before");
+  if (v("due-after")) due.gt = calendarDate(v("due-after")!, "--due-after");
+  if (Object.keys(due).length) filter.dueDate = due;
+  if (v("updated-since")) filter.updatedAt = { gte: since(v("updated-since")!, "--updated-since") };
+  if (and.length === 1) Object.assign(filter, and[0]);
+  else if (and.length) filter.and = and;
 
-Flags:
-  --assignee me|none|<display name>     --state open|closed|<type>|<name>
-  --team <key>    --label <name> (repeat = all of them; none = no labels)
-  --project <name>|none    --milestone <name>    --cycle current|next|none|<n> (needs --team)
-  --priority urgent,high (names or 0-4)    --parent <ref>|none (none = top-level)
-  --due-before / --due-after  YYYY-MM-DD, today, 7d, 2w (exclusive: the day itself is left out)
-  --updated-since  24h, 7d, 2w, YYYY-MM-DD or ISO timestamp
-  --search <text>  text + semantic search (Linear allows 30 per minute)
-  --limit 1-${MAX_LIMIT} (default 25)    --after <cursor> (printed on stderr)
-  --json  one object per line    --fields a,b,c  only these JSON fields
+  const limit = Number(v("limit") ?? 25);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw usage(`--limit must be 1-${MAX_LIMIT}`);
+  const page = { filter, first: limit, after: v("after") ?? null, ...sel.vars };
 
-Names (state, label, project, milestone) match exactly or by unique prefix, any case, as in writes.`,
-  async run(ctx, args) {
-    const sel = fieldsOf(ctx, args);
-    const v = (k: string) => str(args.values[k]);
-    const filter: IssueFilter = {};
-    const and: IssueFilter[] = [];
-    const team = v("team")?.trim().toUpperCase();
-    const state = v("state");
-    const labels = list(args.values.label);
-    const p = v("project");
-    const m = v("milestone");
-    // Names resolve like they do for writes (exact, then unique prefix), from one cached source.
-    const names = new ListNames(ctx, team);
-    const named = (x: string | undefined) => x !== undefined && !isNone(x);
-    await names.prepare([
-      ...(state !== undefined && !STATE_KEYWORDS.has(state.trim().toLowerCase()) ? (["states"] as const) : []),
-      ...(labels.some((l) => !isNone(l)) ? (["labels"] as const) : []),
-      ...(named(p) ? (["projects"] as const) : []),
-      ...(named(m) ? (["milestones"] as const) : []),
-    ]);
-    if (v("assignee")) filter.assignee = assigneeFilter(v("assignee")!);
-    if (state !== undefined) filter.state = await names.state(state);
-    if (team) filter.team = { key: { eqIgnoreCase: team } };
-    for (const l of labels) and.push(isNone(l) ? { labels: { length: { eq: 0 } } } : await names.label(l));
-    const project = named(p) ? await names.project(p!) : undefined;
-    if (p) filter.project = project === undefined ? { null: true } : { name: { eqIgnoreCase: project } };
-    if (m) filter.projectMilestone = isNone(m) ? { null: true } : { name: { eqIgnoreCase: await names.milestone(m, project) } };
-    const c = v("cycle");
-    if (c) filter.cycle = cycleFilter(c, team);
-    if (names.unresolved.length) {
-      process.stderr.write(`note: ${names.unresolved.join(", ")}: more than lin loads, so matched by exact name on Linear\n`);
-    }
-    if (v("priority")) filter.priority = { in: priorities(v("priority")!) };
-    const parent = v("parent");
-    if (parent) filter.parent = isNone(parent) ? { null: true } : { id: { eq: await resolveRef(ctx, parent) } };
-    const due: Record<string, string> = {};
-    if (v("due-before")) due.lt = calendarDate(v("due-before")!, "--due-before");
-    if (v("due-after")) due.gt = calendarDate(v("due-after")!, "--due-after");
-    if (Object.keys(due).length) filter.dueDate = due;
-    if (v("updated-since")) filter.updatedAt = { gte: since(v("updated-since")!, "--updated-since") };
-    if (and.length === 1) Object.assign(filter, and[0]);
-    else if (and.length) filter.and = and;
-
-    const limit = Number(v("limit") ?? 25);
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw usage(`--limit must be 1-${MAX_LIMIT}`);
-    const page = { filter, first: limit, after: v("after") ?? null, ...sel.vars };
-
-    const term = v("search");
-    let result: { nodes: IssueNode[]; pageInfo: { hasNextPage: boolean; endCursor?: string | null } };
-    if (term !== undefined) {
-      if (!term.trim() || term.length > 1024) throw usage("--search needs 1-1024 characters");
-      try {
-        result = (await ctx.client.request(ISSUE_SEARCH, { ...page, term })).searchIssues;
-      } catch (e) {
-        if (e instanceof LinError && e.exit === EXIT.rateLimited) {
-          throw new LinError(
-            "search_rate_limited",
-            EXIT.rateLimited,
-            "Linear allows 30 searches per minute",
-            e.hint ?? "retry in a minute, or filter without --search",
-            e.extra,
-          );
-        }
-        throw e;
+  const term = v("search");
+  let result: { nodes: IssueNode[]; pageInfo: { hasNextPage: boolean; endCursor?: string | null } };
+  if (term !== undefined) {
+    if (!term.trim() || term.length > 1024) throw usage("--search needs 1-1024 characters");
+    try {
+      result = (await ctx.client.request(ISSUE_SEARCH, { ...page, term })).searchIssues;
+    } catch (e) {
+      if (e instanceof LinError && e.exit === EXIT.rateLimited) {
+        throw new LinError(
+          "search_rate_limited",
+          EXIT.rateLimited,
+          "Linear allows 30 searches per minute",
+          e.hint ?? "retry in a minute, or filter without --search",
+          e.extra,
+        );
       }
-    } else {
-      result = (await ctx.client.request(ISSUE_LIST, page)).issues;
+      throw e;
     }
-    const { nodes, pageInfo } = result;
-    for (const i of nodes) ctx.out.line(sel.json ? JSON.stringify(pick(issueJson(i), sel.fields)) : issueLine(i));
-    if (!sel.json) ctx.out.line(`(${nodes.length}${pageInfo.hasNextPage ? `, more: --after ${pageInfo.endCursor}` : ""})`);
-    else if (pageInfo.hasNextPage) process.stderr.write(JSON.stringify({ next: pageInfo.endCursor }) + "\n");
-  },
-};
+  } else {
+    result = (await ctx.client.request(ISSUE_LIST, page)).issues;
+  }
+  const { nodes, pageInfo } = result;
+  for (const i of nodes) ctx.out.line(sel.json ? JSON.stringify(pick(issueJson(i), sel.fields)) : issueLine(i));
+  if (!sel.json) ctx.out.line(`(${nodes.length}${pageInfo.hasNextPage ? `, more: --after ${pageInfo.endCursor}` : ""})`);
+  else if (pageInfo.hasNextPage) process.stderr.write(JSON.stringify({ next: pageInfo.endCursor }) + "\n");
+}
+
+async function assigneeFilter(names: ListNames, raw: string): Promise<IssueFilter["assignee"]> {
+  if (!raw.trim()) throw usage("--assignee is empty", "pass me, none or a user");
+  const v = raw.trim().toLowerCase();
+  if (v === "me") return { isMe: { eq: true } };
+  if (v === "none") return { null: true };
+  return names.assignee(raw);
+}
 
 function cycleFilter(raw: string, team: string | undefined): IssueFilter["cycle"] {
   const v = raw.trim().toLowerCase();
@@ -186,55 +159,22 @@ function cycleFilter(raw: string, team: string | undefined): IssueFilter["cycle"
 // ---------------------------------------------------------------------------------------------------------
 // issue view
 
-export const issueView: Command = {
-  id: "issue.view",
-  path: ["issue", "view"],
-  summary: "Show one issue: description, relations, project, cycle",
-  options: { ...FIELDS_OPTION, comments: { type: "boolean" }, "comments-limit": { type: "string" } },
-  help: `Examples:
-  lin issue view ENG-123
-  lin issue view @branch                    the issue of the current git branch
-  lin issue view ENG-123 --comments --json
-  lin issue view ENG-123 --fields identifier,state,relations
-
-Flags:
-  --comments          include comments (newest 20)
-  --comments-limit N  how many comments
-  --json              one JSON object
-  --fields a,b,c      only these JSON fields (also: comments)`,
-  async run(ctx, args) {
-    const sel = fieldsOf(ctx, args, ["comments"]);
-    const id = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
-    const limit = Number(str(args.values["comments-limit"]) ?? 20);
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw usage(`--comments-limit must be 1-${MAX_LIMIT}`);
-    let fields = sel.fields;
-    const withComments = Boolean(args.values.comments || args.values["comments-limit"] || fields?.includes("comments"));
-    if (withComments && fields && !fields.includes("comments")) fields = [...fields, "comments"];
-    const data = await ctx.client.request(ISSUE_VIEW, { id, withComments, commentsFirst: limit, ...sel.vars });
-    if (!data.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${id}`);
-    printIssue(ctx, data.issue, { json: sel.json, fields });
-  },
-};
+/** `lin issue view`: flags and help are in src/commands/index.ts (issueView). */
+export async function runView(ctx: Context, args: Parsed): Promise<void> {
+  const sel = fieldsOf(ctx, args, ["comments"]);
+  const id = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
+  const limit = Number(str(args.values["comments-limit"]) ?? 20);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw usage(`--comments-limit must be 1-${MAX_LIMIT}`);
+  let fields = sel.fields;
+  const withComments = Boolean(args.values.comments || args.values["comments-limit"] || fields?.includes("comments"));
+  if (withComments && fields && !fields.includes("comments")) fields = [...fields, "comments"];
+  const data = await ctx.client.request(ISSUE_VIEW, { id, withComments, commentsFirst: limit, ...sel.vars });
+  if (!data.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${id}`);
+  printIssue(ctx, data.issue, { json: sel.json, fields });
+}
 
 // ---------------------------------------------------------------------------------------------------------
-// Field flags shared by create and update
-
-const FIELD_OPTIONS = {
-  state: { type: "string" },
-  assignee: { type: "string" },
-  priority: { type: "string" },
-  label: { type: "string", multiple: true },
-  project: { type: "string" },
-  milestone: { type: "string" },
-  cycle: { type: "string" },
-  estimate: { type: "string" },
-  due: { type: "string" },
-  parent: { type: "string" },
-  blocks: { type: "string", multiple: true },
-  "blocked-by": { type: "string", multiple: true },
-  "related-to": { type: "string", multiple: true },
-  "dry-run": { type: "boolean" },
-} as const;
+// Field flags shared by create and update (FIELD_OPTIONS in src/commands/index.ts)
 
 interface FieldArgs {
   state?: string;
@@ -283,7 +223,7 @@ function needsTeam(f: FieldArgs): boolean {
   const named = (x?: string) => x !== undefined && !isNone(x);
   return (
     named(f.state) ||
-    f.assignee === "me" ||
+    named(f.assignee) ||
     f.labels.some((l) => !isNone(l)) ||
     f.addLabels.length > 0 ||
     f.removeLabels.length > 0 ||
@@ -315,15 +255,10 @@ async function resolveFields(
     if (!key) throw new LinError("internal", EXIT.internal, "team metadata missing");
     return key;
   };
-  let info: TeamInfo | undefined;
-  if (needsTeam(f)) info = await teams.get(team());
+  if (needsTeam(f)) await teams.get(team());
 
   if (f.state) input.stateId = await teams.state(team(), f.state);
-  if (f.assignee !== undefined) {
-    if (f.assignee === "me") input.assigneeId = info!.viewerId;
-    else if (isNone(f.assignee)) input.assigneeId = null;
-    else throw usage(`--assignee takes "me" or "none" in this version`);
-  }
+  if (f.assignee !== undefined) input.assigneeId = isNone(f.assignee) ? null : await teams.assignee(team(), f.assignee);
   if (f.priority !== undefined) input.priority = priority(f.priority);
 
   if (f.labels.length && (f.addLabels.length || f.removeLabels.length)) {
@@ -426,6 +361,7 @@ async function writeWithRelations(
   issueStep: ((c: Composer) => void) | null,
   relations: IssueRelationCreateInput[],
   name: string,
+  print: typeof printIssue,
   opts: RequestOptions = {},
 ) {
   const c = new Composer(name);
@@ -444,7 +380,7 @@ async function writeWithRelations(
     }
     return;
   }
-  if (issueStep) printIssue(ctx, accepted(data!.issue as IssuePayload), sel);
+  if (issueStep) print(ctx, accepted(data!.issue as IssuePayload), sel);
   for (const r of created) ctx.out.line(relationText(r!));
 }
 
@@ -479,65 +415,38 @@ function failure(results: StepResult[], detail: unknown[]): LinError {
 // ---------------------------------------------------------------------------------------------------------
 // issue create
 
-export const issueCreate: Command = {
-  id: "issue.create",
-  path: ["issue", "create"],
-  summary: "Create an issue",
-  noPositionals: true,
-  options: {
-    ...FIELDS_OPTION,
-    team: { type: "string" },
-    title: { type: "string" },
-    description: { type: "string" },
-    id: { type: "string" },
-    ...FIELD_OPTIONS,
-  },
-  help: `Examples:
-  lin issue create --team ENG --title "Fix login loop" --assignee me --priority high --label bug
-  echo "Steps..." | lin issue create --team ENG --title "Crash on save" --description -
-  lin issue create --team ENG --title "Follow-up" --parent ENG-12 --blocked-by ENG-12 --due 7d
-
-Flags:
-  --team <key> --title <text>   required
-  --description <md>|-          markdown, or - for stdin
-  --state <name|type>  --assignee me  --priority urgent|high|medium|low|0-4
-  --label <name> (repeat)  --project <name>  --milestone <name> (needs --project)
-  --cycle current|next|<n>  --estimate <n>  --due YYYY-MM-DD|7d  --parent <ref>
-  --blocks <ref>  --blocked-by <ref>  --related-to <ref>   (repeatable, same request)
-  --id <uuid>   retry a create that may have landed: the id from the failed attempt's error
-  --dry-run (print the mutation, send nothing)`,
-  async run(ctx, args) {
-    const sel = fieldsOf(ctx, args);
-    const teamKey = required(args, "team").toUpperCase();
-    const title = required(args, "title");
-    const description = await ctx.text(str(args.values.description), "--description");
-    const f = readFields(args);
-    // A client-chosen id: relations ride in the same request, and a retry with --id can't create a twin.
-    const { id, given } = clientId(args);
-    if (given && !args.values["dry-run"]) {
-      const existing = await existingIssue(ctx, id, sel);
-      if (existing) {
-        process.stderr.write(`${existing.identifier} already exists (an earlier attempt created it); nothing sent\n`);
-        return printIssue(ctx, existing, sel);
-      }
+/** `lin issue create`: flags and help are in src/commands/index.ts (issueCreate). */
+export async function runCreate(ctx: Context, args: Parsed): Promise<void> {
+  const sel = fieldsOf(ctx, args);
+  const teamKey = required(args, "team").toUpperCase();
+  const title = required(args, "title");
+  const description = await ctx.text(str(args.values.description), "--description");
+  const f = readFields(args);
+  // A client-chosen id: relations ride in the same request, and a retry with --id can't create a twin.
+  const { id, given } = clientId(args);
+  if (given && !args.values["dry-run"]) {
+    const existing = await existingIssue(ctx, id, sel);
+    if (existing) {
+      process.stderr.write(`${existing.identifier} already exists (an earlier attempt created it); nothing sent\n`);
+      return printIssue(ctx, existing, sel);
     }
-    const opts = { uncertain: retryWithId("lin issue create <same flags>", id) };
-    const relations = hasRelationFlags(args) ? await relationInputs(ctx, args, id) : [];
-    const teams = new Teams(ctx);
-    await retryStale(teams, async () => {
-      const info = await teams.get(teamKey);
-      const fields = await resolveFields(ctx, teams, teamKey, f, "create");
-      const input: IssueCreateInput = { id, teamId: info.team.id, title, ...(fields as Partial<IssueCreateInput>) };
-      if (description !== undefined) input.description = description;
-      if (!relations.length) {
-        const d = await write(ctx, args, ISSUE_CREATE, { input, ...sel.vars }, opts);
-        if (d) printIssue(ctx, accepted(d.issueCreate), sel);
-        return;
-      }
-      await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", opts);
-    });
-  },
-};
+  }
+  const opts = { uncertain: retryWithId("lin issue create <same flags>", id) };
+  const relations = hasRelationFlags(args) ? await relationInputs(ctx, args, id) : [];
+  const teams = new Teams(ctx);
+  await retryStale(teams, async () => {
+    const info = await teams.get(teamKey);
+    const fields = await resolveFields(ctx, teams, teamKey, f, "create");
+    const input: IssueCreateInput = { id, teamId: info.team.id, title, ...(fields as Partial<IssueCreateInput>) };
+    if (description !== undefined) input.description = description;
+    if (!relations.length) {
+      const d = await write(ctx, args, ISSUE_CREATE, { input, ...sel.vars }, opts);
+      if (d) printIssue(ctx, accepted(d.issueCreate), sel);
+      return;
+    }
+    await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", printIssue, opts);
+  });
+}
 
 /**
  * Runs a write whose ids came from team metadata. If Linear rejects one of them as unknown
@@ -572,67 +481,39 @@ async function existingIssue(ctx: Context, id: string, sel: FieldSelection): Pro
 // ---------------------------------------------------------------------------------------------------------
 // issue update
 
-export const issueUpdate: Command = {
-  id: "issue.update",
-  path: ["issue", "update"],
-  summary: "Change one or more issues (state, assignee, labels, project, cycle, relations...)",
-  options: {
-    ...FIELDS_OPTION,
-    title: { type: "string" },
-    description: { type: "string" },
-    "add-label": { type: "string", multiple: true },
-    "remove-label": { type: "string", multiple: true },
-    ...FIELD_OPTIONS,
-  },
-  help: `Examples:
-  lin issue update ENG-123 --state "In Progress" --assignee me
-  lin issue update ENG-123 --add-label bug --due none --blocks ENG-124
-  lin issue update ENG-1 ENG-2 OPS-7 --state completed     several issues, several teams
+/** `lin issue update`: flags and help are in src/commands/index.ts (issueUpdate). */
+export async function runUpdate(ctx: Context, args: Parsed): Promise<void> {
+  if (!args.positionals.length) throw usage("missing issue reference, e.g. ENG-123");
+  const sel = fieldsOf(ctx, args);
+  const f = readFields(args);
+  const title = str(args.values.title);
+  const description = await ctx.text(str(args.values.description), "--description");
+  if (!hasFields(f) && title === undefined && description === undefined && !hasRelationFlags(args)) {
+    throw usage("nothing to update", "pass a field flag such as --state, --assignee, --label, --due, --blocks");
+  }
+  if (args.positionals.length > 1) return updateMany(ctx, args, sel, f, title, description);
 
-Flags:
-  --state <name|type>  --assignee me|none  --priority urgent|high|medium|low|0-4
-  --title <text>  --description <md>|-   (one issue only)
-  --label <name> (repeat; replaces all; none clears)  --add-label  --remove-label
-  --project <name>|none  --milestone <name>|none  --cycle current|next|<n>|none
-  --estimate <n>|none  --due YYYY-MM-DD|7d|none  --parent <ref>|none
-  --blocks <ref>  --blocked-by <ref>  --related-to <ref>   (one issue only)
-  --dry-run
-
-Several refs: grouped by team, every name checked before any write, one request.
-Exit 8 (partial_failure) lists what landed if only some groups were applied.`,
-  async run(ctx, args) {
-    if (!args.positionals.length) throw usage("missing issue reference, e.g. ENG-123");
-    const sel = fieldsOf(ctx, args);
-    const f = readFields(args);
-    const title = str(args.values.title);
-    const description = await ctx.text(str(args.values.description), "--description");
-    if (!hasFields(f) && title === undefined && description === undefined && !hasRelationFlags(args)) {
-      throw usage("nothing to update", "pass a field flag such as --state, --assignee, --label, --due, --blocks");
+  const ref = await resolveRef(ctx, args.positionals[0]!);
+  const teams = new Teams(ctx);
+  let key = teamKeyOf(ref);
+  // A UUID ref: one read returns the issue's team and its metadata.
+  if (!key && needsTeam(f)) key = (await teams.forIssueUuid(ref)).info.team.key;
+  // Relations are creates: a lost answer means "check before retrying" (the default hint).
+  const relations = hasRelationFlags(args) ? await relationInputs(ctx, args, ref) : [];
+  await retryStale(teams, async () => {
+    const input = await resolveFields(ctx, teams, key, f, "update", ref);
+    if (title !== undefined) input.title = title;
+    if (description !== undefined) input.description = description;
+    const changes = Object.keys(input).length > 0;
+    if (!relations.length) {
+      // Sets values only: sending it twice gives the same issue, so a failed attempt stays retryable.
+      const d = await write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
+      if (d) printUpdated(ctx, accepted(d.issueUpdate), sel);
+      return;
     }
-    if (args.positionals.length > 1) return updateMany(ctx, args, sel, f, title, description);
-
-    const ref = await resolveRef(ctx, args.positionals[0]!);
-    const teams = new Teams(ctx);
-    let key = teamKeyOf(ref);
-    // A UUID ref: one read returns the issue's team and its metadata.
-    if (!key && needsTeam(f)) key = (await teams.forIssueUuid(ref)).info.team.key;
-    // Relations are creates: a lost answer means "check before retrying" (the default hint).
-    const relations = hasRelationFlags(args) ? await relationInputs(ctx, args, ref) : [];
-    await retryStale(teams, async () => {
-      const input = await resolveFields(ctx, teams, key, f, "update", ref);
-      if (title !== undefined) input.title = title;
-      if (description !== undefined) input.description = description;
-      const changes = Object.keys(input).length > 0;
-      if (!relations.length) {
-        // Sets values only: sending it twice gives the same issue, so a failed attempt stays retryable.
-        const d = await write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
-        if (d) printIssue(ctx, accepted(d.issueUpdate), sel);
-        return;
-      }
-      await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations");
-    });
-  },
-};
+    await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations", printUpdated);
+  });
+}
 
 /**
  * `lin issue update A B C`: one read for UUIDs and teams, team metadata from cache, then one
@@ -702,6 +583,22 @@ async function writeGroups(
       throw e;
     }
   }
+  // A prefix is resolved per team: "ja" may be Jane in one team and Jamal in another. One person or none.
+  if (f.assignee !== undefined && !isAssigneeKeyword(f.assignee)) {
+    const people = new Map<string, { name: string; teams: string[] }>();
+    for (const k of groups.keys()) {
+      const u = await teams.user(k, f.assignee);
+      const p = people.get(u.id) ?? { name: u.displayName, teams: [] };
+      people.set(u.id, { ...p, teams: [...p.teams, k] });
+    }
+    if (people.size > 1) {
+      const candidates = [...people.values()].map((p) => p.name);
+      const where = [...people.values()].map((p) => `${p.name} in ${p.teams.join(", ")}`).join("; ");
+      throw new LinError("ambiguous", EXIT.usage, `ambiguous user: ${f.assignee} matches different people per team (${where})`, `candidates: ${candidates.join(", ")}; nothing was changed`, {
+        candidates,
+      });
+    }
+  }
 
   const c = new Composer("IssueBatchUpdate");
   const meta = new Map<string, { team: string; issues: string[] }>();
@@ -719,9 +616,7 @@ async function writeGroups(
   const { data, results } = await runComposed(ctx.client, c, sel.vars, { idempotent: true });
   for (const r of results) {
     if (r.status !== "ok") continue;
-    for (const i of (data?.[r.alias] as BatchPayload).issues) {
-      ctx.out.line(sel.json ? JSON.stringify(pick(issueJson(i), sel.fields)) : issueLine(i));
-    }
+    for (const i of (data?.[r.alias] as BatchPayload).issues) printUpdated(ctx, i, sel);
   }
   if (results.every((r) => r.status === "ok")) return;
   throw failure(
@@ -740,100 +635,71 @@ export function switchHint(branchName: string): string {
     : "Linear's branch name for it is not usable as a git branch; create one by hand";
 }
 
-export const issueStart: Command = {
-  id: "issue.start",
-  path: ["issue", "start"],
-  summary: "Assign an issue to me, move it to started, print its branch",
-  options: { ...FIELDS_OPTION, checkout: { type: "boolean" }, "dry-run": { type: "boolean" } },
-  help: `Examples:
-  lin issue start ENG-123              prints the branch name
-  lin issue start ENG-123 --checkout   also creates or switches to that git branch
-  git switch -c "$(lin issue start ENG-123)"
-
-Assigns you and moves the issue to the team's first "started" state (e.g. In Progress).
-One request when the team is cached.
-
-Flags:
-  --checkout   git switch (creating the branch from HEAD if needed); no shell involved
-  --json       the issue plus the branch    --dry-run`,
-  async run(ctx, args) {
-    const sel = fieldsOf(ctx, args);
-    const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
-    const teams = new Teams(ctx);
-    const key = teamKeyOf(ref) ?? (await teams.forIssueUuid(ref)).info.team.key;
-    if (args.values.checkout) checkoutPreflight();
-    const d = await retryStale(teams, async () => {
-      const info = await teams.get(key);
-      const stateId = await teams.state(key, "started");
-      const input = { stateId, assigneeId: info.viewerId };
-      return write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
+/** `lin issue start`: flags and help are in src/commands/index.ts (issueStart). */
+export async function runStart(ctx: Context, args: Parsed): Promise<void> {
+  const sel = fieldsOf(ctx, args);
+  const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
+  const teams = new Teams(ctx);
+  const key = teamKeyOf(ref) ?? (await teams.forIssueUuid(ref)).info.team.key;
+  if (args.values.checkout) checkoutPreflight();
+  const d = await retryStale(teams, async () => {
+    const info = await teams.get(key);
+    const stateId = await teams.state(key, "started");
+    const input = { stateId, assigneeId: info.viewerId };
+    return write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
+  });
+  if (!d) return;
+  const issue = accepted(d.issueUpdate);
+  let checkedOut: { created: boolean } | undefined;
+  if (args.values.checkout) {
+    try {
+      checkedOut = checkout(issue.branchName);
+    } catch (e) {
+      throw new LinError(
+        "partial_failure",
+        EXIT.partial,
+        `${issue.identifier} was started, but the checkout failed: ${(e as Error).message}`,
+        switchHint(issue.branchName),
+        { results: [{ step: "start", status: "ok" }, { step: "checkout", status: "failed" }] },
+      );
+    }
+  }
+  if (sel.json) {
+    ctx.out.json({
+      ...pick(issueJson(issue), sel.fields),
+      ...(checkedOut ? { checkout: { branch: issue.branchName, created: checkedOut.created } } : {}),
     });
-    if (!d) return;
-    const issue = accepted(d.issueUpdate);
-    let checkedOut: { created: boolean } | undefined;
-    if (args.values.checkout) {
-      try {
-        checkedOut = checkout(issue.branchName);
-      } catch (e) {
-        throw new LinError(
-          "partial_failure",
-          EXIT.partial,
-          `${issue.identifier} was started, but the checkout failed: ${(e as Error).message}`,
-          switchHint(issue.branchName),
-          { results: [{ step: "start", status: "ok" }, { step: "checkout", status: "failed" }] },
-        );
-      }
-    }
-    if (sel.json) {
-      ctx.out.json({
-        ...pick(issueJson(issue), sel.fields),
-        ...(checkedOut ? { checkout: { branch: issue.branchName, created: checkedOut.created } } : {}),
-      });
-      return;
-    }
-    process.stderr.write(stripControls(`${issue.identifier} → ${issue.state?.name ?? "started"}, assigned to you`) + "\n");
-    ctx.out.line(issue.branchName);
-  },
-};
+    return;
+  }
+  process.stderr.write(stripControls(`${issue.identifier} → ${issue.state?.name ?? "started"}, assigned to you`) + "\n");
+  ctx.out.line(issue.branchName);
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // issue comment
 
-export const issueComment: Command = {
-  id: "issue.comment",
-  path: ["issue", "comment"],
-  summary: "Add a comment to an issue",
-  options: { body: { type: "string" }, id: { type: "string" }, "dry-run": { type: "boolean" } },
-  help: `Examples:
-  lin issue comment ENG-123 --body "Fixed in #42"
-  git log -1 --format=%B | lin issue comment @branch --body -
-
-Flags:
-  --body <md>|-   required; - reads stdin
-  --id <uuid>     retry a comment that may have landed: the id from the failed attempt's error
-  --dry-run`,
-  async run(ctx, args) {
-    const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
-    const body = await ctx.text(required(args, "body"), "--body");
-    if (!body?.trim()) throw usage("--body is empty");
-    const { id, given } = clientId(args);
-    if (given && !args.values["dry-run"]) {
-      const existing = await existingComment(ctx, id, ref);
-      if (existing) {
-        process.stderr.write("the comment already exists (an earlier attempt posted it); nothing sent\n");
-        return ctx.json ? ctx.out.json({ id: existing.id, url: existing.url }) : ctx.out.line(existing.url);
-      }
+/** `lin issue comment`: flags and help are in src/commands/index.ts (issueComment). */
+export async function runComment(ctx: Context, args: Parsed): Promise<void> {
+  const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
+  const body = await ctx.text(required(args, "body"), "--body");
+  if (!body?.trim()) throw usage("--body is empty");
+  const { id, given } = clientId(args);
+  if (given && !args.values["dry-run"]) {
+    const existing = await existingComment(ctx, id, ref);
+    if (existing) {
+      process.stderr.write("the comment already exists (an earlier attempt posted it); nothing sent\n");
+      return ctx.json ? ctx.out.json({ id: existing.id, url: existing.url }) : ctx.out.line(existing.url);
     }
-    // commentCreate takes ENG-123 as issueId [live, research 11 §3.1]: one request.
-    const data = await write(ctx, args, COMMENT_CREATE, { input: { id, issueId: ref, body } }, {
-      uncertain: retryWithId(`lin issue comment ${ref} <same body>`, id),
-    });
-    if (!data) return;
-    const c = data.commentCreate.comment;
-    if (ctx.json) ctx.out.json({ id: c.id, url: c.url });
-    else ctx.out.line(c.url);
-  },
-};
+  }
+  // commentCreate takes ENG-123 as issueId [live, research 11 §3.1]: one request.
+  const data = await write(ctx, args, COMMENT_CREATE, { input: { id, issueId: ref, body } }, {
+    uncertain: retryWithId(`lin issue comment ${ref} <same body>`, id),
+  });
+  if (!data) return;
+  const c = data.commentCreate.comment;
+  if (ctx.json) ctx.out.json({ id: c.id, url: c.url });
+  else ctx.out.line(c.url);
+}
 
 /** The comment with this client-chosen id, if an earlier attempt posted it (on this issue). */
 async function existingComment(ctx: Context, id: string, ref: string): Promise<{ id: string; url: string } | null> {

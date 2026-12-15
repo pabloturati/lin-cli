@@ -1,12 +1,12 @@
-import { ISSUE_CONTEXT, ISSUE_PROJECT, PROJECT_MILESTONES, TEAM_CONTEXT, TEAM_NAME_LOOKUP, type TeamNode } from "./api/queries.ts";
+import { ISSUE_CONTEXT, ISSUE_PROJECT, PROJECT_MILESTONES, TEAM_CONTEXT, TEAM_NAME_LOOKUP, type TeamNode, type UserNode } from "./api/queries.ts";
 import { HOUR } from "./cache.ts";
 import type { Context } from "./context.ts";
 import { EXIT, LinError, usage } from "./errors.ts";
-import { resolveLabel, resolveName, resolveState, type LabelNode } from "./resolve.ts";
+import { resolveLabel, resolveName, resolveState, resolveUser, type LabelNode } from "./resolve.ts";
 
 /**
  * Team metadata that writes need to turn names into UUIDs: states, labels (groups flagged), projects,
- * the active and upcoming cycles, plus the viewer id. Cached for an hour per team; when a name misses
+ * the active and upcoming cycles, members (for --assignee), plus the viewer id. Cached for an hour per team; when a name misses
  * against cached data, the team is reloaded once (per invocation) before the miss becomes an error.
  */
 export interface TeamInfo {
@@ -14,7 +14,7 @@ export interface TeamInfo {
   team: TeamNode;
 }
 
-const cacheKey = (key: string) => `team:v3:${key.toUpperCase()}`;
+const cacheKey = (key: string) => `team:v4:${key.toUpperCase()}`;
 const TEAM_KEYS = "team-keys";
 
 export class Teams {
@@ -41,7 +41,7 @@ export class Teams {
     for (const k of wanted) {
       const mem = this.loaded.get(k);
       const hit = mem ?? this.ctx.cache.get<TeamInfo>(cacheKey(k), HOUR);
-      if (hit?.team?.labels) {
+      if (hit?.team?.labels && hit.team.members) {
         out.set(k, hit);
         if (!mem) this.fromCache.add(cacheKey(k));
       } else missing.push(k);
@@ -139,7 +139,7 @@ export class Teams {
    * A label or project by name: the team's cached first page, a reload on a miss, then, if the team has
    * more than that page holds, one prefix lookup (TEAM_NAME_LOOKUP) resolved with the same rules.
    */
-  async named<N, T>(key: string, kind: "states" | "labels" | "projects", raw: string, fn: (nodes: N[]) => T): Promise<T> {
+  async named<N, T>(key: string, kind: "states" | "labels" | "projects" | "members", raw: string, fn: (nodes: N[]) => T): Promise<T> {
     const k = key.toUpperCase();
     try {
       return await this.resolve(k, (i) => fn(i.team[kind].nodes as N[]));
@@ -149,7 +149,13 @@ export class Teams {
       if (!team || !team[kind].pageInfo?.hasNextPage) throw e;
       // "Group/Child": the child's own name is what Linear filters on.
       const name = kind === "labels" ? raw.trim().split("/").at(-1)!.trim() : raw.trim();
-      const d = await this.ctx.client.request(TEAM_NAME_LOOKUP, { key: k, name, labels: kind === "labels", projects: kind === "projects" });
+      const d = await this.ctx.client.request(TEAM_NAME_LOOKUP, {
+        key: k,
+        name,
+        labels: kind === "labels",
+        projects: kind === "projects",
+        members: kind === "members",
+      });
       const found = (d.teams.nodes[0]?.[kind]?.nodes ?? []) as N[];
       try {
         return fn(found);
@@ -159,6 +165,19 @@ export class Teams {
         throw again;
       }
     }
+  }
+
+  /** A member of the team by display name, name or email (exact, then unique prefix). */
+  user(key: string, raw: string): Promise<UserNode> {
+    return this.named<UserNode, UserNode>(key, "members", raw, (nodes) => resolveUser(nodes, raw));
+  }
+
+  /** `--assignee`: me (the viewer), none (null) or a member of the team. */
+  async assignee(key: string, raw: string): Promise<string | null> {
+    const v = raw.trim().toLowerCase();
+    if (v === "none") return null;
+    if (v === "me") return (await this.get(key)).viewerId;
+    return (await this.user(key, raw)).id;
   }
 
   /** current | next | <number>. Cycles are per team. */

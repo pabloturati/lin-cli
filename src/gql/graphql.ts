@@ -3178,27 +3178,31 @@ export type IssueViewQuery = { issue: { id: string, identifier: string, title: s
 
 export type StateFieldsFragment = { id: string, name: string, type: string, position: number };
 
-export type TeamFieldsFragment = { id: string, key: string, states: { nodes: Array<{ id: string, name: string, type: string, position: number }> }, labels: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, activeCycle: { id: string, number: number, name: string | null } | null, cycles: { nodes: Array<{ id: string, number: number, name: string | null, isActive: boolean, isNext: boolean }> } };
+export type UserFieldsFragment = { id: string, name: string, displayName: string, email: string };
+
+export type TeamFieldsFragment = { id: string, key: string, states: { nodes: Array<{ id: string, name: string, type: string, position: number }> }, labels: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, activeCycle: { id: string, number: number, name: string | null } | null, cycles: { nodes: Array<{ id: string, number: number, name: string | null, isActive: boolean, isNext: boolean }> }, members: { nodes: Array<{ id: string, name: string, displayName: string, email: string }>, pageInfo: { hasNextPage: boolean } } };
 
 export type TeamNameLookupQueryVariables = Exact<{
   key: string;
   name: string;
   labels: boolean;
   projects: boolean;
+  members: boolean;
 }>;
 
 
-export type TeamNameLookupQuery = { teams: { nodes: Array<{ labels?: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }> }, projects?: { nodes: Array<{ id: string, name: string }> } }> } };
+export type TeamNameLookupQuery = { teams: { nodes: Array<{ labels?: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }> }, projects?: { nodes: Array<{ id: string, name: string }> }, members?: { nodes: Array<{ id: string, name: string, displayName: string, email: string }> } }> } };
 
 export type WorkspaceNamesQueryVariables = Exact<{
   states: boolean;
   labels: boolean;
   projects: boolean;
   milestones: boolean;
+  users: boolean;
 }>;
 
 
-export type WorkspaceNamesQuery = { workflowStates?: { nodes: Array<{ id: string, name: string, type: string, position: number }>, pageInfo: { hasNextPage: boolean } }, issueLabels?: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects?: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, projectMilestones?: { nodes: Array<{ id: string, name: string, project: { name: string } }>, pageInfo: { hasNextPage: boolean } } };
+export type WorkspaceNamesQuery = { workflowStates?: { nodes: Array<{ id: string, name: string, type: string, position: number }>, pageInfo: { hasNextPage: boolean } }, issueLabels?: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects?: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, projectMilestones?: { nodes: Array<{ id: string, name: string, project: { name: string } }>, pageInfo: { hasNextPage: boolean } }, users?: { nodes: Array<{ id: string, name: string, displayName: string, email: string }>, pageInfo: { hasNextPage: boolean } } };
 
 export type TeamContextQueryVariables = Exact<{
   keys: Array<string> | string;
@@ -3206,14 +3210,14 @@ export type TeamContextQueryVariables = Exact<{
 }>;
 
 
-export type TeamContextQuery = { viewer: { id: string }, teams: { nodes: Array<{ id: string, key: string, states: { nodes: Array<{ id: string, name: string, type: string, position: number }> }, labels: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, activeCycle: { id: string, number: number, name: string | null } | null, cycles: { nodes: Array<{ id: string, number: number, name: string | null, isActive: boolean, isNext: boolean }> } }> } };
+export type TeamContextQuery = { viewer: { id: string }, teams: { nodes: Array<{ id: string, key: string, states: { nodes: Array<{ id: string, name: string, type: string, position: number }> }, labels: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, activeCycle: { id: string, number: number, name: string | null } | null, cycles: { nodes: Array<{ id: string, number: number, name: string | null, isActive: boolean, isNext: boolean }> }, members: { nodes: Array<{ id: string, name: string, displayName: string, email: string }>, pageInfo: { hasNextPage: boolean } } }> } };
 
 export type IssueContextQueryVariables = Exact<{
   id: string;
 }>;
 
 
-export type IssueContextQuery = { viewer: { id: string }, issue: { id: string, identifier: string, team: { id: string, key: string, states: { nodes: Array<{ id: string, name: string, type: string, position: number }> }, labels: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, activeCycle: { id: string, number: number, name: string | null } | null, cycles: { nodes: Array<{ id: string, number: number, name: string | null, isActive: boolean, isNext: boolean }> } } } };
+export type IssueContextQuery = { viewer: { id: string }, issue: { id: string, identifier: string, team: { id: string, key: string, states: { nodes: Array<{ id: string, name: string, type: string, position: number }> }, labels: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, activeCycle: { id: string, number: number, name: string | null } | null, cycles: { nodes: Array<{ id: string, number: number, name: string | null, isActive: boolean, isNext: boolean }> }, members: { nodes: Array<{ id: string, name: string, displayName: string, email: string }>, pageInfo: { hasNextPage: boolean } } } } };
 
 export type IssueRefsQueryVariables = Exact<{
   refs: Array<string | number> | string | number;
@@ -3510,6 +3514,14 @@ export const StateFieldsFragmentDoc = new TypedDocumentString(`
   position
 }
     `, {"fragmentName":"StateFields"}) as unknown as TypedDocumentString<StateFieldsFragment, unknown>;
+export const UserFieldsFragmentDoc = new TypedDocumentString(`
+    fragment UserFields on User {
+  id
+  name
+  displayName
+  email
+}
+    `, {"fragmentName":"UserFields"}) as unknown as TypedDocumentString<UserFieldsFragment, unknown>;
 export const TeamFieldsFragmentDoc = new TypedDocumentString(`
     fragment TeamFields on Team {
   id
@@ -3555,12 +3567,26 @@ export const TeamFieldsFragmentDoc = new TypedDocumentString(`
       isNext
     }
   }
+  members(first: 50) {
+    nodes {
+      ...UserFields
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
 }
     fragment StateFields on WorkflowState {
   id
   name
   type
   position
+}
+fragment UserFields on User {
+  id
+  name
+  displayName
+  email
 }`, {"fragmentName":"TeamFields"}) as unknown as TypedDocumentString<TeamFieldsFragment, unknown>;
 export const IssueListDocument = new TypedDocumentString(`
     query IssueList($filter: IssueFilter, $first: Int!, $after: String, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false, $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false, $withRelations: Boolean! = false) {
@@ -3784,7 +3810,7 @@ fragment CommentFields on Comment {
   }
 }`) as unknown as TypedDocumentString<IssueViewQuery, IssueViewQueryVariables>;
 export const TeamNameLookupDocument = new TypedDocumentString(`
-    query TeamNameLookup($key: String!, $name: String!, $labels: Boolean!, $projects: Boolean!) {
+    query TeamNameLookup($key: String!, $name: String!, $labels: Boolean!, $projects: Boolean!, $members: Boolean!) {
   teams(first: 1, filter: { key: { eq: $key } }) {
     nodes {
       labels(first: 25, filter: { name: { startsWithIgnoreCase: $name } }) @include(if: $labels) {
@@ -3803,12 +3829,31 @@ export const TeamNameLookupDocument = new TypedDocumentString(`
           name
         }
       }
+      members(
+        first: 25
+        filter: {
+          or: [
+            { displayName: { startsWithIgnoreCase: $name } }
+            { name: { startsWithIgnoreCase: $name } }
+            { email: { startsWithIgnoreCase: $name } }
+          ]
+        }
+      ) @include(if: $members) {
+        nodes {
+          ...UserFields
+        }
+      }
     }
   }
 }
-    `) as unknown as TypedDocumentString<TeamNameLookupQuery, TeamNameLookupQueryVariables>;
+    fragment UserFields on User {
+  id
+  name
+  displayName
+  email
+}`) as unknown as TypedDocumentString<TeamNameLookupQuery, TeamNameLookupQueryVariables>;
 export const WorkspaceNamesDocument = new TypedDocumentString(`
-    query WorkspaceNames($states: Boolean!, $labels: Boolean!, $projects: Boolean!, $milestones: Boolean!) {
+    query WorkspaceNames($states: Boolean!, $labels: Boolean!, $projects: Boolean!, $milestones: Boolean!, $users: Boolean!) {
   workflowStates(first: 250) @include(if: $states) {
     nodes {
       ...StateFields
@@ -3851,12 +3896,26 @@ export const WorkspaceNamesDocument = new TypedDocumentString(`
       hasNextPage
     }
   }
+  users(first: 250) @include(if: $users) {
+    nodes {
+      ...UserFields
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
 }
     fragment StateFields on WorkflowState {
   id
   name
   type
   position
+}
+fragment UserFields on User {
+  id
+  name
+  displayName
+  email
 }`) as unknown as TypedDocumentString<WorkspaceNamesQuery, WorkspaceNamesQueryVariables>;
 export const TeamContextDocument = new TypedDocumentString(`
     query TeamContext($keys: [String!]!, $n: Int!) {
@@ -3874,6 +3933,12 @@ export const TeamContextDocument = new TypedDocumentString(`
   name
   type
   position
+}
+fragment UserFields on User {
+  id
+  name
+  displayName
+  email
 }
 fragment TeamFields on Team {
   id
@@ -3917,6 +3982,14 @@ fragment TeamFields on Team {
       name
       isActive
       isNext
+    }
+  }
+  members(first: 50) {
+    nodes {
+      ...UserFields
+    }
+    pageInfo {
+      hasNextPage
     }
   }
 }`) as unknown as TypedDocumentString<TeamContextQuery, TeamContextQueryVariables>;
@@ -3939,6 +4012,12 @@ export const IssueContextDocument = new TypedDocumentString(`
   type
   position
 }
+fragment UserFields on User {
+  id
+  name
+  displayName
+  email
+}
 fragment TeamFields on Team {
   id
   key
@@ -3981,6 +4060,14 @@ fragment TeamFields on Team {
       name
       isActive
       isNext
+    }
+  }
+  members(first: 50) {
+    nodes {
+      ...UserFields
+    }
+    pageInfo {
+      hasNextPage
     }
   }
 }`) as unknown as TypedDocumentString<IssueContextQuery, IssueContextQueryVariables>;
