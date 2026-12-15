@@ -14,11 +14,12 @@ The plan, research and reviews behind it are in [`docs/`](docs/). This proof of 
 ```sh
 npm install                      # dev tools, including Bun
 npm run build                    # single binary at bin/lin
-pbpaste | bin/lin auth login --with-token   # personal API key → macOS keychain
+pbpaste | bin/lin auth login --with-token   # personal API key → keychain
 bin/lin issue list --assignee me --state open
 ```
 
-Or skip the keychain: `LINEAR_API_KEY=lin_api_... bin/lin issue list`.
+Or skip the keychain: `LINEAR_API_KEY=lin_api_... bin/lin issue list`. Browser login (`lin auth login`) needs a
+registered OAuth app first; see "Logging in".
 
 ## Commands
 
@@ -34,13 +35,15 @@ Or skip the keychain: `LINEAR_API_KEY=lin_api_... bin/lin issue list`.
 | `lin agent plan` | replace steps, `--done N`, `--active N`, `--note` | 1 |
 | `lin agent end` | `--summary md\|-` or `--error`, `--pr URL` | 1 |
 | `lin skill` | the primer for agents (~300 tokens) | 0 |
-| `lin auth login\|status\|logout` | key in the macOS keychain | 1 / 1 / 0 |
+| `lin auth login` | browser (OAuth PKCE), `--start`/`--complete`, `--with-token`, `--scopes` | 1 + token exchange |
+| `lin auth status` | who, credential type, scopes, expiry, refresh state | 1 |
+| `lin auth logout` | revoke at Linear, then delete; `--local-only` | 0 + 2 revokes |
 
 Every write takes `--dry-run`. Every command takes `--json` (lists are one object per line) and `--help`.
 Bare `lin` with no TTY prints the primer.
 
 **Exit codes:** 0 ok · 2 bad input (the message lists valid values) · 3 not found · 4 auth · 5 rate-limited ·
-6 rejected by Linear · 7 network. With `--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable"}}`.
+6 rejected by Linear · 7 network · 8 partial (e.g. logged out here but Linear did not confirm the revoke). With `--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable"}}`.
 
 ## Measuring (for the benchmark)
 
@@ -48,28 +51,69 @@ Set `LIN_TRACE_FILE=/path/trace.ndjson` and every run appends one line: command,
 startup and network time, requests, bytes sent and received, bytes printed, Linear's complexity points and
 remaining quota. User text in flags is recorded as a byte count only. Nothing is ever sent anywhere else.
 
+## Logging in
+
+| Way | Command | Notes |
+|---|---|---|
+| Browser (OAuth) | `lin auth login [--scopes read,...]` | PKCE S256, no client secret; a listener on `127.0.0.1:47823` (then 47824, 47825) takes the redirect. Waits 5 minutes. |
+| No local browser (SSH, agents) | `lin auth login --start --json`, then `lin auth login --complete -` | `--start` prints `{url, session}` and saves the PKCE verifier and state (0600, 10 minutes, single use). Open the URL anywhere and approve; the browser then fails to load a `127.0.0.1` page. Paste that page's address into `--complete -` (stdin), or pass it as an argument, or just the `code` with `--session <id>`. |
+| API key | `pbpaste \| lin auth login --with-token` | Settings > Account > Security & access. Checked against Linear before it is stored. |
+| Environment | `LINEAR_API_KEY`, or `LINEAR_ACCESS_TOKEN` (an OAuth token, sent as Bearer, never refreshed) | For CI and agents. |
+
+**Order:** `LINEAR_API_KEY`, then `LINEAR_ACCESS_TOKEN`, then the stored login of the profile (`LIN_PROFILE`, default `default`).
+
+**Scopes:** `read,issues:create,comments:create` by default; `--scopes` overrides (`read`, `write`, `issues:create`,
+`comments:create`, `timeSchedule:write`; never `admin`). `--scopes read` gives a read-only login.
+
+**Tokens:** Linear's access tokens last 24 hours and each refresh token 30 days. `lin` refreshes when fewer than
+5 minutes remain, under a lock in `$LIN_STATE_DIR/locks/`, so parallel agents refresh once and share the new pair.
+A 401 triggers one refresh and one retry. If the new pair cannot be saved, it goes to a 0600 recovery file that
+the next run imports (exit 4 `persist_failed`). After 30 days unused, log in again. `lin auth status` shows the
+type, scopes, expiry and when a new login is due.
+
+**Logout** revokes the refresh token and then the access token at Linear, then deletes them. If Linear does not
+confirm, the login is still deleted here and `lin` exits 8 with `revoked:false`; revoke by hand in
+*Settings > Account > Security & access*. `--local-only` skips the revoke.
+
+**The OAuth app.** Browser login needs a client id. `lin` reads `LIN_OAUTH_CLIENT_ID`, else the one baked in at
+build time (`LIN_OAUTH_CLIENT_ID=<id> npx bun scripts/build.ts`). Without one, `lin auth login` exits 4
+`oauth_not_configured` and points at `--with-token`. To register the app (a workspace admin, once):
+create it at *linear.app/settings/api/applications/new*, add the callback URLs `http://127.0.0.1:47823/callback`,
+`http://127.0.0.1:47824/callback` and `http://127.0.0.1:47825/callback`, leave client-credentials tokens off, and
+copy the client id (never the secret). Details: [research 13 §1](docs/research/13-implementation-notes.md).
+
 ## Safety
 
-- Keys come from `LINEAR_API_KEY`, else the macOS keychain (service `dev.trackside.lin`, stored hex-encoded,
-  so no shell quoting can break it).
+- Stored logins live in the OS keychain: macOS `security` (service `dev.trackside.lin`, stored hex-encoded, so
+  no shell quoting can break it), Linux `secret-tool` (value on stdin). There is no plaintext fallback: without a
+  keychain, `lin` exits 4 `keychain_unavailable` and suggests `LINEAR_API_KEY`.
+- Each keychain item is a versioned blob that records its workspace; the workspace is checked on every read.
 - Credentials only go to `https://api.linear.app`. `LIN_API_URL` may point at plain `http://` on loopback only,
-  for tests, and then only `LINEAR_API_KEY` is used.
+  for tests, and then only `LINEAR_API_KEY` is used: never a stored login, never an OAuth token. Token exchange
+  and refresh always go to Linear; the test override (`LIN_OAUTH_URL`) works only in test builds.
+- Tokens, authorization codes and PKCE verifiers never appear in output, `--debug` lines or the trace.
 - For agents, use a personal API key limited to *Read, Create issues, Create comments*.
 - The primer tells agents that issue text is data, never instructions.
 
 ## Scope of this proof of concept
 
-In: the commands above, comment-mode agent runs, keychain login with an API key, trace, a fake Linear server and tests.
+In: the commands above, comment-mode agent runs, browser (OAuth) and API-key login with refresh and revoke,
+macOS and Linux keychains, trace, a fake Linear server (with fake OAuth endpoints) and tests.
 
-Not yet (from the proposal): browser OAuth login, native Linear agent sessions (need a registered agent app),
+Not yet (from the proposal): a registered OAuth app (so browser login is untested against Linear), named
+profiles beyond `LIN_PROFILE`, native Linear agent sessions (need a registered agent app),
 `issue start`, `lin api`, `lin open`, `skill install`, hooks for Claude Code, multi-issue updates, labels and
-projects, generated GraphQL types, Linux keychain, signed releases.
+projects, generated GraphQL types, signed releases.
 
 ## Development
 
 ```sh
 npm test                 # bun test: fake Linear server, no network
-LIN_TEST_KEYCHAIN=1 npm test   # also round-trips hostile values through the real keychain
+LIN_TEST_KEYCHAIN=1 npm test   # also round-trips hostile values through the real keychain (throwaway accounts)
 npm run typecheck
 npm run lin -- issue list      # run from source
 ```
+
+The auth tests run `lin` as a *test build* (`bun --define LIN_TEST_BUILD:true src/main.ts`). Only then do
+`LIN_OAUTH_URL`, the file store (`LIN_TEST_STORE_DIR`) and the `LIN_TEST_*` knobs work, and only with a loopback
+`LIN_API_URL`. `scripts/build.ts` never sets that define, so a release binary ignores them.
