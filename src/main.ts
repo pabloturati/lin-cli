@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
+import { api } from "./commands/api.ts";
 import { agentEnd, agentPlan, agentStart } from "./commands/agent.ts";
 import { authLogin, authLogout, authStatus } from "./commands/auth.ts";
 import { issueComment, issueCreate, issueList, issueUpdate, issueView } from "./commands/issue.ts";
+import { open } from "./commands/open.ts";
 import { PRIMER, skill } from "./commands/skill.ts";
 import { team } from "./commands/team.ts";
 import { makeContext, Output, parse, type Command } from "./context.ts";
@@ -19,6 +21,8 @@ export const COMMANDS: Command[] = [
   issueUpdate,
   issueComment,
   team,
+  api,
+  open,
   agentStart,
   agentPlan,
   agentEnd,

@@ -46,14 +46,18 @@ export class LinearClient {
    * - a 401 with a stored OAuth login: one refresh (under the cross-process lock) and one retry.
    *   Safe for writes too, since Linear rejected the request before running it.
    */
-  async request<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-    const isQuery = !/^\s*(?:#[^\n]*\n\s*)*mutation\b/.test(query);
+  async request<T>(
+    query: string,
+    variables: Record<string, unknown> = {},
+    opts: { operationName?: string; mutation?: boolean } = {},
+  ): Promise<T> {
+    const isQuery = !(opts.mutation ?? /^\s*(?:#[^\n]*\n\s*)*mutation\b/.test(query));
     const maxWait = Number(process.env.LIN_MAX_WAIT ?? 5) * 1000;
     let waitedForRate = false;
     let refreshedFor401 = false;
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.once<T>(query, variables);
+        return await this.once<T>(query, variables, opts.operationName);
       } catch (e) {
         if (!(e instanceof LinError)) throw e;
         if (e.code === "auth_expired" && !refreshedFor401 && this.creds?.blob) {
@@ -86,12 +90,12 @@ export class LinearClient {
     }
   }
 
-  private async once<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  private async once<T>(query: string, variables: Record<string, unknown>, operationName?: string): Promise<T> {
     this.creds ??= await loadCredentials();
     const { token, endpoint, scheme } = this.creds;
     // Personal API keys go bare; OAuth access tokens use Bearer. Decided by source, never by token format.
     const authorization = scheme === "bearer" ? `Bearer ${token}` : token;
-    const body = JSON.stringify({ query, variables });
+    const body = JSON.stringify(operationName ? { query, variables, operationName } : { query, variables });
     this.stats.requests++;
     this.stats.bytesSent += Buffer.byteLength(body);
 
@@ -113,7 +117,7 @@ export class LinearClient {
     this.stats.bytesReceived += Buffer.byteLength(text);
     this.readHeaders(res.headers);
     if (this.debug) {
-      const op = query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
+      const op = operationName ?? query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
       process.stderr.write(
         redact(`debug: ${op} → HTTP ${res.status} in ${Math.round(performance.now() - started)} ms, ` +
           `${Buffer.byteLength(text)} bytes, complexity ${res.headers.get("x-complexity") ?? "?"}\n`),

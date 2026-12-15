@@ -6,6 +6,7 @@ import { createMockOAuth } from "./mock-oauth.ts";
  */
 export interface Recorded {
   operation: string;
+  query: string;
   variables: Record<string, any>;
   authorization: string | null;
 }
@@ -68,6 +69,10 @@ export function startMockLinear() {
   const teamWithStates = { ...TEAM, states: { nodes: STATES } };
 
   const handlers: Record<string, (v: any) => unknown> = {
+    // Raw documents from `lin api`: an anonymous one, and two named ones the tests send.
+    anonymous: () => ({ viewer: { name: ME.name } }),
+    Mine: (v) => ({ issues: { nodes: issues.slice(0, v.first ?? 50).map((i) => ({ identifier: i.identifier })) } }),
+    React: (v) => ({ reactionCreate: { success: true, emoji: v.emoji } }),
     Viewer: () => ({ viewer: { ...ME, organization: { id: "org-1", name: "Test Org", urlKey: "test" } } }),
     IssueList: (v) => {
       let list = [...issues];
@@ -148,9 +153,13 @@ export function startMockLinear() {
     hostname: "127.0.0.1",
     async fetch(req) {
       if (new URL(req.url).pathname.startsWith("/oauth/")) return oauth.handle(req);
-      const { query, variables } = (await req.json()) as { query: string; variables: any };
-      const operation = query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
-      requests.push({ operation, variables, authorization: req.headers.get("authorization") });
+      const { query, variables, operationName } = (await req.json()) as {
+        query: string;
+        variables: any;
+        operationName?: string;
+      };
+      const operation = operationName ?? query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
+      requests.push({ operation, query, variables, authorization: req.headers.get("authorization") });
       const headers = {
         "content-type": "application/json",
         "x-complexity": "12",

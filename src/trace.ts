@@ -29,9 +29,13 @@ export const newStats = (): Stats => ({
 });
 
 /** Flags whose values are user text or secrets: the trace keeps only their size. */
-const REDACT = new Set(["--body", "--description", "--summary", "--note", "--title", "--var", "--complete"]);
+const REDACT = new Set(["--body", "--description", "--summary", "--note", "--title", "--var", "--vars-json", "--complete"]);
 
 export function redactArgv(argv: string[]): string[] {
+  // `lin api` takes the GraphQL document (which may carry user text) as a positional.
+  if (argv[0] === "api") {
+    return ["api", ...redactArgv(argv.slice(1)).map((a) => (a.startsWith("-") || /^<\d+ bytes>$/.test(a) ? a : `<${Buffer.byteLength(a)} bytes>`))];
+  }
   const out: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;

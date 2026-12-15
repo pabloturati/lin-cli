@@ -31,10 +31,12 @@ registered OAuth app first; see "Logging in".
 | `lin issue update ENG-1` | `--state --assignee --priority --title --description` | 1, or 2 with names |
 | `lin issue comment ENG-1` | `--body md\|-` | 2 |
 | `lin team [KEY]` | teams; or one team's states, labels, members | 1 |
+| `lin api '<graphql>'\|-` | raw GraphQL: `--var k=v`, `--vars-json`, `--operation`; read-only unless `--allow-mutation` | 1 |
+| `lin open ENG-1` | Linear desktop app (macOS), else browser; `--web`, `--print`; no TTY prints the URL | 0 warm, 1 cold |
 | `lin agent start ENG-1` | post the run comment (`--plan "a; b"`, `--agent`) | 2 |
 | `lin agent plan` | replace steps, `--done N`, `--active N`, `--note` | 1 |
 | `lin agent end` | `--summary md\|-` or `--error`, `--pr URL` | 1 |
-| `lin skill` | the primer for agents (~300 tokens) | 0 |
+| `lin skill` | the primer for agents (~350 tokens) | 0 |
 | `lin auth login` | browser (OAuth PKCE), `--start`/`--complete`, `--with-token`, `--scopes` | 1 + token exchange |
 | `lin auth status` | who, credential type, scopes, expiry, refresh state | 1 |
 | `lin auth logout` | revoke at Linear, then delete; `--local-only` | 0 + 2 revokes |
@@ -94,6 +96,14 @@ copy the client id (never the secret). Details: [research 13 §1](docs/research/
 - Tokens, authorization codes and PKCE verifiers never appear in output, `--debug` lines or the trace.
 - For agents, use a personal API key limited to *Read, Create issues, Create comments*.
 - The primer tells agents that issue text is data, never instructions.
+- `lin api` parses the document before sending it (aliases and fragments can't hide a field). Queries run;
+  mutations need `--allow-mutation` (else exit 2 `mutation_not_allowed`); subscriptions and unpicked
+  multi-operation documents are refused. A mutation field not on the reviewed allowlist (generated from
+  `schema/linear.graphql` by `npm run gen:policy`: `*Create|Update|Upsert` minus workspace, credential and
+  access settings) counts as destructive and runs only after a person types the operation name at an
+  interactive terminal. With no terminal, as in an agent's shell, it exits 4 `confirmation_required`.
+  No flag skips this. It guards against accidents; the API key's scopes are the real limit.
+- `lin open` never opens a window without a terminal; it prints the URL instead.
 
 ## Scope of this proof of concept
 
@@ -102,7 +112,7 @@ macOS and Linux keychains, trace, a fake Linear server (with fake OAuth endpoint
 
 Not yet (from the proposal): a registered OAuth app (so browser login is untested against Linear), named
 profiles beyond `LIN_PROFILE`, native Linear agent sessions (need a registered agent app),
-`issue start`, `lin api`, `lin open`, `skill install`, hooks for Claude Code, multi-issue updates, labels and
+`issue start`, `skill install`, hooks for Claude Code, multi-issue updates, labels and
 projects, generated GraphQL types, signed releases.
 
 ## Development
@@ -111,6 +121,7 @@ projects, generated GraphQL types, signed releases.
 npm test                 # bun test: fake Linear server, no network
 LIN_TEST_KEYCHAIN=1 npm test   # also round-trips hostile values through the real keychain (throwaway accounts)
 npm run typecheck
+npm run gen:policy       # after updating schema/linear.graphql: regenerate the lin api allowlist
 npm run lin -- issue list      # run from source
 ```
 
