@@ -9,6 +9,7 @@ import { VERSION } from "../version.ts";
 import { oauthEndpoints } from "./endpoint.ts";
 import type { OAuthBlob } from "./store.ts";
 import { testEnv, testNumber } from "./testhooks.ts";
+import { checkTransport, credentialedFetch } from "./transport.ts";
 
 /**
  * Linear OAuth 2.0 for a public client: authorization code + PKCE S256, no client secret
@@ -97,14 +98,16 @@ interface TokenResponse {
 }
 
 async function post(url: string, form: Record<string, string>, label: string): Promise<Response> {
+  // Codes, verifiers and refresh tokens are stored credentials: no proxy, no changed trust store (security H1).
+  checkTransport("stored");
   const started = performance.now();
   try {
-    const res = await fetch(url, {
+    const res = await credentialedFetch(url, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": `lin/${VERSION}`, accept: "application/json" },
       body: new URLSearchParams(form),
       signal: AbortSignal.timeout(15_000),
-    });
+    }, "stored");
     debugLine(`oauth ${label} → HTTP ${res.status} in ${Math.round(performance.now() - started)} ms`);
     return res;
   } catch (e) {

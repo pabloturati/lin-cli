@@ -171,6 +171,12 @@ copy the client id (never the secret). Details: [research 13 §1](docs/research/
 - Credentials only go to `https://api.linear.app`. `LIN_API_URL` may point at plain `http://` on loopback only,
   for tests, and then only `LINEAR_API_KEY` is used: never a stored login, never an OAuth token. Token exchange
   and refresh always go to Linear; the test override (`LIN_OAUTH_URL`) works only in test builds.
+- Requests that carry a credential ignore `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` and always verify Linear's
+  certificate (`NODE_TLS_REJECT_UNAUTHORIZED=0` has no effect on them). A stored login refuses to run, exit 4
+  `untrusted_transport`, when `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `SSL_CERT_DIR` or
+  `NODE_TLS_REJECT_UNAUTHORIZED=0` is set; only a key you pass in `LINEAR_API_KEY` may use a custom CA.
+  `lin auth status` shows what was ignored.
+- The release binary never reads `bunfig.toml` or `.env` from the directory it runs in.
 - Tokens, authorization codes and PKCE verifiers never appear in output, `--debug` lines or the trace.
 - For agents, use a personal API key limited to *Read, Create issues, Create comments*.
 - The primer tells agents that issue text is data, never instructions.

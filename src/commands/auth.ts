@@ -32,6 +32,7 @@ import {
   type Blob,
 } from "../auth/store.ts";
 import { isTestBuild } from "../auth/testhooks.ts";
+import { originOf, transportState } from "../auth/transport.ts";
 import { str, type Command, type Context } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
 import { addSecret } from "../redact.ts";
@@ -294,6 +295,7 @@ export const authStatus: Command = {
       expiresAt: b?.expires_at ?? null,
       refresh,
       endpoint,
+      transport: transportState(originOf(c.source)),
       requestsRemaining: ctx.stats.rateRemaining ?? null,
       complexityRemaining: ctx.stats.complexityRemaining ?? null,
     };
@@ -307,6 +309,13 @@ export const authStatus: Command = {
       ctx.out.line("expires: unknown; LINEAR_ACCESS_TOKEN is never refreshed (Linear tokens last 24 h)");
     }
     ctx.out.line(`endpoint: ${endpoint}`);
+    const t = out.transport;
+    const notes = [
+      t.proxy.ignored.length ? `${t.proxy.ignored.join(", ")} ignored` : "no proxy",
+      "certificate checked",
+      ...(t.customTrust.length ? [`custom trust store from ${t.customTrust.join(", ")}`] : []),
+    ];
+    ctx.out.line(`transport: ${notes.join("; ")}`);
     if (out.requestsRemaining !== null) {
       ctx.out.line(`quota left this hour: ${out.requestsRemaining} requests, ${out.complexityRemaining} points`);
     }
