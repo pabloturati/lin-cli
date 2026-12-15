@@ -14,7 +14,7 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { VERSION } from "../version.ts";
 import { agentsDir, claudeDir, codexHome, opencodeDir } from "../paths.ts";
 import {
@@ -241,6 +241,12 @@ function removeBlock(text: string): string {
 
 // ---- planning ----
 
+/** The `linear-cli` directory a file of ours sits in (removed once empty), if any. */
+function ownRoot(path: string): string | undefined {
+  for (let d = dirname(path); d !== dirname(d); d = dirname(d)) if (basename(d) === SKILL_ID) return d;
+  return undefined;
+}
+
 function group(list: Action[]): Map<string, Action[]> {
   const m = new Map<string, Action[]>();
   for (const a of list) m.set(a.path, [...(m.get(a.path) ?? []), a]);
@@ -291,7 +297,7 @@ export function plan(o: InstallOptions, uninstall: boolean): FileResult[] {
   if (rec) {
     // Owned files an earlier install wrote that this one no longer wants (e.g. --no-hooks): remove them.
     const paths = new Set(wanted.map((a) => a.path));
-    for (const p of Object.keys(rec.owned)) if (!paths.has(p)) wanted.push({ kind: "owned", path: p, content: "" });
+    for (const p of Object.keys(rec.owned)) if (!paths.has(p)) wanted.push({ kind: "owned", path: p, content: "", root: ownRoot(p) });
     if (uninstall) {
       const has = (p: string, k: Action["kind"]) => wanted.some((a) => a.path === p && a.kind === k);
       for (const p of rec.shared) {
