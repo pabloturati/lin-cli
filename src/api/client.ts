@@ -1,5 +1,6 @@
 import type { DocumentTypeDecoration } from "@graphql-typed-document-node/core";
 import { loadCredentials, refreshAfter401, type Credentials } from "../auth/credentials.ts";
+import { checkTransport, credentialedFetch, originOf } from "../auth/transport.ts";
 import { EXIT, LinError } from "../errors.ts";
 import { redact } from "../redact.ts";
 import type { Stats } from "../trace.ts";
@@ -160,15 +161,18 @@ export class LinearClient {
     this.stats.requests++;
     this.stats.bytesSent += Buffer.byteLength(body);
 
+    // No proxy, certificate checks pinned on; a stored login refuses a changed trust store (security H1).
+    const origin = originOf(this.creds.source);
+    checkTransport(origin);
     const started = performance.now();
     let res: Response;
     try {
-      res = await fetch(endpoint, {
+      res = await credentialedFetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json", authorization, "user-agent": `lin/${VERSION}` },
         body,
         signal: AbortSignal.timeout(this.timeoutMs),
-      });
+      }, origin);
     } catch (e) {
       throw networkError(e, this.timeoutMs);
     }

@@ -283,6 +283,29 @@ describe("auth login --start / --complete (agents, SSH)", () => {
     expect(JSON.parse(r.stderr).error.code).toBe("oauth_state_mismatch");
     expect(mock.oauth.log.token).toHaveLength(0);
   });
+
+  test("login CSRF: a URL without state, a bare code without --session, or another address are refused (security M5)", async () => {
+    const out = JSON.parse((await lin(["auth", "login", "--start", "--json"])).stdout);
+    const redirect = new URL(await approve(out.url));
+    const noState = new URL(redirect.href);
+    noState.searchParams.delete("state");
+    const a = await lin(["auth", "login", "--complete", noState.href, "--json"]);
+    expect(a.exit).toBe(4);
+    expect(JSON.parse(a.stderr).error.code).toBe("oauth_state_mismatch");
+
+    const b = await lin(["auth", "login", "--complete", redirect.searchParams.get("code")!, "--json"]);
+    expect(b.exit).toBe(2);
+    expect(JSON.parse(b.stderr).error.message).toContain("--session");
+
+    const elsewhere = new URL(redirect.href);
+    elsewhere.pathname = "/other";
+    const c = await lin(["auth", "login", "--complete", elsewhere.href, "--json"]);
+    expect(c.exit).toBe(4);
+    expect(mock.oauth.log.token).toHaveLength(0);
+
+    // The pending login survived all three, and the real URL still completes it.
+    expect((await lin(["auth", "login", "--complete", redirect.href])).exit).toBe(0);
+  });
 });
 
 describe("refresh", () => {
@@ -414,6 +437,27 @@ describe("auth status and logout", () => {
     expect(JSON.parse(r.stdout)).toMatchObject({ removed: true, revoked: false });
     expect(JSON.parse(r.stderr).error).toMatchObject({ code: "revoke_failed", exit: 8, revoked: false });
     expect(existsSync(storeFile())).toBe(false);
+  });
+
+  test("logout also revokes a newer pair that only the recovery file holds (security L2)", async () => {
+    const pair = seedLogin(3600);
+    const newer = mock.oauth.seed(SCOPES.join(","), 3600);
+    const recovery = join(dir, "state", "recovery-test");
+    mkdirSync(recovery, { recursive: true, mode: 0o700 });
+    writeFileSync(join(recovery, "default.json"), JSON.stringify({ ...stored(), access_token: newer.access, refresh_token: newer.refresh }), { mode: 0o600 });
+    const r = await lin(["auth", "logout", "--json"]);
+    expect(r.exit).toBe(0);
+    expect(mock.oauth.log.revoke.map((x) => x.token)).toEqual([newer.refresh, newer.access, pair.refresh, pair.access]);
+    expect(existsSync(join(recovery, "default.json"))).toBe(false);
+  });
+
+  test("a LIN_PROFILE that could name a path is refused before any file is touched (security L1)", async () => {
+    for (const bad of ["../../../../tmp/x", ".hidden", "a/b"]) {
+      const r = await lin(["issue", "list", "--json"], { env: { LIN_PROFILE: bad } });
+      expect(r.exit).toBe(2);
+      expect(JSON.parse(r.stderr).error.message).toContain("LIN_PROFILE");
+    }
+    expect(existsSync(join(dir, "state", "locks"))).toBe(false);
   });
 
   test("--local-only skips the revoke", async () => {

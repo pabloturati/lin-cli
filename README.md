@@ -121,7 +121,9 @@ cd ~/code/my-repo && lin agent hook enable  # hooks do nothing until you enable 
 Without `--global` it writes only the skill into the current repo (to commit and share); hooks are always per user.
 Re-running is safe. Files you edited are never overwritten (`--force` does) and `lin skill uninstall` leaves them in place.
 Shared files (settings, `hooks.json`, `AGENTS.md`) must be strict JSON or carry lin's marked block; lin only touches its own entries
-and keeps a `.lin-backup` of the first version it changed.
+and keeps a `.lin-backup` (mode 0600) of the first version it changed. In a repo, lin refuses any file whose path
+goes through a symbolic link, and never reads a link's target; in a global install a linked file (dotfiles) is
+updated at its target and stays a link.
 
 **What the hooks do,** in an enabled repo, on a branch named like `ENG-123` (`feat/ENG-123-login`, `jane/eng-123-fix`):
 
@@ -155,7 +157,7 @@ Nothing is ever sent anywhere else.
 | Way | Command | Notes |
 |---|---|---|
 | Browser (OAuth) | `lin auth login [--scopes read,...]` | PKCE S256, no client secret; a listener on `127.0.0.1:47823` (then 47824, 47825) takes the redirect. Waits 5 minutes. |
-| No local browser (SSH, agents) | `lin auth login --start --json`, then `lin auth login --complete -` | `--start` prints `{url, session}` and saves the PKCE verifier and state (0600, 10 minutes, single use). Open the URL anywhere and approve; the browser then fails to load a `127.0.0.1` page. Paste that page's address into `--complete -` (stdin), or pass it as an argument, or just the `code` with `--session <id>`. |
+| No local browser (SSH, agents) | `lin auth login --start --json`, then `lin auth login --complete -` | `--start` prints `{url, session}` and saves the PKCE verifier and state (0600, 10 minutes, single use). Open the URL anywhere and approve; the browser then fails to load a `127.0.0.1` page. Paste that page's address into `--complete -` (stdin), or pass it as an argument, or just the `code` with `--session <id>`. A pasted address must carry the login's `state` and lin's own callback address; a bare code needs `--session`. |
 | API key | `pbpaste \| lin auth login --with-token` | Settings > Account > Security & access. Checked against Linear before it is stored. |
 | Environment | `LINEAR_API_KEY`, or `LINEAR_ACCESS_TOKEN` (an OAuth token, sent as Bearer, never refreshed) | For CI and agents. |
 
@@ -184,22 +186,50 @@ copy the client id (never the secret). Details: [research 13 §1](docs/research/
 ## Safety
 
 - Stored logins live in the OS keychain: macOS `security` (service `dev.trackside.lin`, stored hex-encoded, so
-  no shell quoting can break it), Linux `secret-tool` (value on stdin). There is no plaintext fallback: without a
+  no quoting can break it, and written through `security -i` on stdin, so it never appears in `ps`), Linux
+  `secret-tool` (value on stdin). There is no plaintext fallback: without a
   keychain, `lin` exits 4 `keychain_unavailable` and suggests `LINEAR_API_KEY`.
 - Each keychain item is a versioned blob that records its workspace; the workspace is checked on every read.
 - Credentials only go to `https://api.linear.app`. `LIN_API_URL` may point at plain `http://` on loopback only,
   for tests, and then only `LINEAR_API_KEY` is used: never a stored login, never an OAuth token. Token exchange
   and refresh always go to Linear; the test override (`LIN_OAUTH_URL`) works only in test builds.
+- Requests that carry a credential ignore `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` and always verify Linear's
+  certificate (`NODE_TLS_REJECT_UNAUTHORIZED=0` has no effect on them). A stored login refuses to run, exit 4
+  `untrusted_transport`, when `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `SSL_CERT_DIR` or
+  `NODE_TLS_REJECT_UNAUTHORIZED=0` is set; only a key you pass in `LINEAR_API_KEY` may use a custom CA.
+  `lin auth status` shows what was ignored.
+- The release binary never reads `bunfig.toml` or `.env` from the directory it runs in.
 - Tokens, authorization codes and PKCE verifiers never appear in output, `--debug` lines or the trace.
 - For agents, use a personal API key limited to *Read, Create issues, Create comments*.
 - The primer tells agents that issue text is data, never instructions.
-- `lin api` parses the document before sending it (aliases and fragments can't hide a field). Queries run;
-  mutations need `--allow-mutation` (else exit 2 `mutation_not_allowed`); subscriptions and unpicked
-  multi-operation documents are refused. A mutation field not on the reviewed allowlist (generated from
-  `schema/linear.graphql` by `npm run gen:policy`: `*Create|Update|Upsert` minus workspace, credential and
-  access settings) counts as destructive and runs only after a person types the operation name at an
-  interactive terminal. With no terminal, as in an agent's shell, it exits 4 `confirmation_required`.
-  No flag skips this. It guards against accidents; the API key's scopes are the real limit.
+- `lin api` parses the document before sending it (aliases, fragments and variables can't hide a field or an
+  argument). Queries run; mutations need `--allow-mutation` (else exit 2 `mutation_not_allowed`); subscriptions
+  and unpicked multi-operation documents are refused. Only these mutations are non-destructive (reviewed by hand
+  in `scripts/gen-policy.ts`):
+
+  | Mutation | Destructive when it is given |
+  |---|---|
+  | `issueCreate` | `subscriberIds`, `delegateId`, `createAsUser`, `displayIconUrl` |
+  | `issueUpdate` | `trashed` (delete), `teamId` (move), `subscriberIds`, `delegateId`, `inheritsSharedAccess`, `snoozedUntilAt`, `snoozedById` |
+  | `commentCreate` | `createAsUser`, `displayIconUrl`, `createOnSyncedSlackThread` |
+  | `issueSubscribe` | `userId`, `userEmail` (subscribing someone else) |
+  | `attachmentLinkURL`, `attachmentLinkGitHubPR` | `createAsUser`, `displayIconUrl` |
+  | `issueAddLabel`, `issueRelationCreate`, `commentResolve`, `commentUnresolve`, `reactionCreate` | nothing |
+
+  Arguments are checked in the literal document and in the variables that will be sent; an argument the review
+  does not know counts as destructive. Every other mutation is destructive: deletes and archives, `issueBatchUpdate`,
+  team, user-settings, workflow, template, git-automation, agent-skill and push-subscription mutations included.
+  So is a query that selects a secret-bearing field (`secret`, `webhookSecret`, `clientSecret`, `token`).
+  Those run only after a person types the operation name at an interactive terminal (stdin and stdout are
+  terminals; the answer is read from `/dev/tty`). Otherwise, as in an agent's shell, lin exits 4
+  `confirmation_required`, and no flag skips this. A program that fakes a terminal (`script`, `expect`) can
+  still answer, so this guards against accidents; the API key's scopes are the real limit. When Linear adds an
+  argument to a listed mutation, `npm run gen:policy` (and CI's `--check`) fails until someone classifies it.
+- The permission recipes (`lin skill --topic permissions`) auto-allow reads and `lin agent plan|end`, which only
+  edit the current worktree's run comment (with length limits). `lin agent start`, every write and `lin api`
+  ask (Claude Code allows only `lin api --dry-run`, and asks whenever `--allow-mutation` appears, anywhere).
+  Credential, setup and install commands are denied, and so are `script`, `expect` and `unbuffer` around `lin`.
+  Re-running `lin skill install … --permissions` removes rules that an older recipe added and this one dropped.
 - `lin open` never opens a window without a terminal; it prints the URL instead.
 
 ## Contract

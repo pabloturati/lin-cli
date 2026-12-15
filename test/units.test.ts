@@ -185,7 +185,14 @@ describe("lin api policy", () => {
     const c = classify(
       'mutation { a: commentCreate(input: {}) { success } ... on Mutation { b: issueDelete(id: "x") { success } } ...F } fragment F on Mutation { teamDelete(id: "t") { success } ...F }',
     );
-    expect(c).toEqual({ kind: "mutation", name: undefined, fields: ["commentCreate", "issueDelete", "teamDelete"], destructive: ["issueDelete", "teamDelete"] });
+    expect(c).toEqual({
+      kind: "mutation",
+      name: undefined,
+      fields: ["commentCreate", "issueDelete", "teamDelete"],
+      destructive: ["issueDelete", "teamDelete"],
+      destructiveArgs: [],
+      sensitive: [],
+    });
   });
   test("queries, introspection and @skip", () => {
     expect(classify("{ __schema { queryType { name } } viewer { id } }")).toMatchObject({ kind: "query", destructive: [] });
@@ -200,7 +207,7 @@ describe("lin api policy", () => {
   test("the allowlist fails closed", () => {
     expect(SAFE_MUTATIONS.has("issueCreate")).toBe(true);
     expect(SAFE_MUTATIONS.has("reactionCreate")).toBe(true);
-    for (const f of ["issueDelete", "issueArchive", "webhookCreate", "organizationUpdate", "apiKeyCreate", "userSuspend", "teamMembershipCreate"]) {
+    for (const f of ["issueDelete", "issueArchive", "webhookCreate", "organizationUpdate", "apiKeyCreate", "userSuspend", "teamMembershipCreate", "teamUpdate", "issueBatchUpdate"]) {
       expect(SAFE_MUTATIONS.has(f)).toBe(false);
     }
   });

@@ -1,24 +1,27 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
   closeSync,
   existsSync,
   fsyncSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmdirSync,
   statSync,
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { VERSION } from "../version.ts";
-import { agentsDir, claudeDir, codexHome, opencodeDir } from "../paths.ts";
+import { agentsDir, claudeDir, codexHome, home, opencodeDir } from "../paths.ts";
+import { stateDir } from "../state.ts";
 import {
-  CLAUDE_PERMISSIONS,
+  claudePermissions,
   claudeHooks,
   claudeHooksJson,
   claudePluginJson,
@@ -87,6 +90,54 @@ export interface FileResult {
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/**
+ * Symbolic links (security review v1, M3). A cloned repo can ship `AGENTS.md -> ~/.ssh/id_ed25519` or
+ * `.claude/skills -> ~/.ssh`: in a repo-scoped install every existing path component under the repo must be
+ * a real file or directory, and the parent must resolve inside the repo, or the file is refused (and never
+ * read). In a global install a linked file (a dotfiles repo) is read and written at its target, keeping the link.
+ * Returns the path to do I/O on, or why lin refuses.
+ */
+function linkCheck(path: string, o: InstallOptions): { io: string } | { refused: string } {
+  if (o.global) {
+    let st;
+    try {
+      st = lstatSync(path);
+    } catch {
+      return { io: path };
+    }
+    if (!st.isSymbolicLink()) return { io: path };
+    try {
+      return { io: realpathSync(path) };
+    } catch {
+      return { refused: "a symbolic link to nothing; lin won't replace it" };
+    }
+  }
+  const root = o.repo!;
+  const rel = relative(root, path);
+  if (rel.startsWith("..") || isAbsolute(rel)) return { refused: "outside the repo" };
+  let cur = root;
+  for (const part of rel.split(sep)) {
+    cur = join(cur, part);
+    let st;
+    try {
+      st = lstatSync(cur);
+    } catch {
+      break; // does not exist yet: lin creates real directories from here
+    }
+    if (st.isSymbolicLink()) return { refused: `${relative(root, cur)} is a symbolic link; lin doesn't write through links in a repo` };
+  }
+  try {
+    const realRoot = realpathSync(root);
+    let parent = dirname(path);
+    while (!existsSync(parent)) parent = dirname(parent);
+    const real = realpathSync(parent);
+    if (real !== realRoot && !real.startsWith(realRoot + sep)) return { refused: "resolves outside the repo" };
+  } catch {
+    return { refused: "could not resolve its directory" };
+  }
+  return { io: path };
+}
+
 function read(path: string): string | null {
   try {
     return readFileSync(path, "utf8");
@@ -96,6 +147,14 @@ function read(path: string): string | null {
 }
 
 // ---- what each harness gets ----
+
+/** The Claude Code recipe with lin's real state and cache dirs (`~/…`, or `//abs/…` outside home). */
+function claudeRules(): Record<string, string[]> {
+  const h = home();
+  const rulePath = (p: string) => (p === h ? "~" : p.startsWith(h + "/") ? `~${p.slice(h.length)}` : `/${p}`);
+  const cache = process.env.LIN_CACHE_DIR || join(process.env.XDG_CACHE_HOME || join(h, ".cache"), "lin");
+  return claudePermissions(rulePath(stateDir()), rulePath(cache));
+}
 
 function actions(o: InstallOptions, rec?: InstallRecord): Action[] {
   const hadShared = (p: string) => Boolean(rec?.shared.includes(p));
@@ -108,7 +167,7 @@ function actions(o: InstallOptions, rec?: InstallRecord): Action[] {
     const repo = o.repo!;
     if (o.harness === "claude-code") {
       out.push(...skillFiles(join(repo, ".claude", "skills", SKILL_ID)));
-      if (o.permissions) out.push({ kind: "permissions", path: join(repo, ".claude", "settings.local.json"), rules: CLAUDE_PERMISSIONS });
+      if (o.permissions) out.push({ kind: "permissions", path: join(repo, ".claude", "settings.local.json"), rules: claudeRules() });
     } else if (o.harness === "codex") {
       out.push(...skillFiles(join(repo, ".agents", "skills", SKILL_ID)));
       if (o.agentsMd) out.push({ kind: "marker", path: join(repo, "AGENTS.md"), block: markerBlock("codex"), create: true });
@@ -130,7 +189,7 @@ function actions(o: InstallOptions, rec?: InstallRecord): Action[] {
     if (o.hooksInSettings || hadShared(settings)) {
       out.push({ kind: "hooks-json", path: settings, hooks: o.hooks && o.hooksInSettings ? claudeHooks(o.lin!) : {} });
     }
-    if (o.permissions) out.push({ kind: "permissions", path: settings, rules: CLAUDE_PERMISSIONS });
+    if (o.permissions) out.push({ kind: "permissions", path: settings, rules: claudeRules() });
   } else if (o.harness === "codex") {
     out.push(...skillFiles(join(agentsDir(), "skills", SKILL_ID)));
     out.push({ kind: "marker", path: join(codexHome(), "AGENTS.md"), block: markerBlock("codex"), create: true });
@@ -163,6 +222,12 @@ function parseStrict(text: string | null, path: string): Record<string, any> {
     throw new Refusal(`not strict JSON (comments or trailing commas?), so lin won't touch it: ${(e as Error).message}`);
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new Refusal(`${path} is not a JSON object`);
+  // Rewriting would silently change a number JavaScript cannot hold exactly (security L7).
+  const unsafe = (x: unknown): boolean =>
+    typeof x === "number"
+      ? !Number.isFinite(x) || (Number.isInteger(x) && !Number.isSafeInteger(x))
+      : Boolean(x) && typeof x === "object" && Object.values(x as object).some(unsafe);
+  if (unsafe(v)) throw new Refusal("holds a number too large to rewrite exactly, so lin won't touch it");
   return v as Record<string, any>;
 }
 
@@ -280,9 +345,19 @@ function transformShared(path: string, before: string | null, acts: Action[], un
           const recorded = rec?.permissions?.path === path ? rec.permissions.added : {};
           obj = removePermissions(obj, recorded);
         } else {
+          // Rules an earlier install added that this recipe dropped (e.g. `Bash(lin api *)` in allow before
+          // security review v1 H3) come out first. What lin owns afterwards: still-wanted old adds plus new ones.
+          const recorded = rec?.permissions?.path === path ? rec.permissions.added : {};
+          const stale: Record<string, string[]> = {};
+          for (const [list, rules] of Object.entries(recorded)) stale[list] = rules.filter((r) => !(a.rules[list] ?? []).includes(r));
+          obj = removePermissions(obj, stale);
           const r = addPermissions(obj, a.rules);
           obj = r.obj;
-          added = r.added;
+          added = {};
+          for (const [list, rules] of Object.entries(a.rules)) {
+            const owned = rules.filter((x) => (recorded[list] ?? []).includes(x) || (r.added[list] ?? []).includes(x));
+            if (owned.length) added[list] = owned;
+          }
         }
       }
     }
@@ -310,8 +385,13 @@ export function plan(o: InstallOptions, uninstall: boolean): FileResult[] {
   }
   const results: FileResult[] = [];
   for (const [path, acts] of group(wanted)) {
-    const before = read(path);
     const first = acts[0]!;
+    const link = linkCheck(path, o);
+    if ("refused" in link) {
+      results.push({ path, before: null, after: null, action: "refused", reason: link.refused, kind: first.kind });
+      continue;
+    }
+    const before = read(link.io);
     if (first.kind === "owned") {
       const recorded = rec?.owned[path];
       const ours = before !== null && (sha(before) === recorded || (first.content !== "" && before === first.content));
@@ -353,8 +433,9 @@ export function plan(o: InstallOptions, uninstall: boolean): FileResult[] {
 
 function atomicWrite(path: string, content: string, mode: number) {
   mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.lin-${process.pid}.tmp`;
-  const fd = openSync(tmp, "w", mode);
+  // A fresh name, created exclusively: a planted file or link at the temp name is never written through.
+  const tmp = `${path}.lin-${process.pid}-${randomBytes(6).toString("hex")}.tmp`;
+  const fd = openSync(tmp, "wx", mode);
   try {
     writeSync(fd, content);
     fsyncSync(fd);
@@ -383,6 +464,14 @@ function removeEmptyDirs(from: string, root: string) {
 export function apply(o: InstallOptions, results: FileResult[], uninstall: boolean): FileResult[] {
   const key = installKey(o.harness, o.global ? "global" : o.repo!);
   for (const r of results) {
+    if (r.action !== "removed" && r.action !== "created" && r.action !== "updated") continue;
+    // Checked again right before writing: refuse a link that appeared since the plan (M3).
+    const link = linkCheck(r.path, o);
+    if ("refused" in link) {
+      r.action = "refused";
+      r.reason = link.refused;
+      continue;
+    }
     if (r.action === "removed") {
       try {
         unlinkSync(r.path);
@@ -392,22 +481,24 @@ export function apply(o: InstallOptions, results: FileResult[], uninstall: boole
       if (r.root) removeEmptyDirs(dirname(r.path), r.root);
       continue;
     }
-    if (r.action !== "created" && r.action !== "updated") continue;
+    // A global file that is a link (dotfiles) is written at its target, so the link stays.
+    const io = link.io;
     if (r.kind === "owned") {
-      atomicWrite(r.path, r.after!, 0o644);
+      atomicWrite(io, r.after!, 0o644);
       continue;
     }
     let after = r.after!;
-    const now = read(r.path);
+    const now = read(io);
     if (now !== r.before) {
       const again = plan(o, uninstall).find((x) => x.path === r.path);
       if (!again || again.action === "refused" || again.after === null) continue;
       after = again.after;
       r.added = again.added;
     }
-    const backup = r.path + ".lin-backup";
-    if (now !== null && !existsSync(backup)) atomicWrite(backup, now, statSync(r.path).mode & 0o777);
-    atomicWrite(r.path, after, now !== null ? statSync(r.path).mode & 0o777 : 0o644);
+    // The backup may hold secrets from the file (an "env" block in settings.json): owner-only (L7).
+    const backup = io + ".lin-backup";
+    if (now !== null && !existsSync(backup)) atomicWrite(backup, now, 0o600);
+    atomicWrite(io, after, now !== null ? statSync(io).mode & 0o777 : 0o644);
     // Uninstall that restores the file byte for byte: the backup has nothing left to offer.
     if (uninstall && read(backup) === after) unlinkSync(backup);
   }
@@ -424,13 +515,9 @@ export function apply(o: InstallOptions, results: FileResult[], uninstall: boole
       if (r.action === "created" || r.action === "updated" || r.action === "unchanged") owned[r.path] = sha(r.after);
     }
     const shared = results.filter((r) => r.kind !== "owned" && r.action !== "skipped").map((r) => r.path);
-    const permResult = results.find((r) => r.kind === "permissions" || (r.added && Object.keys(r.added).length));
-    let permissions = prev?.permissions;
-    if (permResult?.added) {
-      const merged: Record<string, string[]> = { ...(prev?.permissions?.added ?? {}) };
-      for (const [list, rules] of Object.entries(permResult.added)) merged[list] = [...new Set([...(merged[list] ?? []), ...rules])];
-      permissions = { path: permResult.path, added: merged };
-    }
+    // A permissions merge reports every rule lin owns in that file now (old adds still wanted, plus new ones).
+    const permResult = results.find((r) => r.added !== undefined && r.action !== "refused");
+    const permissions = permResult?.added ? { path: permResult.path, added: permResult.added } : prev?.permissions;
     m.installs[key] = {
       harness: o.harness,
       scope: o.global ? "global" : o.repo!,

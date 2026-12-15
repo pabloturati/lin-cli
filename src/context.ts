@@ -5,6 +5,7 @@ import { Cache, cacheScope } from "./cache.ts";
 import { usage } from "./errors.ts";
 import { debugState } from "./redact.ts";
 import { readPiped } from "./stdin.ts";
+import { escapeJsonControls, stripControls } from "./sanitize.ts";
 import type { Stats } from "./trace.ts";
 
 export type Options = NonNullable<ParseArgsConfig["options"]>;
@@ -62,14 +63,17 @@ export function parse(cmd: Command, argv: string[]): Parsed {
   }
 }
 
-/** Counts stdout bytes so the trace can report what the agent actually had to read. */
+/**
+ * Counts stdout bytes so the trace can report what the agent actually had to read. Text loses terminal
+ * control characters and JSON has them escaped (src/sanitize.ts), so Linear content can't drive the terminal.
+ */
 export class Output {
   bytes = 0;
   line(s = "") {
-    this.write(s + "\n");
+    this.write(stripControls(s) + "\n");
   }
-  json(v: unknown) {
-    this.line(JSON.stringify(v));
+  json(v: unknown, indent?: number) {
+    this.write(escapeJsonControls(JSON.stringify(v, null, indent)) + "\n");
   }
   write(s: string) {
     this.bytes += Buffer.byteLength(s);

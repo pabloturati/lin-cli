@@ -33,6 +33,7 @@ import {
   type Blob,
 } from "../auth/store.ts";
 import { isTestBuild } from "../auth/testhooks.ts";
+import { originOf, transportState } from "../auth/transport.ts";
 import { str, type Command, type Context } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
 import { addSecret } from "../redact.ts";
@@ -161,6 +162,7 @@ async function loginComplete(ctx: Context, value: string, sessionId: string | un
   let code: string | null = null;
   let state: string | null = null;
   let error: string | null = null;
+  let redirect: string | null = null;
   if (/^https?:\/\//i.test(input)) {
     let u: URL;
     try {
@@ -171,8 +173,20 @@ async function loginComplete(ctx: Context, value: string, sessionId: string | un
     code = u.searchParams.get("code");
     state = u.searchParams.get("state");
     error = u.searchParams.get("error");
+    redirect = `${u.origin}${u.pathname}`;
+    // Login CSRF (security review v1 M5): a pasted URL must carry the state of a login lin started.
+    if (!state) {
+      throw new LinError(
+        "oauth_state_mismatch",
+        EXIT.auth,
+        "the redirect URL has no state, so lin can't tell it belongs to a login it started",
+        "paste the full address the browser ended on, or run lin auth login --start again",
+      );
+    }
   } else if (/^[A-Za-z0-9._~-]{8,512}$/.test(input)) {
     code = input;
+    // A bare code has no state to check: a person must name the login it belongs to.
+    if (!sessionId) throw usage("a bare code needs --session <id> (from lin auth login --start)", "or paste the full redirect URL instead");
   } else {
     throw usage("--complete takes the URL from the browser's address bar, or the code from it");
   }
@@ -191,11 +205,11 @@ async function loginComplete(ctx: Context, value: string, sessionId: string | un
   } else {
     throw usage("several logins are pending", `add --session <id> (one of: ${pending.map((x) => x.id).join(", ")})`);
   }
-  if (!p || (state !== null && !sameSecret(p.state, state))) {
+  if (!p || (state !== null && !sameSecret(p.state, state)) || (redirect !== null && redirect !== p.redirect_uri)) {
     throw new LinError(
       "oauth_state_mismatch",
       EXIT.auth,
-      "the redirect URL does not belong to a login lin started (state mismatch)",
+      "the redirect URL does not belong to a login lin started (state or address mismatch)",
       "run lin auth login --start again and use the URL it prints",
     );
   }
@@ -297,6 +311,7 @@ export const authStatus: Command = {
       expiresAt: b?.expires_at ?? null,
       refresh,
       endpoint,
+      transport: transportState(originOf(c.source)),
       requestsRemaining: ctx.stats.rateRemaining ?? null,
       complexityRemaining: ctx.stats.complexityRemaining ?? null,
     };
@@ -310,6 +325,13 @@ export const authStatus: Command = {
       ctx.out.line("expires: unknown; LINEAR_ACCESS_TOKEN is never refreshed (Linear tokens last 24 h)");
     }
     ctx.out.line(`endpoint: ${endpoint}`);
+    const t = out.transport;
+    const notes = [
+      t.proxy.ignored.length ? `${t.proxy.ignored.join(", ")} ignored` : "no proxy",
+      "certificate checked",
+      ...(t.customTrust.length ? [`custom trust store from ${t.customTrust.join(", ")}`] : []),
+    ];
+    ctx.out.line(`transport: ${notes.join("; ")}`);
     if (out.requestsRemaining !== null) {
       ctx.out.line(`quota left this hour: ${out.requestsRemaining} requests, ${out.complexityRemaining} points`);
     }
@@ -343,8 +365,15 @@ API keys cannot be revoked by lin: delete them in Settings > Account > Security 
     const result = await withLock(lockName(profile), async () => {
       const cur = read();
       const raw = store.get(profile);
-      if (!cur && raw === null) return { removed: false, type: null, revoked: null };
+      // A failed persist leaves the newest pair only in the recovery file: revoke that one too (security L2).
+      const rec = readRecovery(profile);
+      if (!cur && raw === null && !rec) return { removed: false, type: null, revoked: null };
       let revoked: boolean | null = null;
+      if (rec && !localOnly && (cur?.type !== "oauth" || rec.refresh_token !== cur.refresh_token)) {
+        const r = await revokeToken(rec.refresh_token, "refresh_token", rec.client_id);
+        const a = await revokeToken(rec.access_token, "access_token", rec.client_id);
+        revoked = r && a;
+      }
       if (cur && cur.type !== "api_key") {
         // Tombstone first: a refresh racing this logout must never write the pair back.
         const tomb: Blob = {
@@ -365,7 +394,7 @@ API keys cannot be revoked by lin: delete them in Settings > Account > Security 
         if (!localOnly) {
           const r = cur.refresh_token ? await revokeToken(cur.refresh_token, "refresh_token", cur.client_id) : true;
           const a = cur.access_token ? await revokeToken(cur.access_token, "access_token", cur.client_id) : true;
-          revoked = r && a;
+          revoked = (revoked ?? true) && r && a;
         }
       }
       store.delete(profile);

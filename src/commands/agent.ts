@@ -19,10 +19,33 @@ import { clearRun, getRun, updateRun, type Run } from "../state.ts";
 
 const DRY_RUN = { "dry-run": { type: "boolean" } } as const;
 
+/**
+ * Limits on what an agent can put in the run comment (security review v1 H3: the recipes auto-allow plan and
+ * end, which only ever edit this worktree's run comment, so they stay a small channel).
+ */
+export const LIMITS = { steps: 12, step: 200, agent: 60, summary: 4000, error: 1000 };
+
+function capped(flag: string, value: string, max: number): string {
+  if (value.length > max) throw usage(`${flag} is ${value.length} characters; at most ${max}`, "shorten it");
+  return value;
+}
+
 function parsePlan(raw: string[]): { text: string; done: boolean }[] {
   const steps = raw.flatMap((r) => r.split(";")).map((s) => s.trim()).filter(Boolean);
-  if (steps.length > 12) throw usage("a plan has at most 12 steps");
-  return steps.map((text) => ({ text, done: false }));
+  if (steps.length > LIMITS.steps) throw usage(`a plan has at most ${LIMITS.steps} steps`);
+  return steps.map((text) => ({ text: capped("a plan step", text, LIMITS.step), done: false }));
+}
+
+/** A pull request link: an https URL, nothing else. */
+function prUrl(raw: string): string {
+  let u: URL | undefined;
+  try {
+    u = new URL(raw);
+  } catch {
+    // handled below
+  }
+  if (!u || u.protocol !== "https:" || /\s/.test(raw) || raw.length > 500) throw usage("--pr must be an https:// URL");
+  return u.href;
 }
 
 function noRun(): LinError {
@@ -85,6 +108,7 @@ Flags:
     const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
     const planArg = str(args.values.plan);
     const agentArg = str(args.values.agent);
+    if (agentArg) capped("--agent", agentArg, LIMITS.agent);
     const plan = planArg ? parsePlan([planArg]) : undefined;
     const key = worktreeKey();
     let reused = false;
@@ -176,7 +200,7 @@ export const agentEnd: Command = {
   lin agent end --error "Could not reproduce on main"
 
 Flags:
-  --summary <md>|-   what was done (ticks every step)
+  --summary <md>|-   what was done (ticks every step; at most 4000 characters)
   --error <text>     why the run stopped
   --pr <url>         link a pull request
   --dry-run          print the final comment; change nothing
@@ -186,7 +210,10 @@ Only end finishes a run: when the harness session closes, hooks mark it Paused i
     const summary = await ctx.text(str(args.values.summary), "--summary");
     const error = str(args.values.error);
     if (!summary === !error) throw usage("pass exactly one of --summary or --error");
-    const pr = str(args.values.pr);
+    if (summary) capped("--summary", summary, LIMITS.summary);
+    if (error) capped("--error", error, LIMITS.error);
+    const rawPr = str(args.values.pr);
+    const pr = rawPr ? prUrl(rawPr) : undefined;
     const key = worktreeKey();
     const final: Final = summary ? { kind: "done", summary } : { kind: "failed", error: error! };
     const applied = change(

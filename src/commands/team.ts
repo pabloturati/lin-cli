@@ -20,7 +20,10 @@ At most 50 labels and 50 members are shown; "(more not shown)" says when there a
     if (rest.length) throw usage(`unexpected argument: ${rest[0]}`);
     if (!key) {
       const d = await ctx.client.request(TEAMS);
-      for (const t of d.teams.nodes) ctx.out.line(ctx.json ? JSON.stringify(t) : `${t.key}  ${t.name}`);
+      for (const t of d.teams.nodes) {
+        if (ctx.json) ctx.out.json(t);
+        else ctx.out.line(`${t.key}  ${t.name}`);
+      }
       return;
     }
     const d = await ctx.client.request(TEAM_DETAIL, { key });

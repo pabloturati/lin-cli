@@ -6,8 +6,8 @@ import { testEnv } from "./testhooks.ts";
 
 /**
  * OS secret storage. One string per account under the service `dev.trackside.lin`:
- * - macOS: /usr/bin/security, the value passed as hex (-X), so no quoting can break it.
- *   Known limit (documented in the proposal): the hex value is briefly visible to same-user `ps`.
+ * - macOS: /usr/bin/security. Writes go through `security -i` on stdin (never argv), the value as `v1:` + hex,
+ *   so no quoting can break it and no local account can read it from `ps`.
  * - Linux: secret-tool (libsecret). The value goes on stdin with no trailing newline, never in argv.
  * - Tests: a directory of 0600 files, only reachable in a test build (see store.ts).
  * There is no plaintext fallback: without a keychain, use LINEAR_API_KEY.
@@ -32,30 +32,46 @@ export const unavailable = (why: string) =>
 
 // ---- macOS ----
 
-const SECURITY = "/usr/bin/security";
+/** `security -i` reads 4 KB lines and runs an overflow as a new command, so stay well below (review 03 B1). */
+export const MAX_SECURITY_LINE = 3500;
 
-export const macKeychain: SecretBackend = {
-  name: "macOS keychain",
-  get(account) {
-    checkName(account);
-    const r = spawnSync(SECURITY, ["find-generic-password", "-s", SERVICE, "-a", account, "-w"], { encoding: "utf8" });
-    if (r.error) throw unavailable("cannot run /usr/bin/security");
-    if (r.status !== 0) return null;
-    return decode(r.stdout.replace(/\n$/, ""));
-  },
-  set(account, secret) {
-    checkName(account);
-    const hex = Buffer.from(encode(secret), "utf8").toString("hex");
-    const args = ["add-generic-password", "-U", "-s", SERVICE, "-a", account, "-X", hex];
-    const r = spawnSync(SECURITY, args, { encoding: "utf8" });
-    if (r.status !== 0) throw new LinError("persist_failed", EXIT.auth, "could not write to the macOS keychain");
-  },
-  delete(account) {
-    checkName(account);
-    const r = spawnSync(SECURITY, ["delete-generic-password", "-s", SERVICE, "-a", account], { encoding: "utf8" });
-    return r.status === 0;
-  },
-};
+/**
+ * The write goes to `security -i` as a command on stdin, so the secret is never in argv, where `ps` shows it
+ * to every local account on macOS (security review v1, M4). The stored value is `v1:` + hex: only
+ * `[v1:0-9a-f]`, so `security`'s own tokenizer has nothing to unquote and no option to inject, and the item is
+ * byte for byte what the earlier `-X <hex>` form stored. A line over MAX_SECURITY_LINE is an error, never
+ * truncated. `security`'s stderr and stdout are never shown.
+ */
+export function macKeychainAt(bin: string): SecretBackend {
+  return {
+    name: "macOS keychain",
+    get(account) {
+      checkName(account);
+      const r = spawnSync(bin, ["find-generic-password", "-s", SERVICE, "-a", account, "-w"], { encoding: "utf8" });
+      if (r.error) throw unavailable(`cannot run ${bin}`);
+      if (r.status !== 0) return null;
+      return decode(r.stdout.replace(/\n$/, ""));
+    },
+    set(account, secret) {
+      checkName(account);
+      const value = encode(secret);
+      const line = `add-generic-password -U -s ${SERVICE} -a ${account} -w ${value}\n`;
+      if (!/^v1:[0-9a-f]*$/.test(value) || Buffer.byteLength(line) > MAX_SECURITY_LINE) {
+        throw new LinError("persist_failed", EXIT.auth, "the login is too large for the macOS keychain's command line");
+      }
+      const r = spawnSync(bin, ["-i"], { input: line, encoding: "utf8" });
+      if (r.error) throw unavailable(`cannot run ${bin}`);
+      if (r.status !== 0) throw new LinError("persist_failed", EXIT.auth, "could not write to the macOS keychain");
+    },
+    delete(account) {
+      checkName(account);
+      const r = spawnSync(bin, ["delete-generic-password", "-s", SERVICE, "-a", account], { encoding: "utf8" });
+      return r.status === 0;
+    },
+  };
+}
+
+export const macKeychain: SecretBackend = macKeychainAt("/usr/bin/security");
 
 // ---- Linux (libsecret) ----
 

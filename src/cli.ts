@@ -10,6 +10,7 @@ import { GLOBAL_OPTIONS, makeContext, Output, parse, type Command } from "./cont
 import { EXIT, LinError, usage } from "./errors.ts";
 import { redact } from "./redact.ts";
 import { newStats, type ArgvShape } from "./trace.ts";
+import { escapeJsonControls, stripControls } from "./sanitize.ts";
 import { VERSION, versionInfo } from "./version.ts";
 
 export const COMMANDS: Command[] = [
@@ -164,10 +165,10 @@ export const lastRunStats = () => lastStats;
 
 function report(err: LinError, json: boolean) {
   if (json) {
-    process.stderr.write(redact(JSON.stringify(err.toJSON())) + "\n");
+    process.stderr.write(escapeJsonControls(redact(JSON.stringify(err.toJSON()))) + "\n");
     return;
   }
   const lines = [`error[${err.code}]: ${err.message}`];
   if (err.hint) lines.push(err.hint.startsWith("try:") ? err.hint : `hint: ${err.hint}`);
-  process.stderr.write(redact(lines.join("\n")) + "\n");
+  process.stderr.write(stripControls(redact(lines.join("\n"))) + "\n");
 }

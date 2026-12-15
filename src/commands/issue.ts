@@ -21,6 +21,7 @@ import type { IssueCreateInput, IssueFilter, IssueRelationCreateInput, IssueUpda
 import { calendarDate, isUuid, priorities, priority, since, teamKeyOf } from "../refs.ts";
 import { ListNames } from "../list-names.ts";
 import { STATE_KEYWORDS } from "../resolve.ts";
+import { stripControls } from "../sanitize.ts";
 import { Teams, type TeamInfo } from "../team-info.ts";
 
 const MAX_LIMIT = 250;
@@ -732,6 +733,13 @@ async function writeGroups(
 // ---------------------------------------------------------------------------------------------------------
 // issue start
 
+/** The branch name comes from Linear: suggest a command only when it is plainly safe to paste (security L5). */
+export function switchHint(branchName: string): string {
+  return /^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$/.test(branchName)
+    ? `switch by hand: git switch -c ${branchName}`
+    : "Linear's branch name for it is not usable as a git branch; create one by hand";
+}
+
 export const issueStart: Command = {
   id: "issue.start",
   path: ["issue", "start"],
@@ -771,7 +779,7 @@ Flags:
           "partial_failure",
           EXIT.partial,
           `${issue.identifier} was started, but the checkout failed: ${(e as Error).message}`,
-          `switch by hand: git switch -c ${issue.branchName}`,
+          switchHint(issue.branchName),
           { results: [{ step: "start", status: "ok" }, { step: "checkout", status: "failed" }] },
         );
       }
@@ -783,7 +791,7 @@ Flags:
       });
       return;
     }
-    process.stderr.write(`${issue.identifier} → ${issue.state?.name ?? "started"}, assigned to you\n`);
+    process.stderr.write(stripControls(`${issue.identifier} → ${issue.state?.name ?? "started"}, assigned to you`) + "\n");
     ctx.out.line(issue.branchName);
   },
 };

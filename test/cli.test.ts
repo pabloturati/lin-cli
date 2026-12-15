@@ -237,10 +237,35 @@ describe("api", () => {
   test("a destructive field inside a fragment is found", async () => {
     const doc = 'mutation M { ...F } fragment F on Mutation { ... on Mutation { issueArchive(id: "x") { success } } }';
     const dry = await lin(["api", doc, "--dry-run"]);
-    expect(JSON.parse(dry.stdout)).toEqual({ dryRun: true, operation: "M", kind: "mutation", fields: ["issueArchive"], destructive: ["issueArchive"] });
+    expect(JSON.parse(dry.stdout)).toEqual({
+      dryRun: true,
+      operation: "M",
+      kind: "mutation",
+      fields: ["issueArchive"],
+      destructive: ["issueArchive"],
+      destructiveArgs: [],
+      sensitive: [],
+    });
     const r = await lin(["api", doc, "--allow-mutation"]);
     expect(r.exit).toBe(4);
     expect(r.stderr).toContain("error[confirmation_required]");
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("an allowed mutation with a destructive argument in the variables: exit 4, nothing sent (security H2)", async () => {
+    const doc = 'mutation Trash($i: IssueUpdateInput!) { issueUpdate(id: "ENG-1", input: $i) { success } }';
+    const dry = await lin(["api", doc, "--vars-json", '{"i": {"trashed": true}}', "--dry-run"]);
+    expect(JSON.parse(dry.stdout)).toMatchObject({ destructive: ["issueUpdate"], destructiveArgs: ["issueUpdate: input.trashed"] });
+    const r = await lin(["api", doc, "--vars-json", '{"i": {"trashed": true}}', "--allow-mutation", "--json"]);
+    expect(r.exit).toBe(4);
+    expect(err(r)).toMatchObject({ code: "confirmation_required", destructiveArgs: ["issueUpdate: input.trashed"] });
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("a query selecting a secret field needs a person: exit 4, nothing sent (security M7)", async () => {
+    const r = await lin(["api", "{ webhooks { nodes { url secret } } }", "--json"]);
+    expect(r.exit).toBe(4);
+    expect(err(r)).toMatchObject({ code: "confirmation_required", sensitive: ["secret"] });
     expect(mock.requests).toHaveLength(0);
   });
 
@@ -332,6 +357,25 @@ describe("agent runs (comment mode)", () => {
     expect(createCount).toBe(1);
     // The run is over, so plan has nothing to update.
     expect((await lin(["agent", "plan", "--done", "1"])).exit).toBe(2);
+  });
+
+  test("plan and end only edit this worktree's run comment, within limits (security H3)", async () => {
+    // No run here: plan and end post nothing anywhere.
+    expect((await lin(["agent", "plan", "--note", "x"])).exit).toBe(2);
+    expect((await lin(["agent", "end", "--summary", "x"])).exit).toBe(2);
+    expect(mock.requests).toHaveLength(0);
+
+    expect((await lin(["agent", "start", "ENG-1"])).exit).toBe(0);
+    const id = mock.requests.find((q) => q.operation === "CommentCreate")!.variables.input.id;
+    mock.requests.length = 0;
+    expect((await lin(["agent", "plan", "--note", "n"])).exit).toBe(0);
+    expect(mock.requests.map((q) => [q.operation, q.variables.id])).toEqual([["CommentUpdate", id]]);
+
+    expect((await lin(["agent", "plan", "x".repeat(201)])).exit).toBe(2);
+    expect((await lin(["agent", "end", "--summary", "s".repeat(4001)])).exit).toBe(2);
+    expect((await lin(["agent", "end", "--error", "e".repeat(1001)])).exit).toBe(2);
+    expect((await lin(["agent", "end", "--summary", "ok", "--pr", "javascript:alert(1)"])).exit).toBe(2);
+    expect(mock.requests).toHaveLength(1);
   });
 });
 

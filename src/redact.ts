@@ -25,11 +25,18 @@ export const SECRET_PATTERNS: [RegExp, string][] = [
   [/\b(password|passwd|pwd|secret|token|api[_-]?key)(\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi, "$1$2[redacted]"],
 ];
 
+/** Pattern-only scrubbing: anything shaped like a credential (security review v1 L10, code review v1 M14). */
+export function scrubSecrets(text: string): string {
+  let out = text;
+  for (const [p, to] of SECRET_PATTERNS) out = out.replace(p, to);
+  return out;
+}
+
+/** Values this process registered with addSecret, then every pattern. */
 export function redact(text: string): string {
   let out = text;
   for (const s of secrets) if (out.includes(s)) out = out.split(s).join("[redacted]");
-  for (const [p, to] of SECRET_PATTERNS) out = out.replace(p, to);
-  return out;
+  return scrubSecrets(out);
 }
 
 /** --debug lines go to stderr, redacted. Set once per run by makeContext. */
