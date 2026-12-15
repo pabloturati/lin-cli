@@ -1,6 +1,6 @@
 # 02 — Benchmark proposal v2: `lin` vs Linear's official MCP server
 
-Status: **proposal v2**, 2026-12-12. It replaces v1 (git `d626b94`). Inputs: the methodology review [R04, cited as R04 #n], the cross-proposal review [R05], the product review [R02], research [05], [08] and [10], and D1.
+Status: **proposal v2**, 2026-12-12. It replaces v1 (git `c26553a`). Inputs: the methodology review [R04, cited as R04 #n], the cross-proposal review [R05], the product review [R02], research [05], [08] and [10], and D1.
 
 **Pitch.** A small, pre-registered, state-graded study: 36 tasks × 6 trials, three confirmatory arms, plus a separately reported "all schemas upfront" arm. We publish the harness and raw data, and we report where Linear's MCP wins.
 
