@@ -1,0 +1,27 @@
+# Build plan: from proof of concept to v1
+
+Started 2026-12-15. Source of truth for scope: `proposal/01-cli-proposal.md` §3 (command set), as narrowed by `DECISIONS.md`.
+Research for this phase: `research/11-schema-notes.md`, `12-harness-integration.md`, `13-implementation-notes.md`.
+
+## Ground rules
+
+- Commit early and often. Pablo is the only author: no co-author trailers.
+- Every milestone keeps `npx tsc --noEmit` and `npx bun test` green and adds tests against the fake server (`test/mock-linear.ts`).
+- Live checks touch only the test issue **MYP-13** (team MYP). No new issues unless a milestone needs one, and then title it "lin test … (safe to delete)".
+- Nothing is pushed. There is no remote.
+- Benchmark spend stays on hold.
+
+## Milestones
+
+| # | Milestone | Owner | Status |
+|---|---|---|---|
+| F | Foundation: cache, retries, global flags, versioned build | lead | done (d48a8e7) |
+| R | Research wave: schema, harness integration, OAuth/codegen/api policy | 3 agents | running |
+| M2 | Issue completeness: labels, project, cycle, milestone, estimate, due, parent, relations, `--search`, `--fields`, multi-ref update (`issueBatchUpdate`), `issue start` (+ `--checkout`), `@branch` refs | Opus | planned |
+| M3 | `lin api` (parsed query policy, destructive-mutation guard) and `lin open` | Opus | planned |
+| M4 | Browser login: OAuth PKCE on loopback, refresh with lock, logout with revoke; Linux `secret-tool` | Opus | planned |
+| M5 | Harness integration: `lin skill install`, `lin agent hook`, phase plan from hooks; update `skills/linear` with a `lin` section | Opus | planned |
+| M6 | Contract and packaging: `schemas/v1`, help-length and primer-size checks, CI workflow, release script, Homebrew formula draft | Sonnet | planned |
+| M7 | Independent review (security + code), fixes, live end-to-end run on MYP-13, rerun the MCP comparison | Opus | planned |
+
+Native agent sessions (mode A) stay out until there is a registered agent app and the webhook spike has run.
