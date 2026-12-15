@@ -161,6 +161,7 @@ async function loginComplete(ctx: Context, value: string, sessionId: string | un
   let code: string | null = null;
   let state: string | null = null;
   let error: string | null = null;
+  let redirect: string | null = null;
   if (/^https?:\/\//i.test(input)) {
     let u: URL;
     try {
@@ -171,8 +172,20 @@ async function loginComplete(ctx: Context, value: string, sessionId: string | un
     code = u.searchParams.get("code");
     state = u.searchParams.get("state");
     error = u.searchParams.get("error");
+    redirect = `${u.origin}${u.pathname}`;
+    // Login CSRF (security review v1 M5): a pasted URL must carry the state of a login lin started.
+    if (!state) {
+      throw new LinError(
+        "oauth_state_mismatch",
+        EXIT.auth,
+        "the redirect URL has no state, so lin can't tell it belongs to a login it started",
+        "paste the full address the browser ended on, or run lin auth login --start again",
+      );
+    }
   } else if (/^[A-Za-z0-9._~-]{8,512}$/.test(input)) {
     code = input;
+    // A bare code has no state to check: a person must name the login it belongs to.
+    if (!sessionId) throw usage("a bare code needs --session <id> (from lin auth login --start)", "or paste the full redirect URL instead");
   } else {
     throw usage("--complete takes the URL from the browser's address bar, or the code from it");
   }
@@ -191,11 +204,11 @@ async function loginComplete(ctx: Context, value: string, sessionId: string | un
   } else {
     throw usage("several logins are pending", `add --session <id> (one of: ${pending.map((x) => x.id).join(", ")})`);
   }
-  if (!p || (state !== null && !sameSecret(p.state, state))) {
+  if (!p || (state !== null && !sameSecret(p.state, state)) || (redirect !== null && redirect !== p.redirect_uri)) {
     throw new LinError(
       "oauth_state_mismatch",
       EXIT.auth,
-      "the redirect URL does not belong to a login lin started (state mismatch)",
+      "the redirect URL does not belong to a login lin started (state or address mismatch)",
       "run lin auth login --start again and use the URL it prints",
     );
   }

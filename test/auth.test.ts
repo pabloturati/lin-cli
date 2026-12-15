@@ -281,6 +281,29 @@ describe("auth login --start / --complete (agents, SSH)", () => {
     expect(JSON.parse(r.stderr).error.code).toBe("oauth_state_mismatch");
     expect(mock.oauth.log.token).toHaveLength(0);
   });
+
+  test("login CSRF: a URL without state, a bare code without --session, or another address are refused (security M5)", async () => {
+    const out = JSON.parse((await lin(["auth", "login", "--start", "--json"])).stdout);
+    const redirect = new URL(await approve(out.url));
+    const noState = new URL(redirect.href);
+    noState.searchParams.delete("state");
+    const a = await lin(["auth", "login", "--complete", noState.href, "--json"]);
+    expect(a.exit).toBe(4);
+    expect(JSON.parse(a.stderr).error.code).toBe("oauth_state_mismatch");
+
+    const b = await lin(["auth", "login", "--complete", redirect.searchParams.get("code")!, "--json"]);
+    expect(b.exit).toBe(2);
+    expect(JSON.parse(b.stderr).error.message).toContain("--session");
+
+    const elsewhere = new URL(redirect.href);
+    elsewhere.pathname = "/other";
+    const c = await lin(["auth", "login", "--complete", elsewhere.href, "--json"]);
+    expect(c.exit).toBe(4);
+    expect(mock.oauth.log.token).toHaveLength(0);
+
+    // The pending login survived all three, and the real URL still completes it.
+    expect((await lin(["auth", "login", "--complete", redirect.href])).exit).toBe(0);
+  });
 });
 
 describe("refresh", () => {
