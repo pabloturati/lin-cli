@@ -4,6 +4,7 @@ import { EXIT, LinError } from "./errors.ts";
 const OPEN = new Set(["triage", "backlog", "unstarted", "started"]);
 const CLOSED = new Set(["completed", "canceled"]);
 const TYPES = new Set([...OPEN, ...CLOSED]);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Exact name, then state type, then unique prefix. Ambiguity is an error, never a guess. */
 export function resolveState(states: StateNode[], raw: string): StateNode {
@@ -22,6 +23,82 @@ export function resolveState(states: StateNode[], raw: string): StateNode {
     EXIT.usage,
     `${prefix.length > 1 ? "ambiguous" : "unknown"} state: ${raw}`,
     `valid: ${candidates.join(", ")}`,
+    { candidates },
+  );
+}
+
+/**
+ * Generic name → item: a UUID matching an id, then exact name, then unique prefix, all case-insensitive.
+ * Unknown is `unknown_<kind>`, more than one match is `ambiguous`; both exit 2 and list the candidates.
+ */
+export function resolveName<T extends { id: string }>(
+  items: T[],
+  raw: string,
+  kind: string,
+  nameOf: (t: T) => string = (t) => (t as unknown as { name: string }).name,
+): T {
+  const v = raw.trim().toLowerCase();
+  if (UUID.test(v)) {
+    const byId = items.find((i) => i.id.toLowerCase() === v);
+    if (byId) return byId;
+  }
+  const exact = items.filter((i) => nameOf(i).toLowerCase() === v);
+  if (exact.length === 1) return exact[0]!;
+  const matches = exact.length > 1 ? exact : items.filter((i) => nameOf(i).toLowerCase().startsWith(v));
+  if (matches.length === 1) return matches[0]!;
+  const ambiguous = matches.length > 1;
+  const candidates = (ambiguous ? matches : items).map(nameOf);
+  throw new LinError(
+    ambiguous ? "ambiguous" : `unknown_${kind}`,
+    EXIT.usage,
+    `${ambiguous ? "ambiguous" : "unknown"} ${kind}: ${raw}`,
+    candidates.length ? `${ambiguous ? "candidates" : "valid"}: ${candidates.join(", ")}` : `this team has no ${kind}s`,
+    { candidates },
+  );
+}
+
+export interface LabelNode {
+  id: string;
+  name: string;
+  isGroup: boolean;
+  parent: { name: string } | null;
+}
+
+/** "Group/Child" for a label inside a group, so same-named children in two groups stay distinguishable. */
+export const labelName = (l: LabelNode) => (l.parent ? `${l.parent.name}/${l.name}` : l.name);
+
+/**
+ * Labels: groups are not assignable. "Child" or "Group/Child" both work; a bare group name is an error
+ * that lists the group's labels.
+ */
+export function resolveLabel(labels: LabelNode[], raw: string): LabelNode {
+  const assignable = labels.filter((l) => !l.isGroup);
+  const v = raw.trim().toLowerCase();
+  const one = (list: LabelNode[]) => (list.length === 1 ? list[0] : undefined);
+  const byId = UUID.test(v) ? assignable.find((l) => l.id.toLowerCase() === v) : undefined;
+  if (byId) return byId;
+  const exactFull = one(assignable.filter((l) => labelName(l).toLowerCase() === v));
+  if (exactFull) return exactFull;
+  const exactBare = assignable.filter((l) => l.name.toLowerCase() === v);
+  if (exactBare.length === 1) return exactBare[0]!;
+  const group = labels.find((l) => l.isGroup && l.name.toLowerCase() === v);
+  if (group && !exactBare.length) {
+    const children = assignable.filter((l) => l.parent?.name === group.name).map(labelName);
+    throw new LinError("unknown_label", EXIT.usage, `${group.name} is a label group, not a label`, `pick one of: ${children.join(", ")}`, {
+      candidates: children,
+    });
+  }
+  const matches = exactBare.length
+    ? exactBare
+    : assignable.filter((l) => labelName(l).toLowerCase().startsWith(v) || l.name.toLowerCase().startsWith(v));
+  if (matches.length === 1) return matches[0]!;
+  const ambiguous = matches.length > 1;
+  const candidates = (ambiguous ? matches : assignable).map(labelName);
+  throw new LinError(
+    ambiguous ? "ambiguous" : "unknown_label",
+    EXIT.usage,
+    `${ambiguous ? "ambiguous" : "unknown"} label: ${raw}`,
+    `${ambiguous ? "candidates" : "valid"}: ${candidates.join(", ") || "none"}`,
     { candidates },
   );
 }

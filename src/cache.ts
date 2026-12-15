@@ -43,6 +43,16 @@ export class Cache {
     return undefined;
   }
 
+  /** Reads regardless of age and without counting a hit or miss (for merging into an entry). */
+  peek<T>(key: string): T | undefined {
+    if (!this.enabled) return undefined;
+    try {
+      return (JSON.parse(readFileSync(this.file(key), "utf8")) as { value: T }).value;
+    } catch {
+      return undefined;
+    }
+  }
+
   set(key: string, value: unknown) {
     if (!this.enabled) return;
     try {

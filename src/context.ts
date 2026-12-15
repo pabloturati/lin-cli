@@ -38,6 +38,8 @@ export const GLOBAL_OPTIONS: Options = {
   fresh: { type: "boolean" },
   timeout: { type: "string" },
   debug: { type: "boolean" },
+  /** JSON fields to print (issue list/view/create/update/start); implies --json. */
+  fields: { type: "string" },
 };
 
 export function parse(cmd: Command, argv: string[]): Parsed {

@@ -8,6 +8,8 @@ export const EXIT = {
   rateLimited: 5,
   rejected: 6,
   network: 7,
+  /** Some writes landed and some did not (multi-team batch, relations after an issue write). */
+  partial: 8,
 } as const;
 
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];
