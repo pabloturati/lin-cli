@@ -1,7 +1,7 @@
 import { COMMENT_CREATE, COMMENT_UPDATE } from "../api/queries.ts";
 import { one, str, type Command, type Context } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
-import { issueRef } from "../refs.ts";
+import { resolveRef } from "../branch.ts";
 import { clearRun, getRun, saveRun, type Run } from "../state.ts";
 
 /**
@@ -74,7 +74,7 @@ Flags:
   --plan "a; b; c"   steps (default: ${DEFAULT_PLAN.join("; ")})
   --agent <name>     shown in the comment (default: $LIN_AGENT_NAME or "Coding agent")`,
   async run(ctx, args) {
-    const ref = issueRef(one(args, "issue reference, e.g. ENG-123"));
+    const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
     const planArg = str(args.values.plan);
     const existing = getRun();
     if (existing && existing.identifier === ref) {
