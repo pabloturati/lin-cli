@@ -1,5 +1,6 @@
-import { loadCredentials, type Credentials } from "../auth/credentials.ts";
+import { loadCredentials, refreshAfter401, type Credentials } from "../auth/credentials.ts";
 import { EXIT, LinError } from "../errors.ts";
+import { redact } from "../redact.ts";
 import type { Stats } from "../trace.ts";
 import { VERSION } from "../version.ts";
 
@@ -23,6 +24,15 @@ export class LinearClient {
     this.debug = opts.debug ?? false;
   }
 
+  /** Use these credentials instead of resolving them (login probes a token before storing it). */
+  useCredentials(c: Credentials): void {
+    this.creds = c;
+  }
+
+  get credentials(): Credentials | null {
+    return this.creds;
+  }
+
   get endpoint(): string {
     return this.creds?.endpoint ?? process.env.LIN_API_URL ?? "https://api.linear.app/graphql";
   }
@@ -32,17 +42,29 @@ export class LinearClient {
    * - network errors, timeouts and 5xx: retried twice with jittered backoff, but only for queries,
    *   so a write is never sent twice by accident;
    * - rate limits: waited out once if Linear says it resets within LIN_MAX_WAIT seconds (default 5),
-   *   otherwise exit 5 with retry_after_s so the agent can decide.
+   *   otherwise exit 5 with retry_after_s so the agent can decide;
+   * - a 401 with a stored OAuth login: one refresh (under the cross-process lock) and one retry.
+   *   Safe for writes too, since Linear rejected the request before running it.
    */
   async request<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
     const isQuery = !/^\s*(?:#[^\n]*\n\s*)*mutation\b/.test(query);
     const maxWait = Number(process.env.LIN_MAX_WAIT ?? 5) * 1000;
     let waitedForRate = false;
+    let refreshedFor401 = false;
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.once<T>(query, variables);
       } catch (e) {
         if (!(e instanceof LinError)) throw e;
+        if (e.code === "auth_expired" && !refreshedFor401 && this.creds?.blob) {
+          refreshedFor401 = true;
+          const next = await refreshAfter401(this.creds);
+          if (next) {
+            this.creds = next;
+            this.stats.retries++;
+            continue;
+          }
+        }
         if (e.exit === EXIT.rateLimited) {
           this.stats.rateLimited++;
           const after = Number(e.extra.retry_after_s ?? NaN) * 1000;
@@ -65,10 +87,10 @@ export class LinearClient {
   }
 
   private async once<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-    this.creds ??= loadCredentials();
-    const { token, endpoint } = this.creds;
-    // Personal API keys go bare; OAuth access tokens use Bearer.
-    const authorization = token.startsWith("lin_oauth_") ? `Bearer ${token}` : token;
+    this.creds ??= await loadCredentials();
+    const { token, endpoint, scheme } = this.creds;
+    // Personal API keys go bare; OAuth access tokens use Bearer. Decided by source, never by token format.
+    const authorization = scheme === "bearer" ? `Bearer ${token}` : token;
     const body = JSON.stringify({ query, variables });
     this.stats.requests++;
     this.stats.bytesSent += Buffer.byteLength(body);
@@ -93,8 +115,8 @@ export class LinearClient {
     if (this.debug) {
       const op = query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
       process.stderr.write(
-        `debug: ${op} → HTTP ${res.status} in ${Math.round(performance.now() - started)} ms, ` +
-          `${Buffer.byteLength(text)} bytes, complexity ${res.headers.get("x-complexity") ?? "?"}\n`,
+        redact(`debug: ${op} → HTTP ${res.status} in ${Math.round(performance.now() - started)} ms, ` +
+          `${Buffer.byteLength(text)} bytes, complexity ${res.headers.get("x-complexity") ?? "?"}\n`),
       );
     }
     this.lastRetryAfter = retryAfter(res.headers);

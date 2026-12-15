@@ -117,7 +117,7 @@ export const TEAM_DETAIL = /* GraphQL */ `
 `;
 
 export const VIEWER = /* GraphQL */ `
-  query Viewer { viewer { id name email organization { name urlKey } } }
+  query Viewer { viewer { id name email organization { id name urlKey } } }
 `;
 
 // ---- Response types (kept minimal; codegen from the schema is the M1 plan) ----
