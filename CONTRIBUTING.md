@@ -8,6 +8,22 @@ npm run check    # codegen/policy/contract checks, typecheck and tests (what CI 
 npm run build    # single binary at bin/lin
 ```
 
+Other commands:
+
+```sh
+npm test                       # bun test: fake Linear server, no network
+LIN_TEST_KEYCHAIN=1 npm test   # also round-trips hostile values through the real keychain (throwaway accounts)
+npm run typecheck
+npm run gen:contract           # after adding or changing a command or flag: regenerate schemas/v1/commands.json
+npm run codegen                # after editing a graphql(`...`) document: validates it and regenerates src/gql/
+npm run gen:policy             # after updating schema/linear.graphql: regenerate the lin api allowlist
+npm run lin -- issue list      # run from source
+```
+
+The auth tests run `lin` as a *test build* (`bun --define LIN_TEST_BUILD:true src/main.ts`). Only then do
+`LIN_OAUTH_URL`, the file store (`LIN_TEST_STORE_DIR`) and the `LIN_TEST_*` knobs work, and only with a loopback
+`LIN_API_URL`. `scripts/build.ts` never sets that define, so a release binary ignores them.
+
 - Tests run against a fake Linear server; they need no network or API key.
 - After adding or changing a command or flag, run `npm run gen:contract`; after editing a `graphql(...)` document,
   run `npm run codegen`. CI fails if generated files are stale.
