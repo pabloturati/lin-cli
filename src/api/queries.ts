@@ -140,10 +140,27 @@ export const TEAM_FIELDS = graphql(`
     id
     key
     states(first: 50) { nodes { ...StateFields } }
-    labels(first: 100) { nodes { id name isGroup parent { name } } }
-    projects(first: 50) { nodes { id name } }
+    labels(first: 100) { nodes { id name isGroup parent { name } } pageInfo { hasNextPage } }
+    projects(first: 50, orderBy: updatedAt) { nodes { id name } pageInfo { hasNextPage } }
     activeCycle { id number name }
     cycles(first: 6, filter: { isPast: { eq: false } }) { nodes { id number name isActive isNext } }
+  }
+`);
+
+/**
+ * A label or project name that isn't in the team's first page (TeamFields lists 100 labels and the 50
+ * most recently updated projects): one targeted lookup by prefix before the name counts as unknown.
+ */
+export const TEAM_NAME_LOOKUP = graphql(`
+  query TeamNameLookup($key: String!, $name: String!, $labels: Boolean!, $projects: Boolean!) {
+    teams(first: 1, filter: { key: { eq: $key } }) {
+      nodes {
+        labels(first: 25, filter: { name: { startsWithIgnoreCase: $name } }) @include(if: $labels) {
+          nodes { id name isGroup parent { name } }
+        }
+        projects(first: 25, filter: { name: { startsWithIgnoreCase: $name } }) @include(if: $projects) { nodes { id name } }
+      }
+    }
   }
 `);
 
@@ -279,8 +296,8 @@ export const TEAM_DETAIL = graphql(`
       nodes {
         id key name
         states(first: 50) { nodes { name type position } }
-        labels(first: 50) { nodes { name } }
-        members(first: 50) { nodes { name displayName } }
+        labels(first: 50) { nodes { name isGroup parent { name } } pageInfo { hasNextPage } }
+        members(first: 50) { nodes { name displayName } pageInfo { hasNextPage } }
       }
     }
   }

@@ -70,7 +70,7 @@ export interface LabelNode {
 }
 
 /** "Group/Child" for a label inside a group, so same-named children in two groups stay distinguishable. */
-export const labelName = (l: LabelNode) => (l.parent ? `${l.parent.name}/${l.name}` : l.name);
+export const labelName = (l: Pick<LabelNode, "name" | "parent">) => (l.parent ? `${l.parent.name}/${l.name}` : l.name);
 
 /**
  * Labels: groups are not assignable. "Child" or "Group/Child" both work; a bare group name is an error

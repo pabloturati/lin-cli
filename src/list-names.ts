@@ -4,7 +4,7 @@ import type { Context } from "./context.ts";
 import { LinError } from "./errors.ts";
 import type { IssueFilter } from "./gql/graphql.ts";
 import { labelName, resolveLabel, resolveName, resolveState, stateFilter, STATE_KEYWORDS, type LabelNode } from "./resolve.ts";
-import { Teams, type TeamInfo } from "./team-info.ts";
+import { Teams } from "./team-info.ts";
 
 /**
  * Names in `issue list` filters follow the same rules as writes (exact, then unique prefix,
@@ -79,8 +79,8 @@ export class ListNames {
   }
 
   /** Resolve against the team (if any) or the workspace list; reload once on a miss; undefined = send as is. */
-  private async resolve<N, T>(kind: Kind, fromTeam: ((i: TeamInfo) => N[]) | null, fn: (nodes: N[]) => T): Promise<T | undefined> {
-    if (this.teamKey && fromTeam) return this.teams.resolve(this.teamKey, (i) => fn(fromTeam(i)));
+  private async resolve<N, T>(kind: Kind, raw: string, fn: (nodes: N[]) => T): Promise<T | undefined> {
+    if (this.teamKey && kind !== "milestones") return this.teams.named(this.teamKey, kind, raw, fn);
     const attempt = () => fn((this.entries.get(kind) as Entry<N>).nodes);
     try {
       return attempt();
@@ -105,7 +105,7 @@ export class ListNames {
     if (STATE_KEYWORDS.has(raw.trim().toLowerCase())) return stateFilter(raw);
     const name = await this.resolve<StateNode, string>(
       "states",
-      (i) => i.team.states.nodes,
+      raw,
       (nodes) => resolveState(unique(nodes, (s) => s.name), raw).name,
     );
     return { name: { eqIgnoreCase: name ?? raw.trim() } };
@@ -114,7 +114,7 @@ export class ListNames {
   async label(raw: string): Promise<IssueFilter> {
     const l = await this.resolve<LabelNode, LabelNode>(
       "labels",
-      (i) => i.team.labels.nodes,
+      raw,
       (nodes) => resolveLabel(unique(nodes, labelName), raw),
     );
     if (!l) return { labels: { some: { name: { eqIgnoreCase: raw.trim() } } } };
@@ -125,7 +125,7 @@ export class ListNames {
   async project(raw: string): Promise<string> {
     const p = await this.resolve<{ id: string; name: string }, string>(
       "projects",
-      (i) => i.team.projects.nodes,
+      raw,
       (nodes) => resolveName(unique(nodes, (n) => n.name), raw, "project").name,
     );
     return p ?? raw.trim();
@@ -133,7 +133,7 @@ export class ListNames {
 
   /** Milestones are per project; with --project only that project's milestones are candidates. */
   async milestone(raw: string, project?: string): Promise<string> {
-    const m = await this.resolve<Milestone, string>("milestones", null, (nodes) => {
+    const m = await this.resolve<Milestone, string>("milestones", raw, (nodes) => {
       const mine = project ? nodes.filter((n) => n.project.name.toLowerCase() === project.toLowerCase()) : nodes;
       return resolveName(unique(mine, (n) => n.name), raw, "milestone").name;
     });

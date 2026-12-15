@@ -126,7 +126,7 @@ const cacheFiles = () => readdirSync(join(dir, "cache"));
 
 /** Rewrites a cached team entry, as if Linear had since replaced an id. */
 function corruptTeam(key: string, from: string, to: string) {
-  const f = cacheFiles().find((n) => n.includes(`team-v2-${key}`))!;
+  const f = cacheFiles().find((n) => n.includes(`team-v3-${key}`))!;
   const p = join(dir, "cache", f);
   writeFileSync(p, readFileSync(p, "utf8").split(from).join(to));
 }
@@ -471,6 +471,31 @@ describe("M14: secrets in run text never reach Linear", () => {
     expect(redact("task-abcdefghij")).toBe("task-abcdefghij"); // not an sk- key
     expect(redact("-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----")).toBe("[redacted private key]");
     expect(redact("xoxb-1234567890-abc")).toBe("[redacted]");
+  });
+});
+
+describe("M8, L5: long label and project lists; lin team", () => {
+  test("a project past the team's first page is found by one targeted lookup", async () => {
+    mock.hiddenProjects.push({ id: "pj-new", name: "Zeta Launch" });
+    const r = await lin(["issue", "update", "ENG-2", "--project", "zeta"]);
+    expect(r.exit).toBe(0);
+    expect(ops()).toEqual(["TeamContext", "TeamNameLookup", "IssueUpdate"]);
+    expect(mock.issue("ENG-2")!.projectId).toBe("pj-new");
+  });
+
+  test("still unknown after the lookup: exit 2 with the team's candidates", async () => {
+    mock.hiddenProjects.push({ id: "pj-new", name: "Zeta Launch" });
+    const r = await lin(["issue", "update", "ENG-2", "--project", "nothing-like-it", "--json"]);
+    expect(r.exit).toBe(2);
+    expect(errorOf(r.stderr)).toMatchObject({ code: "unknown_project" });
+  });
+
+  test("lin team prints Group/Label, leaves out groups, and says when lists are cut", async () => {
+    const r = await lin(["team", "ENG"]);
+    expect(r.stdout).toContain("labels: Bug, Feature, Design, Docs, Area/Frontend, Area/Backend\n");
+    expect(r.stdout).not.toContain("more not shown");
+    const j = await lin(["team", "ENG", "--json"]);
+    expect(JSON.parse(j.stdout).labels).toContain("Area/Backend");
   });
 });
 

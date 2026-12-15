@@ -285,7 +285,7 @@ export function startMockLinear() {
       assignee: i.assigneeId ? { name: ME.name, displayName: ME.displayName } : null,
       team: { key: i.teamKey },
       labels: { nodes: i.labelIds.map((id) => ({ name: LABELS.find((l) => l.id === id)!.name })) },
-      project: i.projectId ? { name: PROJECTS.find((p) => p.id === i.projectId)!.name } : null,
+      project: i.projectId ? { name: projectsAll().find((p) => p.id === i.projectId)!.name } : null,
       projectMilestone: i.milestoneId
         ? { name: Object.values(MILESTONES).flat().find((m) => m.id === i.milestoneId)!.name }
         : null,
@@ -305,16 +305,21 @@ export function startMockLinear() {
     };
   };
 
+  /** ENG projects past the first page Linear returns (TeamFields): only a targeted lookup finds them. */
+  const hiddenProjects: { id: string; name: string }[] = [];
+  const projectsAll = () => [...PROJECTS, ...hiddenProjects];
+  const last = { hasNextPage: false };
+
   const teamFields = (t: (typeof TEAMS)[number]) => ({
     id: t.id,
     key: t.key,
     name: t.name,
     states: { nodes: t.states },
-    labels: { nodes: t.labels },
-    projects: { nodes: t.projects },
+    labels: { nodes: t.labels, pageInfo: last },
+    projects: { nodes: t.projects, pageInfo: { hasNextPage: t.key === "ENG" && hiddenProjects.length > 0 } },
     activeCycle: t.activeCycle,
     cycles: { nodes: t.cycles },
-    members: { nodes: [ME] },
+    members: { nodes: [ME], pageInfo: last },
   });
 
   /** Applies IssueUpdateInput the way Linear does, including the id checks that make it reject. */
@@ -337,7 +342,7 @@ export function startMockLinear() {
     if (input.addedLabelIds) i.labelIds = [...new Set([...i.labelIds, ...input.addedLabelIds])];
     if (input.removedLabelIds) i.labelIds = i.labelIds.filter((l) => !input.removedLabelIds.includes(l));
     if ("projectId" in input) {
-      known(input.projectId === null || team.projects.some((p) => p.id === input.projectId), "projectId");
+      known(input.projectId === null || [...team.projects, ...(team.key === "ENG" ? hiddenProjects : [])].some((p) => p.id === input.projectId), "projectId");
       i.projectId = input.projectId;
       if (input.projectId === null) i.milestoneId = null;
     }
@@ -441,7 +446,7 @@ export function startMockLinear() {
       return {
         workflowStates: page(TEAMS.flatMap((t) => t.states)),
         issueLabels: page(labels),
-        projects: page(PROJECTS),
+        projects: page(projectsAll()),
         projectMilestones: page(milestones),
       };
     },
@@ -468,13 +473,13 @@ export function startMockLinear() {
       },
     }),
     ProjectMilestones: (v) => {
-      const p = PROJECTS.find((x) => x.id === v.id);
+      const p = projectsAll().find((x) => x.id === v.id);
       if (!p) throw new Error("Entity not found: Project");
       return { project: { id: p.id, name: p.name, projectMilestones: { nodes: MILESTONES[p.id] ?? [] } } };
     },
     IssueProject: (v) => {
       const i = must(v.id);
-      const p = PROJECTS.find((x) => x.id === i.projectId);
+      const p = projectsAll().find((x) => x.id === i.projectId);
       return {
         issue: { project: p ? { id: p.id, name: p.name, projectMilestones: { nodes: MILESTONES[p.id] ?? [] } } : null },
       };
@@ -486,13 +491,16 @@ export function startMockLinear() {
     },
     Teams: () => ({ teams: { nodes: TEAMS.map(({ id, key, name }) => ({ id, key, name })) } }),
     TeamDetail: (v) => ({
-      teams: {
-        nodes: TEAMS.filter((t) => t.key === String(v.key).toUpperCase()).map((t) => ({
-          ...teamFields(t),
-          labels: { nodes: t.labels.map((l) => ({ name: l.name })) },
-        })),
-      },
+      teams: { nodes: TEAMS.filter((t) => t.key === String(v.key).toUpperCase()).map(teamFields) },
     }),
+    TeamNameLookup: (v) => {
+      const t = TEAMS.find((x) => x.key === v.key);
+      const starts = (n: { name: string }) => n.name.toLowerCase().startsWith(String(v.name).toLowerCase());
+      const projects = t ? [...t.projects, ...(t.key === "ENG" ? hiddenProjects : [])] : [];
+      return {
+        teams: { nodes: t ? [{ labels: { nodes: t.labels.filter(starts) }, projects: { nodes: projects.filter(starts) } }] : [] },
+      };
+    },
     AgentStart: (v) => {
       const i = byRef(v.id);
       return { viewer: { name: ME.name }, issue: i ? { id: i.id, identifier: i.identifier } : null };
@@ -538,7 +546,7 @@ export function startMockLinear() {
           }
           case "project": {
             if (c.null) return i.projectId === null;
-            const p = PROJECTS.find((x) => x.id === i.projectId);
+            const p = projectsAll().find((x) => x.id === i.projectId);
             return !!p && cmp(p.name, c.name) && cmp(p.id, c.id);
           }
           case "projectMilestone":
@@ -673,6 +681,7 @@ export function startMockLinear() {
     softFail,
     flags,
     faults,
+    hiddenProjects,
     issue: (ref: string) => byRef(ref),
     /** Adds `count` plain issues to a team; returns their identifiers. */
     seed: (teamKey: string, count: number) =>
