@@ -18,7 +18,8 @@
     "gen:policy": "bun scripts/gen-policy.ts",
     "gen:contract": "bun scripts/gen-contract.ts",
     "codegen:check": "graphql-codegen --config codegen.ts --check",
-    "check": "npm run codegen:check && bun scripts/gen-policy.ts --check && bun scripts/gen-contract.ts --check && npm run typecheck && npm test"
+    "check": "npm run codegen:check && bun scripts/gen-policy.ts --check && bun scripts/gen-contract.ts --check && npm run typecheck && npm test",
+    "release": "bun scripts/release.ts"
   },
   "devDependencies": {
     "@graphql-codegen/cli": "^8.0.0",
