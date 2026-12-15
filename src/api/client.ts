@@ -34,13 +34,17 @@ export class LinearClient {
    * - rate limits: waited out once if Linear says it resets within LIN_MAX_WAIT seconds (default 5),
    *   otherwise exit 5 with retry_after_s so the agent can decide.
    */
-  async request<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-    const isQuery = !/^\s*(?:#[^\n]*\n\s*)*mutation\b/.test(query);
+  async request<T>(
+    query: string,
+    variables: Record<string, unknown> = {},
+    opts: { operationName?: string; mutation?: boolean } = {},
+  ): Promise<T> {
+    const isQuery = !(opts.mutation ?? /^\s*(?:#[^\n]*\n\s*)*mutation\b/.test(query));
     const maxWait = Number(process.env.LIN_MAX_WAIT ?? 5) * 1000;
     let waitedForRate = false;
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.once<T>(query, variables);
+        return await this.once<T>(query, variables, opts.operationName);
       } catch (e) {
         if (!(e instanceof LinError)) throw e;
         if (e.exit === EXIT.rateLimited) {
@@ -64,12 +68,12 @@ export class LinearClient {
     }
   }
 
-  private async once<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  private async once<T>(query: string, variables: Record<string, unknown>, operationName?: string): Promise<T> {
     this.creds ??= loadCredentials();
     const { token, endpoint } = this.creds;
     // Personal API keys go bare; OAuth access tokens use Bearer.
     const authorization = token.startsWith("lin_oauth_") ? `Bearer ${token}` : token;
-    const body = JSON.stringify({ query, variables });
+    const body = JSON.stringify(operationName ? { query, variables, operationName } : { query, variables });
     this.stats.requests++;
     this.stats.bytesSent += Buffer.byteLength(body);
 
@@ -91,7 +95,7 @@ export class LinearClient {
     this.stats.bytesReceived += Buffer.byteLength(text);
     this.readHeaders(res.headers);
     if (this.debug) {
-      const op = query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
+      const op = operationName ?? query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
       process.stderr.write(
         `debug: ${op} → HTTP ${res.status} in ${Math.round(performance.now() - started)} ms, ` +
           `${Buffer.byteLength(text)} bytes, complexity ${res.headers.get("x-complexity") ?? "?"}\n`,
