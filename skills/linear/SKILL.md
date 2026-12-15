@@ -1,11 +1,11 @@
 ---
 name: linear
-description: How to work with Linear (issues, comments, statuses, projects, documents) through Linear's official MCP server. Use whenever a task involves reading or changing anything in Linear, including an issue key like ENG-123 or a linear.app link, or when the user mentions their Linear backlog, triage, cycles or projects. Covers setup, the tools that matter, how to keep responses small, and the mistakes to avoid.
+description: How to work with Linear (issues, comments, statuses, projects, documents) through Linear's official MCP server. Use whenever a task involves reading or changing anything in Linear, including an issue key like ENG-123 or a linear.app link, or when the user mentions their Linear backlog, triage, cycles or projects. Covers setup, the tools that matter, how to keep responses small, and the mistakes to avoid. When the `lin` CLI and its linear-cli skill are installed, prefer those for everyday issue work.
 ---
 
 # Linear via the official MCP
 
-Linear's MCP server is at `https://mcp.linear.app/mcp` (read-only variant: `/mcp/readonly`). It has 66 tools as of 2026-12-15. This skill covers the dozen you need most. Later versions will add `lin`, an unofficial CLI that does the common jobs with far less output.
+Linear's MCP server is at `https://mcp.linear.app/mcp` (read-only variant: `/mcp/readonly`). It has 66 tools as of 2026-12-15. This skill covers the dozen you need most. For everyday issue work, `lin` (an unofficial CLI) does the common jobs with far less output: see section 7.
 
 ## 1. Check that it is connected
 
@@ -84,6 +84,11 @@ Default responses are large: descriptions, IDs, timestamps and SLA fields. In ou
 **Triage summary:**
 `list_issues {team, state: "triage", fields: [...]}` → summarize; change nothing unless asked.
 
-## 7. Coming next: `lin`
+## 7. Prefer `lin` for everyday issue work, when it is installed
 
-`lin` is an unofficial, agent-first Linear CLI built in `~/Documents/Repos/linear-agent-cli`. Once it's installed, a later version of this skill will prefer it for everyday jobs (list, view, create, update, comment), because it prints compact text and costs far fewer tokens. It will keep the MCP for everything else: documents, projects, releases, attachments, notifications.
+`lin` is an unofficial, agent-first Linear CLI. Check once per session: `command -v lin` and the `linear-cli` skill (installed by `lin skill install`).
+
+- **If it is installed, use `lin` (follow the `linear-cli` skill, or run `lin skill`) for everyday issue work:** list, view, create, update and comment on issues, team states and labels, and showing a coding run on its issue (`lin agent start|plan|end`). It prints compact text and costs far fewer tokens than these tools.
+- **Use this MCP for everything else:** documents, projects and milestones, cycles, initiatives, releases, attachments, notifications, `search_documentation`, and anything `lin` reports it can't do.
+- **Don't double-post.** While a `lin agent` run comment is live on an issue, report progress through `lin agent plan` and `lin agent end`, not extra MCP comments.
+- If `lin` is missing or `lin auth status` fails, use the MCP for everything, as above.
