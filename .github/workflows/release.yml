@@ -1,0 +1,65 @@
+name: release
+
+# A tag push `v*` builds the four binaries with scripts/release.ts, writes SHA256SUMS and the
+# Homebrew formula (lin.rb), and publishes a GitHub Release. No secrets are used: the job only
+# needs the built-in GITHUB_TOKEN. LIN_OAUTH_CLIENT_ID is an optional repository *variable*
+# (the public OAuth client id, not a secret) that is baked into the binaries.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload assets
+      id-token: write # build provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check the tag matches src/version.ts
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          src=$(sed -n 's/^export const VERSION = "\(.*\)";/\1/p' src/version.ts)
+          if [ "$version" != "$src" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match VERSION $src in src/version.ts"
+            exit 1
+          fi
+      - run: npm run check
+      - name: Build binaries, checksums and formula
+        env:
+          LIN_OAUTH_CLIENT_ID: ${{ vars.LIN_OAUTH_CLIENT_ID }}
+        run: |
+          npx bun scripts/release.ts \
+            --version "${GITHUB_REF_NAME#v}" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" \
+            > /dev/null
+          ls -l dist
+      - name: Verify checksums
+        run: cd dist && sha256sum -c SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/lin-darwin-arm64
+            dist/lin-darwin-x64
+            dist/lin-linux-arm64
+            dist/lin-linux-x64
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/lin-darwin-arm64 dist/lin-darwin-x64 dist/lin-linux-arm64 dist/lin-linux-x64 \
+            dist/SHA256SUMS dist/lin.rb \
+            --title "lin ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            --verify-tag
