@@ -7,25 +7,35 @@ Every binary is built with Bun's config autoloading off (`bunfig.toml`, `.env`; 
 release stops if the binary for this machine still picks up a `bunfig.toml` or `.env` from its working directory
 (`scripts/autoload-check.ts`; run it by hand on a binary for another platform).
 
+## Releasing (tag push)
+
+1. Set `VERSION` in `src/version.ts` to the release version (for example `0.2.0`), run `npm run check`, commit.
+2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+3. `.github/workflows/release.yml` runs on the tag. It checks that the tag equals `VERSION`, runs `npm run check`,
+   then `scripts/release.ts` builds the four binaries, writes `SHA256SUMS` and renders the formula `lin.rb`. It
+   attests build provenance and creates the GitHub Release with the four binaries, `SHA256SUMS` and `lin.rb`.
+   No secrets are used. The optional repository variable `LIN_OAUTH_CLIENT_ID` (a public client id) is baked in.
+4. Update the Homebrew tap: see [`packaging/homebrew/README.md`](../packaging/homebrew/README.md). Download `lin.rb`
+   from the release, put it in `pabloturati/homebrew-tap` as `Formula/lin.rb`, push, and run
+   `brew install pabloturati/tap/lin && brew test lin`.
+
+To build by hand (same result, on your machine):
+
 ```sh
 npm run check                                   # everything green first
-LIN_OAUTH_CLIENT_ID=<id> npx bun scripts/release.ts \
-  --version 0.2.0 \
-  --base-url https://github.com/<owner>/<repo>/releases/download/v0.2.0
+LIN_OAUTH_CLIENT_ID=<id> npx bun scripts/release.ts --version 0.2.0
 ```
 
+`--base-url` defaults to `https://github.com/pabloturati/lin-cli/releases/download/v<version>`.
 Targets: `lin-darwin-arm64`, `lin-darwin-x64`, `lin-linux-x64`, `lin-linux-arm64` (glibc). The first run downloads the
 Bun runtime for each non-host target. `--skip-build` re-renders the formula from the files already in `dist/`.
 `LIN_TEST_BUILD` is never defined by the build, so release binaries ignore the test-only switches.
 
-Steps after the script:
+The formula installs the download as `lin`, says "Unofficial" in its description, declares the MIT license and
+pins each platform's sha256.
 
-1. Tag `v<version>` and upload the four binaries and `SHA256SUMS` to the GitHub release.
-2. Copy `dist/lin.rb` to the tap repository (`homebrew-<tap>`, file `Formula/lin.rb`). Fill in `homepage` and a
-   `license` line first; the template has neither because the repository has no remote or license yet.
-3. `brew install <owner>/<tap>/lin && brew test lin` (the formula's `test do` runs `lin --version`).
-
-The formula installs the download as `lin`, says "Unofficial" in its description, and pins each platform's sha256.
+Verifying a download: `shasum -a 256 -c SHA256SUMS --ignore-missing` in the folder with the binary (Linux:
+`sha256sum -c SHA256SUMS --ignore-missing`).
 
 ## Gatekeeper: browser downloads vs Homebrew
 
@@ -65,4 +75,5 @@ Needs an Apple Developer Program membership and a macOS runner (`codesign` and `
    `accepted, source=Notarized Developer ID`.
 7. **Open items (untested):** notarizing a hardened-runtime Bun binary end to end (Bun has had friction historically, and
    `rcodesign` from Linux is unverified), and whether the minimum entitlements are enough. Check both on the first real run.
-8. Linux binaries are not signed. Publish `SHA256SUMS`, and add build provenance (`actions/attest-build-provenance`) in CI.
+8. Linux binaries are not signed. `SHA256SUMS` is published and the release workflow attests build provenance
+   (`actions/attest-build-provenance`); check one with `gh attestation verify <file> --repo pabloturati/lin-cli`.
