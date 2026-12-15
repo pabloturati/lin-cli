@@ -481,15 +481,8 @@ Flags:
     const title = required(args, "title");
     const description = await ctx.text(str(args.values.description));
     const f = readFields(args);
-    const teams = new Teams(ctx);
-    const info = await teams.get(teamKey);
-    const fields = await resolveFields(ctx, teams, teamKey, f, "create");
-    const input: IssueCreateInput = { teamId: info.team.id, title, ...(fields as Partial<IssueCreateInput>) };
-    if (description !== undefined) input.description = description;
-
     // A client-chosen id: relations ride in the same request, and a retry with --id can't create a twin.
     const { id, given } = clientId(args);
-    input.id = id;
     if (given && !args.values["dry-run"]) {
       const existing = await existingIssue(ctx, id, sel);
       if (existing) {
@@ -498,15 +491,41 @@ Flags:
       }
     }
     const opts = { uncertain: retryWithId("lin issue create <same flags>", id) };
-    if (!hasRelationFlags(args)) {
-      const d = await write(ctx, args, ISSUE_CREATE, { input, ...sel.vars }, opts);
-      if (d) printIssue(ctx, accepted(d.issueCreate), sel);
-      return;
-    }
-    const relations = await relationInputs(ctx, args, id);
-    await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", opts);
+    const relations = hasRelationFlags(args) ? await relationInputs(ctx, args, id) : [];
+    const teams = new Teams(ctx);
+    await retryStale(teams, async () => {
+      const info = await teams.get(teamKey);
+      const fields = await resolveFields(ctx, teams, teamKey, f, "create");
+      const input: IssueCreateInput = { id, teamId: info.team.id, title, ...(fields as Partial<IssueCreateInput>) };
+      if (description !== undefined) input.description = description;
+      if (!relations.length) {
+        const d = await write(ctx, args, ISSUE_CREATE, { input, ...sel.vars }, opts);
+        if (d) printIssue(ctx, accepted(d.issueCreate), sel);
+        return;
+      }
+      await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", opts);
+    });
   },
 };
+
+/**
+ * Runs a write whose ids came from team metadata. If Linear rejects one of them as unknown
+ * (`stale_reference`) and any metadata came from the disk cache, drops it, reloads, resolves the names
+ * again and retries once. Safe: Linear applies nothing of a request it rejects (D4).
+ */
+async function retryStale<T>(teams: Teams, attempt: () => Promise<T>): Promise<T> {
+  try {
+    return await attempt();
+  } catch (e) {
+    if (!(e instanceof LinError) || e.code !== "stale_reference" || !teams.invalidate()) throw e;
+  }
+  try {
+    return await attempt();
+  } catch (e) {
+    if (!(e instanceof LinError) || e.code !== "stale_reference") throw e;
+    throw new LinError(e.code, e.exit, e.message, "Linear rejected an id even after lin reloaded the team's metadata", e.extra);
+  }
+}
 
 /** The issue with this client-chosen id, if an earlier attempt created it. */
 async function existingIssue(ctx: Context, id: string, sel: FieldSelection): Promise<IssueNode | null> {
@@ -565,20 +584,21 @@ Exit 8 (partial_failure) lists what landed if only some groups were applied.`,
     let key = teamKeyOf(ref);
     // A UUID ref: one read returns the issue's team and its metadata.
     if (!key && needsTeam(f)) key = (await teams.forIssueUuid(ref)).info.team.key;
-    const input = await resolveFields(ctx, teams, key, f, "update", ref);
-    if (title !== undefined) input.title = title;
-    if (description !== undefined) input.description = description;
-    const changes = Object.keys(input).length > 0;
-
-    if (!hasRelationFlags(args)) {
-      // Sets values only: sending it twice gives the same issue, so a failed attempt stays retryable.
-      const d = await write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
-      if (d) printIssue(ctx, accepted(d.issueUpdate), sel);
-      return;
-    }
     // Relations are creates: a lost answer means "check before retrying" (the default hint).
-    const relations = await relationInputs(ctx, args, ref);
-    await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations");
+    const relations = hasRelationFlags(args) ? await relationInputs(ctx, args, ref) : [];
+    await retryStale(teams, async () => {
+      const input = await resolveFields(ctx, teams, key, f, "update", ref);
+      if (title !== undefined) input.title = title;
+      if (description !== undefined) input.description = description;
+      const changes = Object.keys(input).length > 0;
+      if (!relations.length) {
+        // Sets values only: sending it twice gives the same issue, so a failed attempt stays retryable.
+        const d = await write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
+        if (d) printIssue(ctx, accepted(d.issueUpdate), sel);
+        return;
+      }
+      await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations");
+    });
   },
 };
 
@@ -621,6 +641,17 @@ async function updateMany(
   }
 
   const teams = new Teams(ctx);
+  await retryStale(teams, () => writeGroups(ctx, args, sel, f, teams, groups));
+}
+
+async function writeGroups(
+  ctx: Context,
+  args: Parsed,
+  sel: FieldSelection & { json: boolean },
+  f: FieldArgs,
+  teams: Teams,
+  groups: Map<string, { id: string; identifier: string }[]>,
+) {
   if (needsTeam(f)) await teams.getMany([...groups.keys()]);
   // Resolve every group's names before writing anything: one bad name rejects the whole command.
   const inputs = new Map<string, IssueUpdateInput>();
@@ -689,16 +720,13 @@ Flags:
     const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
     const teams = new Teams(ctx);
     const key = teamKeyOf(ref) ?? (await teams.forIssueUuid(ref)).info.team.key;
-    const info = await teams.get(key);
-    const stateId = await teams.state(key, "started");
     if (args.values.checkout) checkoutPreflight();
-    const d = await write(
-      ctx,
-      args,
-      ISSUE_UPDATE,
-      { id: ref, input: { stateId, assigneeId: info.viewerId }, ...sel.vars },
-      { idempotent: true },
-    );
+    const d = await retryStale(teams, async () => {
+      const info = await teams.get(key);
+      const stateId = await teams.state(key, "started");
+      const input = { stateId, assigneeId: info.viewerId };
+      return write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
+    });
     if (!d) return;
     const issue = accepted(d.issueUpdate);
     let checkedOut: { created: boolean } | undefined;

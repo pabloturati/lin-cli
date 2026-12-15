@@ -21,6 +21,10 @@ export class Teams {
   /** Keys loaded from Linear during this invocation: never refreshed twice. */
   private readonly fresh = new Set<string>();
   private readonly loaded = new Map<string, TeamInfo>();
+  /** Teams and milestone lists that came from the disk cache: what a stale id may have come from. */
+  private readonly fromCache = new Set<string>();
+  /** A reload in flight per team, so parallel misses (several labels) share one request. */
+  private readonly reloads = new Map<string, Promise<TeamInfo>>();
 
   constructor(private readonly ctx: Context) {}
 
@@ -35,9 +39,12 @@ export class Teams {
     const out = new Map<string, TeamInfo>();
     const missing: string[] = [];
     for (const k of wanted) {
-      const hit = this.loaded.get(k) ?? this.ctx.cache.get<TeamInfo>(cacheKey(k), HOUR);
-      if (hit?.team?.labels) out.set(k, hit);
-      else missing.push(k);
+      const mem = this.loaded.get(k);
+      const hit = mem ?? this.ctx.cache.get<TeamInfo>(cacheKey(k), HOUR);
+      if (hit?.team?.labels) {
+        out.set(k, hit);
+        if (!mem) this.fromCache.add(cacheKey(k));
+      } else missing.push(k);
     }
     if (missing.length) for (const [k, v] of await this.load(missing)) out.set(k, v);
     for (const [k, v] of out) this.loaded.set(k, v);
@@ -82,10 +89,36 @@ export class Teams {
     try {
       return fn(info);
     } catch (e) {
-      if (!(e instanceof LinError) || !e.code.startsWith("unknown_") || this.fresh.has(k)) throw e;
-      const [again] = (await this.load([k])).values();
-      return fn(again!);
+      if (!(e instanceof LinError) || !e.code.startsWith("unknown_")) throw e;
+      if (this.fresh.has(k) && !this.reloads.has(k)) throw e;
+      return fn(await this.reload(k));
     }
+  }
+
+  /** At most one reload per team per invocation, shared by everything that missed at the same time. */
+  private reload(k: string): Promise<TeamInfo> {
+    let p = this.reloads.get(k);
+    if (!p) {
+      p = this.load([k]).then((m) => m.get(k)!);
+      this.reloads.set(k, p);
+    }
+    return p;
+  }
+
+  /**
+   * Linear rejected an id (`stale_reference`): drop every team and milestone list this invocation took
+   * from the disk cache, so the next resolution loads them again. False if nothing came from the cache
+   * (then a retry would send the same ids).
+   */
+  invalidate(): boolean {
+    if (!this.fromCache.size) return false;
+    for (const key of this.fromCache) {
+      this.ctx.cache.delete(key);
+      if (key.startsWith("team:")) this.loaded.delete(key.split(":").at(-1)!);
+    }
+    this.fromCache.clear();
+    this.reloads.clear();
+    return true;
   }
 
   state(key: string, raw: string) {
@@ -138,6 +171,7 @@ export class Teams {
       return m;
     };
     const cached = this.ctx.cache.get<M>(`milestones:${projectId}`, HOUR);
+    if (cached) this.fromCache.add(`milestones:${projectId}`);
     const m = cached ?? (await load());
     try {
       return resolveName(m.milestones, raw, "milestone").id;

@@ -142,6 +142,11 @@ function readIndex(): Record<string, IndexEntry> {
   }
 }
 
+/** The workspace recorded at login for a profile (not secret): what the cache is scoped by. */
+export function profileOrg(profile: string): string | null {
+  return readIndex()[profile]?.org_id ?? null;
+}
+
 export function recordProfile(profile: string, entry: IndexEntry | null): void {
   const all = readIndex();
   if (entry) all[profile] = entry;

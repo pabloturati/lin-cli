@@ -3,7 +3,7 @@
  * Everything runs `lin` from source against the fake Linear server; no network.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
@@ -118,6 +118,108 @@ describe("H1: writes are safe to retry", () => {
     expect(v.issue.id).toMatch(/^[0-9a-f-]{36}$/);
     const bad = await lin(["issue", "comment", "ENG-1", "--body", "x", "--id", "nope"]);
     expect(bad.exit).toBe(2);
+  });
+});
+
+/** Fills the team cache so the next command runs warm. */
+async function warm(...keys: string[]) {
+  for (const k of keys) await lin(["issue", "create", "--team", k, "--title", "warm", "--state", "Todo", "--dry-run"]);
+  mock.requests.length = 0;
+}
+
+const cacheFiles = () => readdirSync(join(dir, "cache"));
+
+/** Rewrites a cached team entry, as if Linear had since replaced an id. */
+function corruptTeam(key: string, from: string, to: string) {
+  const f = cacheFiles().find((n) => n.includes(`team-v2-${key}`))!;
+  const p = join(dir, "cache", f);
+  writeFileSync(p, readFileSync(p, "utf8").split(from).join(to));
+}
+
+describe("H3: the cache is scoped per credential", () => {
+  test("two API keys never share the workspace URL or team ids; file names never hold the key", async () => {
+    const a = { env: { LINEAR_API_KEY: "lin_api_workspaceA" } };
+    const b = { env: { LINEAR_API_KEY: "lin_api_workspaceB" } };
+    await lin(["open", "ENG-1"], a);
+    expect(ops()).toEqual(["Viewer"]);
+    await lin(["open", "ENG-1"], a);
+    expect(ops()).toEqual(["Viewer"]);
+    await lin(["open", "ENG-1"], b);
+    expect(ops()).toEqual(["Viewer", "Viewer"]);
+    for (const f of cacheFiles()) expect(f).not.toMatch(/lin_api|workspaceA|workspaceB/);
+  });
+
+  test("LIN_PROFILE values that only differ in punctuation don't collide", async () => {
+    const { Cache, cacheScope } = await import("../src/cache.ts");
+    process.env.LIN_CACHE_DIR = join(dir, "c2");
+    const scope = (p: string) => {
+      const saved = { ...process.env };
+      delete process.env.LINEAR_API_KEY;
+      delete process.env.LINEAR_ACCESS_TOKEN;
+      process.env.LIN_PROFILE = p;
+      const s = cacheScope(() => null);
+      process.env = saved;
+      return s;
+    };
+    expect(scope("a:b")).not.toBe(scope("a_b"));
+    const c = new Cache({ read: true, write: true }, () => "s");
+    c.set("x:y", 1);
+    c.set("x_y", 2);
+    expect(c.get("x:y", 1000)).toBe(1);
+    delete process.env.LIN_CACHE_DIR;
+  });
+});
+
+describe("H4: stale cached ids", () => {
+  test("a rejected cached id reloads the team once and retries; the cache is repaired", async () => {
+    await warm("ENG");
+    corruptTeam("ENG", "st-review", "st-deleted");
+    const r = await lin(["issue", "update", "ENG-1", "--state", "In Review", "--json"]);
+    expect(r.exit).toBe(0);
+    expect(ops()).toEqual(["IssueUpdate", "TeamContext", "IssueUpdate"]);
+    expect(mock.issue("ENG-1")!.stateId).toBe("st-review");
+    mock.requests.length = 0;
+    await lin(["issue", "update", "ENG-1", "--state", "In Progress"]);
+    expect(ops()).toEqual(["IssueUpdate"]);
+  });
+
+  test("the same for a multi-team batch", async () => {
+    await warm("ENG", "OPS");
+    corruptTeam("OPS", "ops-st-done", "ops-st-gone");
+    const r = await lin(["issue", "update", "ENG-2", "OPS-4", "--state", "Done"]);
+    expect(r.exit).toBe(0);
+    expect(ops()).toEqual(["IssueRefs", "IssueBatchUpdate", "TeamContext", "IssueBatchUpdate"]);
+    expect(mock.issue("OPS-4")!.stateId).toBe("ops-st-done");
+  });
+
+  test("rejected again after the reload: exit 6 stale_reference, never exit 3 not_found", async () => {
+    await warm("ENG");
+    const rejected = { errors: [{ message: "Entity not found in validateAccess: stateId" }] };
+    mock.faults.push({ operation: "IssueUpdate", status: 200, body: rejected }, { operation: "IssueUpdate", status: 200, body: rejected });
+    const r = await lin(["issue", "update", "ENG-1", "--state", "In Review", "--json"]);
+    expect(r.exit).toBe(6);
+    expect(errorOf(r.stderr)).toMatchObject({ code: "stale_reference", field: "stateId" });
+    expect(ops()).toEqual(["IssueUpdate", "TeamContext", "IssueUpdate"]);
+  });
+
+  test("--fresh skips reading the cache but rewrites it", async () => {
+    await warm("ENG");
+    corruptTeam("ENG", "st-review", "st-deleted");
+    await lin(["issue", "update", "ENG-1", "--state", "In Review", "--fresh"]);
+    expect(ops()).toEqual(["TeamContext", "IssueUpdate"]);
+    mock.requests.length = 0;
+    const r = await lin(["issue", "update", "ENG-1", "--state", "In Review"]);
+    expect(r.exit).toBe(0);
+    expect(ops()).toEqual(["IssueUpdate"]);
+  });
+});
+
+describe("M3: label misses share one reload", () => {
+  test("three unknown labels cost one TeamContext, not three", async () => {
+    await warm("ENG");
+    const r = await lin(["issue", "update", "ENG-2", "--label", "nope1", "--label", "nope2", "--label", "nope3", "--json"]);
+    expect(r.exit).toBe(2);
+    expect(ops()).toEqual(["TeamContext"]);
   });
 });
 

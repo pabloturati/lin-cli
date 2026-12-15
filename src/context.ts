@@ -1,6 +1,7 @@
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { LinearClient } from "./api/client.ts";
-import { Cache } from "./cache.ts";
+import { profileOrg } from "./auth/store.ts";
+import { Cache, cacheScope } from "./cache.ts";
 import { usage } from "./errors.ts";
 import { debugState } from "./redact.ts";
 import type { Stats } from "./trace.ts";
@@ -77,11 +78,12 @@ export function makeContext(stats: Stats, args: Parsed, out: Output): Context {
   const timeoutS = t === undefined ? 30 : Number(t);
   if (!Number.isFinite(timeoutS) || timeoutS <= 0 || timeoutS > 300) throw usage("--timeout must be 1-300 seconds");
   debugState.on = Boolean(args.values.debug);
-  const cacheOn = !args.values.fresh && process.env.LIN_NO_CACHE !== "1";
+  // --fresh: don't read the cache, but do write it, so a fresh run repairs stale entries.
+  const cacheOn = process.env.LIN_NO_CACHE !== "1";
   const client = new LinearClient(stats, { timeoutMs: timeoutS * 1000, debug: Boolean(args.values.debug) });
   return {
     client,
-    cache: new Cache(cacheOn, cacheScope()),
+    cache: new Cache({ read: cacheOn && !args.values.fresh, write: cacheOn }, () => cacheScope(profileOrg)),
     json: Boolean(args.values.json),
     stats,
     out,
@@ -107,11 +109,4 @@ export function one(args: Parsed, what: string): string {
   if (!ref) throw usage(`missing ${what}`);
   if (rest.length) throw usage(`unexpected argument: ${rest[0]}`);
   return ref;
-}
-
-/** Cache entries are separated by endpoint and by key source (env key vs keychain profile). */
-function cacheScope(): string {
-  const endpoint = process.env.LIN_API_URL ? "test" : "prod";
-  const who = process.env.LINEAR_API_KEY || process.env.LINEAR_ACCESS_TOKEN ? "env" : process.env.LIN_PROFILE || "default";
-  return `${endpoint}-${who}`;
 }

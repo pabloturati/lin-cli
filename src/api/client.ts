@@ -250,7 +250,7 @@ export class LinearClient {
     // An id lin sent (often from cached team metadata) that Linear no longer knows: not "the issue doesn't exist".
     const field = e.message.match(/validateAccess:\s*(\w+)/)?.[1];
     if (field) {
-      return new LinError("stale_reference", EXIT.rejected, msg, "an id from cached team metadata is no longer valid; retry with --fresh", {
+      return new LinError("stale_reference", EXIT.rejected, msg, "Linear does not know an id lin sent; if it came from cached team metadata, --fresh reloads it", {
         field,
       });
     }
