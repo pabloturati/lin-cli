@@ -47,8 +47,8 @@ pbpaste | lin auth login --with-token   # personal API key from Settings > Accou
 lin issue list --assignee me --state open
 ```
 
-Or skip the keychain: `LINEAR_API_KEY=<your key> lin issue list`. Browser login (`lin auth login`) needs a
-registered OAuth app first; see "Logging in".
+Or log in with the browser: `lin auth login` (OAuth with PKCE; release builds include the client id of the
+public "lin (unofficial)" Linear app). Or skip the keychain: `LINEAR_API_KEY=<your key> lin issue list`.
 
 ## Demo
 
@@ -229,9 +229,10 @@ type, scopes, expiry and when a new login is due.
 confirm, the login is still deleted here and `lin` exits 8 with `revoked:false`; revoke by hand in
 *Settings > Account > Security & access*. `--local-only` skips the revoke.
 
-**The OAuth app.** Browser login needs a client id. `lin` reads `LIN_OAUTH_CLIENT_ID`, else the one baked in at
-build time (`LIN_OAUTH_CLIENT_ID=<id> npx bun scripts/build.ts`). Without one, `lin auth login` exits 4
-`oauth_not_configured` and points at `--with-token`. To register the app (a workspace admin, once):
+**The OAuth app.** Browser login needs a client id. Release builds (0.2.1 and later) include the id of the public
+"lin (unofficial)" app, so `lin auth login` works out of the box. `LIN_OAUTH_CLIENT_ID` overrides it, and source
+builds take one at build time (`LIN_OAUTH_CLIENT_ID=<id> npx bun scripts/build.ts`). Without one, `lin auth login` exits 4
+`oauth_not_configured` and points at `--with-token`. To register your own app (a workspace admin, once):
 create it at *linear.app/settings/api/applications/new*, add the callback URLs `http://127.0.0.1:47823/callback`,
 `http://127.0.0.1:47824/callback` and `http://127.0.0.1:47825/callback`, leave client-credentials tokens off, and
 copy the client id (never the secret). Details: [research 13 §1](docs/research/13-implementation-notes.md).
@@ -304,7 +305,7 @@ shape, not contract. Additions come in minor versions; removals in majors.
 In: the commands above, comment-mode agent runs (by hand or through harness hooks), `lin skill install`, browser (OAuth) and API-key login with refresh and revoke,
 macOS and Linux keychains, trace, a fake Linear server (with fake OAuth endpoints) and tests.
 
-Not yet (from the proposal): a registered OAuth app (so browser login is untested against Linear), named
+Not yet (from the proposal): named
 profiles beyond `LIN_PROFILE`, native Linear agent sessions (need a registered agent app),
 `--delegate`, `--duplicate-of`, signed and notarized releases (see docs/RELEASING.md).
 
