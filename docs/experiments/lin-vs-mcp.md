@@ -89,7 +89,7 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 ### F5. In 5 of 12 common mistakes, MCP answers "no issues" without an error. `lin` does that once.
 
 - **Number:** for a state the team does not have, the word "open", a lowercase state prefix ("in prog"), an unknown team key and an unknown label, MCP's `list_issues` returned `{"issues":[],"hasNextPage":false}` with `isError: false`. An agent would read that as "there are none". For the same five, `lin` answered two with exit 2 and the list of valid values, understood two ("open" returned the 6 open issues; "in prog" matched "In Progress"), and returned an empty list for the fifth (the unknown team). **`lin` named the valid values in 6 of 12 cases, MCP in 1** (a schema error for an unknown field).
-- **Caveat:** these 12 cases were chosen by hand, not sampled. `lin` has its own silent case: an unknown team key (`lin issue list --team NOPE`) prints `(0)` and exits 0. Both sides rejected the bad writes (unknown state, unknown user), and no bad write landed. Being explicit costs a few tokens: about 31 for `lin`'s error versus 9 for MCP's empty list.
+- **Caveat:** these 12 cases were chosen by hand, not sampled. `lin` has its own silent case: an unknown team key (`lin issue list --team NOPE`) prints `(0)` and exits 0. Both sides rejected the bad writes (unknown state, unknown user), and no bad write landed. Being explicit costs a few tokens: about 31 for `lin`'s error versus 9 for MCP's empty list. *Fixed after this run (not in the 0.2.1 figures): `lin issue list --team NOPE` now exits 3 with `team not found: NOPE`.*
 - **Chart:** [`charts/09-error-outcomes.svg`](charts/09-error-outcomes.svg)
 
 <picture>
@@ -485,6 +485,8 @@ The same mistake on each side; outputs are verbatim apart from anonymisation.
 | Missing issue reference | 2 · `error[usage]: missing issue reference, e.g. ENG-123` | true · `Input validation error: … id: Invalid input: expected string, received undefined` | plain error (with example) / plain error |
 | Invalid API key | 4 · `error[auth_expired]: You need to authenticate to access this operation.` + `hint: check LINEAR_API_KEY or run: lin auth login` | thrown by the MCP client at connect: `Streamable HTTP error: Error POSTing to endpoint: {"error":"invalid_token","error_description":"Invalid access token"}` | plain error (with remedy) / plain error |
 
+*Fixed after this run: the "NOPE" row is 0.2.1 as measured; `lin` now exits 3 with `team not found`.*
+
 **Counts**
 
 | Outcome | lin | MCP |
@@ -563,7 +565,7 @@ The GraphQL query asks for exactly the fields `lin` prints:
 5. **Self-describing.** MCP's schemas tell the model what each tool takes. With `lin`, the agent depends on the primer and `--help`: discovery turns this bench did not count. The `lin` manual is small (3,924 ~tokens for all of it), but reading it costs turns.
 6. **Deferred loading narrows the upfront gap.** In Claude Code's default mode, MCP starts at 1,303 ~tokens and loads the 6 tools a workflow uses for 5,524 more: 14× the primer, not 53×.
 7. **Cheaper errors.** An empty list is 9 ~tokens. Being explicit cost `lin` about 20 more per mistake.
-8. **`lin` has a silent case too.** An unknown `--team` key returns `(0)` with exit 0.
+8. **`lin` has a silent case too.** An unknown `--team` key returns `(0)` with exit 0. *Fixed after this run: `lin` now exits 3 with `team not found: NOPE`; the result above is 0.2.1 as measured.*
 9. **One connection.** MCP pays its connection cost once per session (839 ms p50 to connect, list and make the first call). `lin` pays a process start (about 7 ms) and a new TLS handshake on every call. On this network, `lin` was still faster per call, but a slower link would narrow or reverse that.
 10. **Same data, same trust problem.** Both read text people wrote. Prompt injection through issue text is equally possible either way. `lin`'s primer reminds the model that titles and comments are data, and MCP's instructions do not mention it, but a sentence is not a defence.
 11. **Fair setup, not a blind test.** The `lin` author wrote the harness and chose the tasks and the 12 mistakes. Everything is reproducible from this repo.
@@ -610,7 +612,7 @@ Two shorter runs of the task-by-task comparison ([`bench/compare-mcp.ts`](../../
 - **Token counts:** no token count here is an exact Claude token count. Read them as "about", and prefer ratios.
 - **Projections:** the 50/250-issue figures, the step-62 point and the 190/750-step break-even are projected, not measured.
 - **Latency:** it does not generalise. It is one network, and the two take different paths to Linear.
-- **Silent errors:** MCP does not "return wrong data". It returns an empty result for filter values it does not recognise. And `lin` is not free of silent failures: it has one for an unknown team.
+- **Silent errors:** MCP does not "return wrong data". It returns an empty result for filter values it does not recognise. And `lin` is not free of silent failures: it has one for an unknown team. *(Fixed after this run: `lin` now exits 3 with `team not found`; 0.2.1 as measured.)*
 - **CLIs in general:** this is not "CLIs beat MCP". It is one CLI against one MCP server, in one small workspace.
 
 ---

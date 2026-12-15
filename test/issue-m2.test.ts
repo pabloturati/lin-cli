@@ -477,3 +477,40 @@ describe("@branch refs", () => {
     expect(r.exit).toBe(2);
   });
 });
+
+describe("issue list with an unknown value", () => {
+  test("--team NOPE alone is not_found, exit 3, like with other filters", async () => {
+    const r = await lin(["issue", "list", "--team", "NOPE", "--json"]);
+    expect(r.exit).toBe(3);
+    expect(errorOf(r.stderr)).toMatchObject({ code: "not_found", message: "team not found: NOPE", hint: "list teams: lin team" });
+    expect(r.stdout).toBe("");
+    expect(ops()).toEqual(["TeamContext"]);
+    const withState = await lin(["issue", "list", "--team", "NOPE", "--state", "Done"]);
+    expect(withState.exit).toBe(3);
+    expect(withState.stderr).toContain("team not found: NOPE");
+  });
+
+  test("a valid team costs no extra request once cached", async () => {
+    await warm("ENG");
+    const r = await lin(["issue", "list", "--team", "eng"]);
+    expect(r.exit).toBe(0);
+    expect(ops()).toEqual(["IssueList"]);
+  });
+
+  test("unknown --assignee, --label, --project, --state, --cycle are errors naming valid values", async () => {
+    for (const args of [
+      ["--assignee", "nobody-here"],
+      ["--label", "nope-label"],
+      ["--project", "nope-project"],
+      ["--state", "nope-state"],
+      ["--cycle", "soon"],
+    ]) {
+      for (const scope of [["--team", "ENG"], []]) {
+        const r = await lin(["issue", "list", ...scope, ...args]);
+        expect(r.exit).toBe(2);
+        expect(r.stderr).toMatch(/unknown|not a cycle/);
+        expect(ops()).not.toContain("IssueList");
+      }
+    }
+  });
+});
