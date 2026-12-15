@@ -49,8 +49,8 @@ export const ISSUE_VIEW = /* GraphQL */ `
 export const TEAM_CONTEXT = /* GraphQL */ `
   query TeamContext($key: String!) {
     viewer { id }
-    teams(filter: { key: { eqIgnoreCase: $key } }) {
-      nodes { id key name states { nodes { id name type position } } }
+    teams(first: 1, filter: { key: { eqIgnoreCase: $key } }) {
+      nodes { id key name states(first: 50) { nodes { id name type position } } }
     }
   }
 `;
@@ -62,7 +62,7 @@ export const ISSUE_CONTEXT = /* GraphQL */ `
     issue(id: $id) {
       id
       identifier
-      team { id key states { nodes { id name type position } } }
+      team { id key states(first: 50) { nodes { id name type position } } }
     }
   }
 `;
@@ -103,12 +103,14 @@ export const TEAMS = /* GraphQL */ `
 
 export const TEAM_DETAIL = /* GraphQL */ `
   query TeamDetail($key: String!) {
-    teams(filter: { key: { eqIgnoreCase: $key } }) {
+    # first: 1 and tight page sizes keep this under Linear's 10,000-point query limit
+    # (the default 50 per connection, nested, cost 14,815).
+    teams(first: 1, filter: { key: { eqIgnoreCase: $key } }) {
       nodes {
         id key name
-        states { nodes { name type position } }
-        labels(first: 100) { nodes { name } }
-        members(first: 100) { nodes { name displayName } }
+        states(first: 50) { nodes { name type position } }
+        labels(first: 50) { nodes { name } }
+        members(first: 50) { nodes { name displayName } }
       }
     }
   }
