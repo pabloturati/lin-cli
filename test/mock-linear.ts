@@ -1,3 +1,5 @@
+import { createMockOAuth } from "./mock-oauth.ts";
+
 /**
  * A tiny in-memory stand-in for api.linear.app. It answers by operation name, records every request,
  * and sends the same rate-limit and complexity headers Linear does, so tests can check the trace too.
@@ -41,6 +43,7 @@ const PRIORITY = ["No priority", "Urgent", "High", "Medium", "Low"];
 
 export function startMockLinear() {
   const requests: Recorded[] = [];
+  const oauth = createMockOAuth();
   const issues = [issue(1, "Fix login loop", "st-progress"), issue(2, "Crash on save"), issue(3, "Old bug", "st-done", false)];
   const comments: { id: string; issueId: string; body: string; createdAt: string }[] = [];
 
@@ -65,7 +68,7 @@ export function startMockLinear() {
   const teamWithStates = { ...TEAM, states: { nodes: STATES } };
 
   const handlers: Record<string, (v: any) => unknown> = {
-    Viewer: () => ({ viewer: { ...ME, organization: { name: "Test Org", urlKey: "test" } } }),
+    Viewer: () => ({ viewer: { ...ME, organization: { id: "org-1", name: "Test Org", urlKey: "test" } } }),
     IssueList: (v) => {
       let list = [...issues];
       const f = v.filter ?? {};
@@ -144,6 +147,7 @@ export function startMockLinear() {
     port: 0,
     hostname: "127.0.0.1",
     async fetch(req) {
+      if (new URL(req.url).pathname.startsWith("/oauth/")) return oauth.handle(req);
       const { query, variables } = (await req.json()) as { query: string; variables: any };
       const operation = query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "anonymous";
       requests.push({ operation, variables, authorization: req.headers.get("authorization") });
@@ -160,6 +164,13 @@ export function startMockLinear() {
           { status: 400, headers },
         );
       }
+      const auth = req.headers.get("authorization") ?? "";
+      if (auth.startsWith("Bearer ") && !oauth.validAccess(auth.slice(7))) {
+        return Response.json(
+          { errors: [{ message: "Authentication required, not authenticated", extensions: { code: "AUTHENTICATION_ERROR" } }] },
+          { status: 401, headers },
+        );
+      }
       const h = handlers[operation];
       if (!h) return Response.json({ errors: [{ message: `mock: no handler for ${operation}` }] }, { status: 400, headers });
       try {
@@ -170,5 +181,12 @@ export function startMockLinear() {
     },
   });
 
-  return { url: `http://127.0.0.1:${server.port}/graphql`, requests, comments, stop: () => server.stop(true) };
+  return {
+    url: `http://127.0.0.1:${server.port}/graphql`,
+    origin: `http://127.0.0.1:${server.port}`,
+    requests,
+    comments,
+    oauth,
+    stop: () => server.stop(true),
+  };
 }
