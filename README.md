@@ -149,6 +149,15 @@ flowchart TB
   parallel agents refresh once. Credentials only ever go to Linear. Details: [docs/AUTH.md](docs/AUTH.md#safety).
 - **Hooks** turn harness events into edits of the same run comment, through the same client.
 
+### Why not use the GraphQL API directly?
+
+An agent could: `lin` is a thin layer over Linear's public GraphQL API, and GraphQL returns only what you ask for.
+But somebody has to write the query, pick the fields, know the filter syntax, and turn names into IDs (a status
+change needs the team's state UUID, not "Done"). `lin` has those decisions made once, so the agent doesn't redo them
+in every conversation, and its replies are shorter still: for one list of 8 issues, about half the bytes of the
+matching GraphQL reply ([report, 3.11](docs/experiments/lin-vs-mcp.md#311-one-question-three-ways-raw-graphql-lin-and-mcp)).
+For anything `lin` doesn't cover, `lin api` sends raw GraphQL (read-only unless `--allow-mutation`).
+
 ## Install alternatives
 
 **GitHub Releases.** Download the binary for your platform (`lin-darwin-arm64`, `lin-darwin-x64`, `lin-linux-arm64`,

@@ -532,6 +532,26 @@ That shows the measurement is deterministic.
 
 **Moved, because of the bench itself.** The primer moved from 487 to 490 ~tokens: its text changed by 12 bytes between the two builds. "View issue with comments" grew from 582 to 652 (lin) and from 1,426 to 1,769 (MCP). The test issue now has **9 comments**: 4 from 00:00 UTC, 1 from 02:00 and 4 from 03:00. Four of the nine are `compare-mcp` bench comments, because each earlier run posted 2 and did not remove them. That also fits the growth of the same read between the PoC and v1 runs ([section 5](#5-earlier-runs)). The comments are timestamped, not attributed to a run, so treat this as the likely explanation, not a proven one. This run deleted its own comments, so the next run starts from the same 9.
 
+### 3.11 One question, three ways: raw GraphQL, `lin` and MCP
+
+A spot check added after the main run. It asks one question: which of the team's issues are Done (8 issues)? It asks it three ways and compares only the size of the request and of the reply.
+
+| Way | Request | Request bytes | Reply bytes | ~tokens |
+|---|---|---:|---:|---:|
+| Raw GraphQL (sent with `lin api`) | the query below | 170 | 1,705 | 426 |
+| `lin` | `lin issue list --team MYP --state Done` | 38 | 821 | 206 |
+| MCP default | `list_issues` with team and state | 54 | 11,834 | 2,959 |
+
+The GraphQL query asks for exactly the fields `lin` prints:
+
+```graphql
+{ issues(filter: {team: {key: {eq: "MYP"}}, state: {name: {eq: "Done"}}}) { nodes { identifier title priorityLabel updatedAt state { name } assignee { displayName } } } }
+```
+
+- **Reading it.** `lin`'s reply is about half the size of the raw GraphQL reply (48%), and about 7% of MCP's default reply. GraphQL returns only what it is asked for, so the remaining difference is the JSON keys and nesting; `lin` prints one line per issue. The GraphQL reply is measured as compact JSON with no trailing newline.
+- **What it does not show.** This is one question in one small workspace, measured once (2026-12-15). It compares sizes only. No real agent was measured writing or using raw GraphQL, so it says nothing about how often an agent would get the query right, or what it costs to look up the schema, the filter syntax or, for writes, the IDs (a status change needs the team's state UUID, not its name).
+- **Reproduce.** Run the query with `lin api '<query>'` and count the bytes of the compact JSON. Run the `lin` command and count its bytes. The MCP figure is the "Team's Done issues, MCP default" row of [3.2](#32-output-mode-spectrum-per-task); a separate live call the same day returned the same 11,834 bytes.
+
 ---
 
 ## 4. Honest caveats: where MCP wins or ties
