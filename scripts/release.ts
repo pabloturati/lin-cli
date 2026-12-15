@@ -2,12 +2,14 @@
 // Usage: npx bun scripts/release.ts [--version 0.2.0] [--base-url https://github.com/<owner>/<repo>/releases/download/v0.2.0]
 //        [--skip-build]   (reuse the files already in dist/)
 // Binaries are NOT signed or notarized here: see docs/RELEASING.md.
+// The binary for this machine is checked to ignore bunfig.toml and .env in its working directory.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { VERSION } from "../src/version.ts";
+import { autoloadProblems } from "./autoload-check.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const DIST = join(ROOT, "dist");
@@ -37,6 +39,20 @@ if (!values["skip-build"]) {
       process.exit(r.status ?? 1);
     }
   }
+}
+
+// Every target is built by scripts/build.ts, which switches off bunfig.toml and .env autoloading
+// (NO_AUTOLOAD_FLAGS, security review v1 B1/B2). Prove it on the binary this machine can run.
+const host = TARGETS.find((t) => t.bun === `bun-${process.platform}-${process.arch}`);
+if (host) {
+  const problems = await autoloadProblems(join(DIST, host.name));
+  if (problems.length) {
+    console.error(`${host.name} loads config from its working directory:\n  ${problems.join("\n  ")}`);
+    process.exit(1);
+  }
+  console.error(`${host.name}: ignores bunfig.toml and .env in the working directory`);
+} else {
+  console.error(`no target for this machine; run scripts/autoload-check.ts on a ${TARGETS.map((t) => t.bun).join(" / ")} host`);
 }
 
 const shas: Record<string, string> = {};
