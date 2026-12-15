@@ -1,0 +1,717 @@
+{
+ "source": "2026-12-15T12-40-55Z-experiments.json",
+ "window": 200000,
+ "upfront": {
+  "linSkillMeta": {
+   "approx": 88,
+   "o200k": 80,
+   "claudeLegacy": 84
+  },
+  "linPrimer": {
+   "approx": 490,
+   "o200k": 558,
+   "claudeLegacy": 537
+  },
+  "linSkillMd": {
+   "approx": 1003,
+   "o200k": 1060,
+   "claudeLegacy": 1059
+  },
+  "linManual": {
+   "approx": 3924,
+   "o200k": 4002,
+   "claudeLegacy": 4054
+  },
+  "mcpNamesPlusInstructions": {
+   "approx": 1303,
+   "o200k": 1243,
+   "claudeLegacy": 1368
+  },
+  "mcpUsedDefs": {
+   "approx": 5524,
+   "o200k": 5272,
+   "claudeLegacy": 5378
+  },
+  "mcpReadonly": {
+   "approx": 9851,
+   "o200k": 8919,
+   "claudeLegacy": 9202
+  },
+  "mcpAll": {
+   "approx": 25887,
+   "o200k": 23929,
+   "claudeLegacy": 24668
+  }
+ },
+ "mcpDeferredFull": {
+  "approx": 6827,
+  "o200k": 6515,
+  "claudeLegacy": 6746
+ },
+ "session": {
+  "approx": {
+   "lin": {
+    "label": "lin (compact text)",
+    "final": 3965,
+    "definitions": 490,
+    "perStep": 174,
+    "processedOver21Turns": 46376,
+    "contextByStep": [
+     490,
+     636,
+     1296,
+     1359,
+     1394,
+     1439,
+     1490,
+     1706,
+     1914,
+     2297,
+     2331,
+     2365,
+     2400,
+     2832,
+     2945,
+     2990,
+     3025,
+     3058,
+     3204,
+     3240,
+     3965
+    ]
+   },
+   "linJson": {
+    "label": "lin --json",
+    "final": 9531,
+    "definitions": 490,
+    "perStep": 452,
+    "processedOver21Turns": 103549,
+    "contextByStep": [
+     490,
+     1242,
+     2051,
+     2165,
+     2319,
+     2380,
+     2628,
+     3699,
+     3984,
+     4441,
+     4595,
+     4751,
+     4891,
+     7167,
+     7362,
+     7423,
+     7579,
+     7731,
+     8483,
+     8637,
+     9531
+    ]
+   },
+   "mcpUpfront": {
+    "label": "MCP default, all tools upfront",
+    "final": 52852,
+    "definitions": 25887,
+    "perStep": 1348,
+    "processedOver21Turns": 826657,
+    "contextByStep": [
+     25887,
+     30487,
+     32363,
+     32518,
+     32778,
+     32888,
+     33446,
+     36419,
+     36964,
+     37732,
+     37993,
+     38257,
+     38519,
+     44341,
+     45228,
+     45339,
+     45602,
+     45861,
+     50461,
+     50722,
+     52852
+    ]
+   },
+   "mcpDeferred": {
+    "label": "MCP default, deferred tools",
+    "final": 33792,
+    "definitions": 6827,
+    "perStep": 1348,
+    "processedOver21Turns": 408467,
+    "contextByStep": [
+     1303,
+     6835,
+     9836,
+     10071,
+     12758,
+     13828,
+     14386,
+     17359,
+     17904,
+     18672,
+     18933,
+     19197,
+     19459,
+     25281,
+     26168,
+     26279,
+     26542,
+     26801,
+     31401,
+     31662,
+     33792
+    ]
+   },
+   "mcpFieldsDeferred": {
+    "label": "MCP fields, deferred tools",
+    "final": 15194,
+    "definitions": 6827,
+    "perStep": 418,
+    "processedOver21Turns": 209927,
+    "contextByStep": [
+     1303,
+     2925,
+     5269,
+     5504,
+     8191,
+     9265,
+     9386,
+     9810,
+     10085,
+     10562,
+     10823,
+     11087,
+     11171,
+     12028,
+     12214,
+     12328,
+     12591,
+     12850,
+     13540,
+     13801,
+     15194
+    ]
+   },
+   "mcpFieldsUpfront": {
+    "label": "MCP fields, all tools upfront",
+    "final": 34254,
+    "definitions": 25887,
+    "perStep": 418,
+    "processedOver21Turns": 628117,
+    "contextByStep": [
+     25887,
+     26577,
+     27796,
+     27951,
+     28211,
+     28325,
+     28446,
+     28870,
+     29145,
+     29622,
+     29883,
+     30147,
+     30231,
+     31088,
+     31274,
+     31388,
+     31651,
+     31910,
+     32600,
+     32861,
+     34254
+    ]
+   }
+  },
+  "o200k": {
+   "lin": {
+    "label": "lin (compact text)",
+    "final": 5231,
+    "definitions": 558,
+    "perStep": 234,
+    "processedOver21Turns": 59275,
+    "contextByStep": [
+     558,
+     763,
+     1744,
+     1812,
+     1859,
+     1923,
+     1993,
+     2268,
+     2483,
+     2849,
+     2894,
+     2944,
+     2991,
+     3572,
+     3717,
+     3781,
+     3826,
+     3870,
+     4075,
+     4122,
+     5231
+    ]
+   },
+   "linJson": {
+    "label": "lin --json",
+    "final": 12841,
+    "definitions": 558,
+    "perStep": 614,
+    "processedOver21Turns": 137261,
+    "contextByStep": [
+     558,
+     1598,
+     2815,
+     2946,
+     3151,
+     3246,
+     3580,
+     4985,
+     5304,
+     5771,
+     5976,
+     6191,
+     6383,
+     9454,
+     9704,
+     9807,
+     10015,
+     10217,
+     11257,
+     11462,
+     12841
+    ]
+   },
+   "mcpUpfront": {
+    "label": "MCP default, all tools upfront",
+    "final": 63265,
+    "definitions": 23929,
+    "perStep": 1967,
+    "processedOver21Turns": 913359,
+    "contextByStep": [
+     23929,
+     30457,
+     33532,
+     33796,
+     34173,
+     34367,
+     35155,
+     39302,
+     40050,
+     41068,
+     41448,
+     41837,
+     42223,
+     50390,
+     51886,
+     52077,
+     52460,
+     52837,
+     59365,
+     59742,
+     63265
+    ]
+   },
+   "mcpDeferred": {
+    "label": "MCP default, deferred tools",
+    "final": 45851,
+    "definitions": 6515,
+    "perStep": 1967,
+    "processedOver21Turns": 530543,
+    "contextByStep": [
+     1243,
+     8685,
+     12765,
+     13102,
+     15900,
+     16953,
+     17741,
+     21888,
+     22636,
+     23654,
+     24034,
+     24423,
+     24809,
+     32976,
+     34472,
+     34663,
+     35046,
+     35423,
+     41951,
+     42328,
+     45851
+    ]
+   },
+   "mcpFieldsDeferred": {
+    "label": "MCP fields, deferred tools",
+    "final": 18170,
+    "definitions": 6515,
+    "perStep": 583,
+    "processedOver21Turns": 236228,
+    "contextByStep": [
+     1243,
+     3031,
+     5918,
+     6255,
+     9053,
+     10111,
+     10266,
+     10790,
+     11085,
+     11579,
+     11959,
+     12348,
+     12455,
+     13551,
+     13776,
+     13970,
+     14353,
+     14730,
+     15604,
+     15981,
+     18170
+    ]
+   },
+   "mcpFieldsUpfront": {
+    "label": "MCP fields, all tools upfront",
+    "final": 35584,
+    "definitions": 23929,
+    "perStep": 583,
+    "processedOver21Turns": 619044,
+    "contextByStep": [
+     23929,
+     24803,
+     26685,
+     26949,
+     27326,
+     27525,
+     27680,
+     28204,
+     28499,
+     28993,
+     29373,
+     29762,
+     29869,
+     30965,
+     31190,
+     31384,
+     31767,
+     32144,
+     33018,
+     33395,
+     35584
+    ]
+   }
+  }
+ },
+ "halfDefinitionsStep": {
+  "lin": 2.8,
+  "linJson": 1.1,
+  "mcpUpfront": 19.2,
+  "mcpDeferred": 5.1,
+  "mcpFieldsDeferred": 16.3,
+  "mcpFieldsUpfront": 61.9
+ },
+ "breakEven": {
+  "mcpFieldsUpfrontVsLinJson": {
+   "approx": 754,
+   "o200k": 744
+  },
+  "mcpFieldsDeferredVsLinJson": {
+   "approx": 188,
+   "o200k": 190
+  },
+  "perStep": {
+   "approx": {
+    "mcpFields": 418.4,
+    "linJson": 452.1
+   },
+   "o200k": {
+    "mcpFields": 582.8,
+    "linJson": 614.2
+   }
+  },
+  "note": "Steps until MCP with fields (cheaper per step than lin --json in this session) has paid back its larger upfront; session means, projected."
+ },
+ "decomposition": [
+  {
+   "key": "mcp",
+   "label": "MCP default",
+   "tokens": {
+    "approx": 7140,
+    "o200k": 10707,
+    "claudeLegacy": 11064
+   },
+   "bytes": 28546,
+   "calls": 8
+  },
+  {
+   "key": "linJson",
+   "label": "lin --json",
+   "tokens": {
+    "approx": 2784,
+    "o200k": 3861,
+    "claudeLegacy": 4103
+   },
+   "bytes": 11130,
+   "calls": 4
+  },
+  {
+   "key": "mcpFields",
+   "label": "MCP with fields",
+   "tokens": {
+    "approx": 1991,
+    "o200k": 2868,
+    "claudeLegacy": 2949
+   },
+   "bytes": 7948,
+   "calls": 8
+  },
+  {
+   "key": "linJsonFields",
+   "label": "lin --json --fields",
+   "tokens": {
+    "approx": 1503,
+    "o200k": 2069,
+    "claudeLegacy": 2162
+   },
+   "bytes": 6004,
+   "calls": 4
+  },
+  {
+   "key": "lin",
+   "label": "lin (compact text)",
+   "tokens": {
+    "approx": 1097,
+    "o200k": 1560,
+    "claudeLegacy": 1586
+   },
+   "bytes": 4380,
+   "calls": 4
+  }
+ ],
+ "scaling": [
+  {
+   "key": "mcp",
+   "bytesPerIssue": 1308,
+   "approxPerIssue": 327,
+   "o200kPerIssue": 456,
+   "r2": 0.9999,
+   "at25": 8105,
+   "at50": 16279,
+   "at250": 81671,
+   "at50o200k": 22704,
+   "at250o200k": 113807
+  },
+  {
+   "key": "lin --json",
+   "bytesPerIssue": 500,
+   "approxPerIssue": 125,
+   "o200kPerIssue": 169,
+   "r2": 0.9999,
+   "at25": 3134,
+   "at50": 6256,
+   "at250": 31228,
+   "at50o200k": 8438,
+   "at250o200k": 42158
+  },
+  {
+   "key": "mcp fields",
+   "bytesPerIssue": 178,
+   "approxPerIssue": 44,
+   "o200kPerIssue": 56,
+   "r2": 0.9997,
+   "at25": 1140,
+   "at50": 2252,
+   "at250": 11147,
+   "at50o200k": 2869,
+   "at250o200k": 14164
+  },
+  {
+   "key": "lin --json --fields",
+   "bytesPerIssue": 173,
+   "approxPerIssue": 43,
+   "o200kPerIssue": 54,
+   "r2": 0.9998,
+   "at25": 1090,
+   "at50": 2173,
+   "at250": 10837,
+   "at50o200k": 2682,
+   "at250o200k": 13385
+  },
+  {
+   "key": "lin",
+   "bytesPerIssue": 90,
+   "approxPerIssue": 22,
+   "o200kPerIssue": 30,
+   "r2": 0.9988,
+   "at25": 583,
+   "at50": 1143,
+   "at250": 5628,
+   "at50o200k": 1520,
+   "at250o200k": 7440
+  }
+ ],
+ "errors": {
+  "outcomes": [
+   {
+    "id": "missing-issue",
+    "mistake": "View an issue that does not exist",
+    "lin": "error",
+    "mcp": "error"
+   },
+   {
+    "id": "malformed-ref",
+    "mistake": "View an issue with a malformed reference",
+    "lin": "error+options",
+    "mcp": "error"
+   },
+   {
+    "id": "bad-state-write",
+    "mistake": "Move an issue to a state the team does not have",
+    "lin": "error+options",
+    "mcp": "error"
+   },
+   {
+    "id": "bad-state-filter",
+    "mistake": "Filter a list by a state the team does not have",
+    "lin": "error+options",
+    "mcp": "silent-empty"
+   },
+   {
+    "id": "open-filter",
+    "mistake": "Ask for 'open' issues",
+    "lin": "works",
+    "mcp": "silent-empty"
+   },
+   {
+    "id": "state-prefix",
+    "mistake": "Use a lowercase prefix of a state name ('in prog')",
+    "lin": "works",
+    "mcp": "silent-empty"
+   },
+   {
+    "id": "bad-team",
+    "mistake": "Filter by a team key that does not exist",
+    "lin": "silent-empty",
+    "mcp": "silent-empty"
+   },
+   {
+    "id": "bad-label-filter",
+    "mistake": "Filter by a label that does not exist",
+    "lin": "error+options",
+    "mcp": "silent-empty"
+   },
+   {
+    "id": "bad-assignee-write",
+    "mistake": "Assign an issue to a user who does not exist",
+    "lin": "error+options",
+    "mcp": "error"
+   },
+   {
+    "id": "unknown-field",
+    "mistake": "Ask for a field that does not exist",
+    "lin": "error+options",
+    "mcp": "error+options"
+   },
+   {
+    "id": "missing-argument",
+    "mistake": "Leave out the required issue reference",
+    "lin": "error",
+    "mcp": "error"
+   },
+   {
+    "id": "invalid-key",
+    "mistake": "Use an invalid API key",
+    "lin": "error",
+    "mcp": "error"
+   }
+  ],
+  "counts": {
+   "works": {
+    "lin": 2,
+    "mcp": 0
+   },
+   "error+options": {
+    "lin": 6,
+    "mcp": 1
+   },
+   "error": {
+    "lin": 3,
+    "mcp": 6
+   },
+   "silent-empty": {
+    "lin": 1,
+    "mcp": 5
+   }
+  }
+ },
+ "tokenizer": [
+  {
+   "label": "MCP tool definitions (66)",
+   "approx": 25071,
+   "o200k": 23263,
+   "claudeLegacy": 23960,
+   "o200kOverApprox": 0.93,
+   "legacyOverApprox": 0.96
+  },
+  {
+   "label": "MCP server instructions",
+   "approx": 816,
+   "o200k": 666,
+   "claudeLegacy": 708,
+   "o200kOverApprox": 0.82,
+   "legacyOverApprox": 0.87
+  },
+  {
+   "label": "lin primer",
+   "approx": 490,
+   "o200k": 558,
+   "claudeLegacy": 537,
+   "o200kOverApprox": 1.14,
+   "legacyOverApprox": 1.1
+  },
+  {
+   "label": "lin output, compact text (session)",
+   "approx": 3275,
+   "o200k": 4432,
+   "claudeLegacy": 4500,
+   "o200kOverApprox": 1.35,
+   "legacyOverApprox": 1.37
+  },
+  {
+   "label": "lin --json output (session)",
+   "approx": 8806,
+   "o200k": 11998,
+   "claudeLegacy": 12747,
+   "o200kOverApprox": 1.36,
+   "legacyOverApprox": 1.45
+  },
+  {
+   "label": "MCP fields output (session)",
+   "approx": 7764,
+   "o200k": 10931,
+   "claudeLegacy": 11236,
+   "o200kOverApprox": 1.41,
+   "legacyOverApprox": 1.45
+  },
+  {
+   "label": "MCP default output (session)",
+   "approx": 26661,
+   "o200k": 38906,
+   "claudeLegacy": 40310,
+   "o200kOverApprox": 1.46,
+   "legacyOverApprox": 1.51
+  }
+ ]
+}
