@@ -478,12 +478,14 @@ The same mistake on each side; outputs are verbatim apart from anonymisation.
 | Filter by a state the team lacks | 2 · same as above | **false** · `{"issues":[],"hasNextPage":false}` | names valid values / **silent empty** |
 | Ask for "open" issues | 0 · the 6 open issues | **false** · `{"issues":[],"hasNextPage":false}` | understood / **silent empty** |
 | Lowercase prefix "in prog" | 0 · the 4 In Progress issues | **false** · empty list | understood / **silent empty** |
-| Unknown team key "NOPE" | **0 · `(0)`** | **false** · empty list | **silent empty** / **silent empty** | *(0.2.1 as measured; fixed after this run: now exit 3, `team not found`.)*
+| Unknown team key "NOPE" | **0 · `(0)`** | **false** · empty list | **silent empty** / **silent empty** |
 | Unknown label | 2 · `error[unknown_label]: unknown label: Nonexistent` + `hint: valid: Article, Feature, Bug, Improvement` | **false** · empty list | names valid values / **silent empty** |
 | Assign to an unknown user | 2 · `error[unknown_user]: unknown user: nobody-xyz` + `hint: valid: pablo, me, none` | true · `Error: Could not find user "nobody-xyz" for assignee` | names valid values / plain error |
 | Unknown field | 2 · JSON error with `"hint":"valid: identifier, id, title, …"` and a `candidates` array | true · `Input validation error: … expected one of "id"\|"uuid"\|"title"…` | both name valid values |
 | Missing issue reference | 2 · `error[usage]: missing issue reference, e.g. ENG-123` | true · `Input validation error: … id: Invalid input: expected string, received undefined` | plain error (with example) / plain error |
 | Invalid API key | 4 · `error[auth_expired]: You need to authenticate to access this operation.` + `hint: check LINEAR_API_KEY or run: lin auth login` | thrown by the MCP client at connect: `Streamable HTTP error: Error POSTing to endpoint: {"error":"invalid_token","error_description":"Invalid access token"}` | plain error (with remedy) / plain error |
+
+*Fixed after this run: the "NOPE" row is 0.2.1 as measured; `lin` now exits 3 with `team not found`.*
 
 **Counts**
 
