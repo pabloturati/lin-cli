@@ -16,11 +16,11 @@ Research for this phase: `research/11-schema-notes.md`, `12-harness-integration.
 | # | Milestone | Owner | Status |
 |---|---|---|---|
 | F | Foundation: cache, retries, global flags, versioned build | lead | done (d48a8e7) |
-| R | Research wave: schema, harness integration, OAuth/codegen/api policy | 3 agents | running |
-| M2 | Issue completeness: labels, project, cycle, milestone, estimate, due, parent, relations, `--search`, `--fields`, multi-ref update (`issueBatchUpdate`), `issue start` (+ `--checkout`), `@branch` refs | Opus | planned |
+| R | Research wave: schema, harness integration, OAuth/codegen/api policy | 3 agents | done (research 11–13) |
+| M2 | Issue completeness: labels, project, cycle, milestone, estimate, due, parent, relations, `--search`, `--fields`, multi-ref update (`issueBatchUpdate`), `issue start` (+ `--checkout`), `@branch` refs | Opus | running |
 | M3 | `lin api` (parsed query policy, destructive-mutation guard) and `lin open` | Opus | done (b43f102) |
-| M4 | Browser login: OAuth PKCE on loopback, refresh with lock, logout with revoke; Linux `secret-tool` | Opus | done (merge of the M4 branch) |
-| M5 | Harness integration: `lin skill install`, `lin agent hook`, phase plan from hooks; update `skills/linear` with a `lin` section | Opus | planned |
+| M4 | Browser login: OAuth PKCE on loopback, refresh with lock, logout with revoke; Linux `secret-tool` | Opus | done (26ff10f) |
+| M5 | Harness integration: `lin skill install`, `lin agent hook`, phase plan from hooks; update `skills/linear` with a `lin` section | Opus | running |
 | M6 | Contract and packaging: `schemas/v1`, help-length and primer-size checks, CI workflow, release script, Homebrew formula draft | Sonnet | planned |
 | M7 | Independent review (security + code), fixes, live end-to-end run on MYP-13, rerun the MCP comparison | Opus | planned |
 
