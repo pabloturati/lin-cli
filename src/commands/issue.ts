@@ -82,13 +82,15 @@ export const issueList: Command = {
 Flags:
   --assignee me|none|<display name>     --state open|closed|<type>|<name>
   --team <key>    --label <name> (repeat = all of them; none = no labels)
-  --project <name>|none    --milestone <name>    --cycle current|next|<n>|none
+  --project <name>|none    --milestone <name>    --cycle current|next|none|<n> (needs --team)
   --priority urgent,high (names or 0-4)    --parent <ref>|none (none = top-level)
   --due-before / --due-after  YYYY-MM-DD, today, 7d, 2w (exclusive: the day itself is left out)
   --updated-since  24h, 7d, 2w, YYYY-MM-DD or ISO timestamp
   --search <text>  text + semantic search (Linear allows 30 per minute)
   --limit 1-${MAX_LIMIT} (default 25)    --after <cursor> (printed on stderr)
-  --json  one object per line    --fields a,b,c  only these JSON fields`,
+  --json  one object per line    --fields a,b,c  only these JSON fields
+
+Names (state, label, project, milestone) match exactly or by unique prefix, any case, as in writes.`,
   async run(ctx, args) {
     const sel = fieldsOf(ctx, args);
     const v = (k: string) => str(args.values[k]);

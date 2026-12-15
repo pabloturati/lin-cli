@@ -28,7 +28,7 @@
 - **Client id:** `LIN_OAUTH_CLIENT_ID` at run time, else the same name as a build-time define (`scripts/build.ts`, optional). `npm run build` does not pass it; use `scripts/build.ts`.
 - **Default scopes `read,issues:create,comments:create`** (proposal §5.1, not research 13's `read,write`); `admin` is always refused.
 - **Not done:** logging in again over an OAuth login does not revoke the old grant; status estimates the refresh token's end as `issued_at + 30 days`; named profiles beyond `LIN_PROFILE`; the `/dev/tty` copy of the `--start` URL.
-## D4 (2026-12-15): typed GraphQL via codegen; Linear's aliased mutations are all or nothing
+## D4 (2026-12-14): typed GraphQL via codegen; Linear's aliased mutations are all or nothing
 
 - **Codegen replaces the hand-written types** (D2 deviation undone), as research 13 §2 recommends: `@graphql-codegen/client-preset` in string mode, output committed in `src/gql/`, `npm run codegen` after editing a document. `client.request` still takes plain strings.
 - **`--fields`** switches `@include` variables in static documents, so Linear resolves only what was asked. Scalars are always selected (no cost) and filtered client-side.

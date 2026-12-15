@@ -37,24 +37,26 @@ notarized: Homebrew and curl installs run fine, a browser download is blocked by
 ## Commands
 
 Requests are per command with the team metadata cached (warm) / not cached (cold). Team metadata
-(states, labels, projects, cycles) is cached for an hour and reloaded once if a name misses.
+(states, labels, projects, cycles) is cached for an hour, per credential (each API key or login has its own
+cache), and reloaded once if a name misses or Linear rejects an id taken from it. `--fresh` skips the cache for
+reads and rewrites it.
 
 | Command | What it does | Requests warm / cold |
 |---|---|---|
-| `lin issue list` | `--assignee me\|none --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --limit N` | 1 / 1 |
+| `lin issue list` | `--assignee me\|none --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> (a number needs --team) --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --limit N` | 1 / 1 (2 cold when names are used; see below) |
 | `lin issue list --search TEXT` | same filters, Linear's text + semantic search (30 per minute: exit 5 `search_rate_limited`) | 1 / 1 |
 | `lin issue view ENG-1` | description, relations (blocks, blocked by, related, duplicate), project, milestone, cycle, estimate, due, parent; `--comments` | 1 / 1 |
-| `lin issue create` | `--team --title [--description md\|- --state --assignee me --priority --label… --project --milestone --cycle --estimate --due --parent --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
+| `lin issue create` | `--team --title [--id UUID] [--description md\|- --state --assignee me --priority --label… --project --milestone --cycle --estimate --due --parent --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
 | `lin issue update ENG-1` | same field flags plus `--title --description --add-label --remove-label`; `none` clears (`--due none`) | 1 / 2 (1 when no names are involved) |
 | `lin issue update ENG-1 ENG-2 OPS-3` | multi-ref, multi-team: one `issueBatchUpdate` per team, aliased into one request | 2 / 3 |
 | `lin issue start ENG-1` | assign me, move to the team's first started state, print the branch; `--checkout` | 1 / 2 |
-| `lin issue comment ENG-1` | `--body md\|-` | 2 / 2 |
-| `lin team [KEY]` | teams; or one team's states, labels, members | 1 |
+| `lin issue comment ENG-1` | `--body md\|- [--id UUID]` | 1 / 1 |
+| `lin team [KEY]` | teams; or one team's states, assignable labels (`Group/Label`) and members (first 50, marked when cut) | 1 |
 | `lin api '<graphql>'\|-` | raw GraphQL: `--var k=v`, `--vars-json`, `--operation`; read-only unless `--allow-mutation` | 1 |
 | `lin open ENG-1` | Linear desktop app (macOS), else browser; `--web`, `--print`; no TTY prints the URL | 0 warm, 1 cold |
-| `lin agent start ENG-1` | post the run comment (`--plan "a; b"`, `--agent`) | 2 |
-| `lin agent plan` | replace steps, `--done N`, `--active N`, `--note` | 1 |
-| `lin agent end` | `--summary md\|-` or `--error`, `--pr URL` | 1 |
+| `lin agent start ENG-1` | post the run comment (`--plan "a; b"`, `--agent`, `--dry-run`) | 2 |
+| `lin agent plan` | replace steps, `--done N`, `--active N`, `--note`, `--dry-run` | 1 |
+| `lin agent end` | `--summary md\|-` or `--error`, `--pr URL`, `--dry-run` | 1 |
 | `lin skill` | the primer for agents (~450 tokens); `--topic agent\|permissions` | 0 |
 | `lin skill install <harness>` | skill (and hooks) for Claude Code, Codex or OpenCode; `uninstall` | 0 |
 | `lin auth login` | browser (OAuth PKCE), `--start`/`--complete`, `--with-token`, `--scopes` | 1 + token exchange |
@@ -65,24 +67,39 @@ Relations ride in the same request as the issue write. A UUID ref costs one extr
 names. `@branch` costs one extra read (`issueVcsBranchSearch`) only until the team key is cached.
 
 **Refs:** `ENG-123` (any case), a UUID, an issue URL, `@branch` (the current git branch) or `@branch:<name>`.
-**Names** (states, labels, projects, milestones, cycles): exact, then unique prefix, case-insensitive; an
-ambiguous name is exit 2 with the candidates, never a guess. Label groups are not assignable; `Group/Child` picks a
-child. **Multi-ref updates** check every name in every team before writing anything.
+**Names** (states, labels, projects, milestones, cycles): exact, then unique prefix, case-insensitive; a state
+also takes its type (`started`). An ambiguous name is exit 2 with the candidates, never a guess. Label groups are not
+assignable; `Group/Child` picks a child. A label or project beyond the team's first page (100 labels, the 50 most
+recently updated projects) costs one extra lookup. **Multi-ref updates** check every name in every team before
+writing anything. **List filters** resolve names by the same rules before the request: from the team with
+`--team`, else from the workspace's lists (cached for an hour per credential, one extra request cold). If a
+workspace list is too long to hold the name, it is sent as typed (exact, any case) and stderr says so.
+`--cycle <n>` in a list needs `--team`.
 
-**`--fields a,b,c`** (implies `--json`) on issue list/view/create/update/start: the fields switch `@include`
+**Retrying writes.** Creates and comments carry a client-chosen id. If one fails in flight (timeout, network),
+the error is exit 7 with `retryable: false` and a hint with `--id <uuid>`: running the same command with it is
+safe, because lin checks for that id first and sends nothing if the first attempt landed. Updates set fields, so a
+plain retry is safe; an update that also adds relations is treated like a create.
+
+**`--fields a,b,c`** (implies `--json`) on issue list/view/create/update/start (other commands refuse it): the fields switch `@include`
 variables, so Linear only resolves what was asked (a view drops from ~120 to ~4 complexity points for
 `--fields identifier,title`). Unknown names are exit 2 `unknown_field` with the valid list. Fields: `identifier id
 title state stateType priority priorityLabel assignee team labels project milestone cycle estimate dueDate parent
 relations url branchName description createdAt updatedAt` (and `comments` on view).
 
-Every write takes `--dry-run`. Every command takes `--json` (lists are one object per line) and `--help`.
-Bare `lin` with no TTY prints the primer.
+Every Linear write takes `--dry-run` (issue create/update/start/comment, agent start/plan/end, `lin api`).
+Every command takes `--json` (lists are one object per line) and `--help`; `lin skill` always prints the primer as
+text. Global flags (`--json`, `--debug`, `--fresh`, `--timeout`) go before or after the command. Bare `lin` with no
+TTY prints the primer. `-` for `--description`, `--body` or `--summary` reads stdin, and refuses a terminal or
+empty input (exit 2).
 
 **Exit codes:** 0 ok · 2 bad input (the message lists valid values) · 3 not found · 4 auth · 5 rate-limited ·
-6 rejected by Linear · 7 network · 8 partly applied (`partial_failure` with per-group `results`; or e.g. logged out
+6 rejected by Linear (`stale_reference` when a cached id is rejected twice) · 7 network or transient (timeout,
+5xx, lin's state lock held by another lin; retryable unless a write may have landed) · 8 partly applied (`partial_failure` with per-group `results`; or e.g. logged out
 here but Linear did not confirm the revoke). Linear applies a request with several mutations all or nothing when one
 of them is invalid (checked live, D4), so `partial_failure` is rare: it means Linear accepted one group and answered
-`success: false` for another. With `--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable"}}`.
+`success: false` for another. With `--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable",...}}`, with `requestId`
+when Linear sent one.
 
 ## Use with coding agents
 
@@ -123,13 +140,15 @@ The comment is edited at most once a minute, and only when it would change. Hook
 (errors go to `~/.local/state/lin/hook.log`), so a Linear problem never gets in the agent's way. `LIN_HOOKS=0` turns them off;
 `lin agent hook status` shows what the current repo's run looks like.
 
-**What leaves the machine:** plan text, status, notes, the summary and the PR URL. Never command text, file contents or paths.
+**What leaves the machine:** plan text, status, notes, the summary and the PR URL. Never command text, file contents or paths. Text that looks like a key or password (`lin_api_`, `sk-`, `ghp_`, `AKIA`, private keys, `password=`) is replaced with `[redacted]` first.
 
 ## Measuring (for the benchmark)
 
 Set `LIN_TRACE_FILE=/path/trace.ndjson` and every run appends one line: command, exit, error code, wall,
 startup and network time, requests, bytes sent and received, bytes printed, Linear's complexity points and
-remaining quota. User text in flags is recorded as a byte count only. Nothing is ever sent anywhere else.
+remaining quota. The argv keeps only the command path, flag names, enum-like values (`--state open`, `--limit 5`,
+`--team ENG`) and issue refs; every other value (titles, search text, names, plan steps, URLs) is a byte count.
+Nothing is ever sent anywhere else.
 
 ## Logging in
 
@@ -204,7 +223,7 @@ macOS and Linux keychains, trace, a fake Linear server (with fake OAuth endpoint
 
 Not yet (from the proposal): a registered OAuth app (so browser login is untested against Linear), named
 profiles beyond `LIN_PROFILE`, native Linear agent sessions (need a registered agent app),
-`--assignee <other user>`, `--delegate`, `--duplicate-of`, signed and notarized releases (see docs/RELEASING.md).
+`--assignee <other user>` on writes (lists take a display name), `--delegate`, `--duplicate-of`, signed and notarized releases (see docs/RELEASING.md).
 
 ## Development
 
