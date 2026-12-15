@@ -77,6 +77,8 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
     ...(named(m) ? (["milestones"] as const) : []),
     ...(assignee !== undefined && !isAssigneeKeyword(assignee) ? (["users"] as const) : []),
   ]);
+  // An unknown team key would otherwise be an empty list, not an error.
+  await names.checkTeam();
   if (assignee !== undefined) filter.assignee = await assigneeFilter(names, assignee);
   if (state !== undefined) filter.state = await names.state(state);
   if (team) filter.team = { key: { eqIgnoreCase: team } };

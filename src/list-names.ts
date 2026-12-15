@@ -43,6 +43,11 @@ export class ListNames {
     this.teams = new Teams(ctx);
   }
 
+  /** Fails with `team not found` for an unknown --team (cached teams cost nothing, others one request). */
+  async checkTeam() {
+    if (this.teamKey) await this.teams.get(this.teamKey);
+  }
+
   /** Loads every kind the flags need in one request (cache first). Kinds the team covers are skipped. */
   async prepare(kinds: Kind[]) {
     const workspace = kinds.filter((k) => k === "milestones" || !this.teamKey);
