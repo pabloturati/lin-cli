@@ -1,8 +1,18 @@
 {
-  "name": "trackside",
+  "name": "lin-cli",
   "version": "0.1.0",
   "private": true,
-  "description": "lin: an unofficial, agent-first CLI for Linear (proof of concept)",
+  "description": "lin: an unofficial, agent-first CLI for Linear",
+  "license": "MIT",
+  "author": "Pablo Turati",
+  "homepage": "https://github.com/pabloturati/lin-cli#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pabloturati/lin-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pabloturati/lin-cli/issues"
+  },
   "type": "module",
   "bin": {
     "lin": "./bin/lin"

@@ -1,5 +1,5 @@
 // Builds release binaries for four targets, writes SHA256SUMS and prints the Homebrew formula.
-// Usage: npx bun scripts/release.ts [--version 0.2.0] [--base-url https://github.com/<owner>/<repo>/releases/download/v0.2.0]
+// Usage: npx bun scripts/release.ts [--version 0.2.0] [--base-url https://github.com/pabloturati/lin-cli/releases/download/v0.2.0]
 //        [--skip-build]   (reuse the files already in dist/)
 // Binaries are NOT signed or notarized here: see docs/RELEASING.md.
 // The binary for this machine is checked to ignore bunfig.toml and .env in its working directory.
@@ -25,7 +25,7 @@ const { values } = parseArgs({
   options: { version: { type: "string" }, "base-url": { type: "string" }, "skip-build": { type: "boolean" } },
 });
 const version = values.version ?? VERSION;
-const baseUrl = (values["base-url"] ?? `https://github.com/OWNER/lin/releases/download/v${version}`).replace(/\/$/, "");
+const baseUrl = (values["base-url"] ?? `https://github.com/pabloturati/lin-cli/releases/download/v${version}`).replace(/\/$/, "");
 
 mkdirSync(DIST, { recursive: true });
 if (!values["skip-build"]) {
