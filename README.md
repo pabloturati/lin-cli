@@ -1,38 +1,89 @@
-# lin: an agent-first CLI for Linear (proof of concept)
+# lin — an agent-first CLI for Linear
 
-> **Unofficial.** Not made or endorsed by Linear. Working name: Trackside.
+> **Unofficial: not affiliated with or endorsed by Linear.** "Linear" is a trademark of its owner. `lin` is an
+> independent project that talks to Linear's public GraphQL API.
 
 `lin` lets coding agents (Claude Code, Codex, OpenCode) and people work with Linear from the shell:
 compact output that costs few tokens, exit codes an agent can act on, and a way for an agent to show
 its run on the issue as **one comment it keeps editing** (plan, status, notes, summary). No hosted service needed.
 
-The plan, research and reviews behind it are in [`docs/`](docs/). This proof of concept covers a small slice of
+The plan, research and reviews behind it are in [`docs/`](docs/). This is an early release that covers a slice of
 [the proposal](docs/proposal/01-cli-proposal.md); see "Scope" below.
-
-## Try it
-
-```sh
-npm install                      # dev tools, including Bun
-npm run build                    # single binary at bin/lin
-pbpaste | bin/lin auth login --with-token   # personal API key → keychain
-bin/lin issue list --assignee me --state open
-```
-
-Or skip the keychain: `LINEAR_API_KEY=lin_api_... bin/lin issue list`. Browser login (`lin auth login`) needs a
-registered OAuth app first; see "Logging in".
 
 ## Install
 
-Releases are not published yet (no remote). To build every platform locally and get the Homebrew formula:
+**Homebrew** (macOS and Linux):
 
 ```sh
-npm run release -- --version 0.2.0 --base-url https://github.com/<owner>/<repo>/releases/download/v0.2.0
+brew install pabloturati/tap/lin
 ```
 
-This writes `dist/lin-{darwin,linux}-{arm64,x64}`, `dist/SHA256SUMS` and `dist/lin.rb` (from
-`packaging/homebrew/lin.rb.tmpl`; installs as `lin`, described as unofficial). Binaries are ad-hoc signed only, not
-notarized: Homebrew and curl installs run fine, a browser download is blocked by Gatekeeper. See
-[`docs/RELEASING.md`](docs/RELEASING.md) for the Developer ID and notarization steps.
+**GitHub Releases.** Download the binary for your platform (`lin-darwin-arm64`, `lin-darwin-x64`, `lin-linux-arm64`,
+`lin-linux-x64`) and `SHA256SUMS` from the [latest release](https://github.com/pabloturati/lin-cli/releases/latest),
+verify the checksum, and put it on your `PATH`:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing    # Linux: sha256sum -c SHA256SUMS --ignore-missing
+chmod +x lin-darwin-arm64 && mv lin-darwin-arm64 /usr/local/bin/lin
+```
+
+Binaries are ad-hoc signed only, not notarized. Homebrew and `curl` installs run fine; a browser download on macOS
+is blocked by Gatekeeper until you allow it in System Settings (or remove the quarantine flag with
+`xattr -d com.apple.quarantine lin-darwin-arm64`). See [`docs/RELEASING.md`](docs/RELEASING.md).
+
+**From source** (needs Node 22 or newer; Bun is installed as a dev dependency):
+
+```sh
+git clone https://github.com/pabloturati/lin-cli.git && cd lin-cli
+npm install
+npm run build          # single binary at bin/lin
+bin/lin --version
+```
+
+## Quick start
+
+```sh
+pbpaste | lin auth login --with-token   # personal API key from Settings > Account > Security & access -> keychain
+lin issue list --assignee me --state open
+```
+
+Or skip the keychain: `LINEAR_API_KEY=<your key> lin issue list`. Browser login (`lin auth login`) needs a
+registered OAuth app first; see "Logging in".
+
+## Demo
+
+Output shape below comes from the project's test suite against a fake Linear server (names and ids are sample data).
+
+```console
+$ lin issue list --assignee me --state open
+ENG-2  Todo  Medium  test  Crash on save  updated 2026-12-02
+ENG-1  In Progress  Medium  test  Fix login loop  updated 2026-12-01
+OPS-4  Todo  Medium  test  Rotate keys  updated 2026-11-30
+(3)
+
+$ lin issue view ENG-1
+ENG-1  Fix login loop
+state: In Progress (started)   priority: Medium   assignee: test
+team: ENG   labels: Bug
+branch: test/eng-1
+url: https://linear.app/test/issue/ENG-1
+created 2026-12-01   updated 2026-12-01
+
+--- description ---
+  Description of Fix login loop
+
+$ lin issue update ENG-2 --state "In Progress"
+ENG-2  In Progress  Medium  test  Crash on save  updated 2026-12-02
+
+$ lin agent start ENG-1 --plan "Reproduce; Fix; Add test"
+ENG-1: 0/3 steps done · https://linear.app/test/comment/398812fe-4bb7-4185-b135-54a615d7072b
+
+$ lin issue view ENG-999     # exit code 3
+error[not_found]: Entity not found: Issue
+```
+
+Add `--json` to any command for machine-readable output, and `--dry-run` to any write to see the request
+without sending it. `lin skill` prints the short primer an agent reads to learn the commands.
 
 ## Commands
 
@@ -187,7 +238,7 @@ copy the client id (never the secret). Details: [research 13 §1](docs/research/
 
 ## Safety
 
-- Stored logins live in the OS keychain: macOS `security` (service `dev.trackside.lin`, stored hex-encoded, so
+- Stored logins live in the OS keychain: macOS `security` (stored hex-encoded, so
   no quoting can break it, and written through `security -i` on stdin, so it never appears in `ps`), Linux
   `secret-tool` (value on stdin). There is no plaintext fallback: without a
   keychain, `lin` exits 4 `keychain_unavailable` and suggests `LINEAR_API_KEY`.
@@ -248,7 +299,7 @@ Tests check that every command's `--help` is at most 40 lines and starts with `E
 current, and that real trace records, errors and issue output validate against the schemas. Text output is a stable
 shape, not contract. Additions come in minor versions; removals in majors.
 
-## Scope of this proof of concept
+## Scope
 
 In: the commands above, comment-mode agent runs (by hand or through harness hooks), `lin skill install`, browser (OAuth) and API-key login with refresh and revoke,
 macOS and Linux keychains, trace, a fake Linear server (with fake OAuth endpoints) and tests.
@@ -273,3 +324,7 @@ npm run lin -- issue list      # run from source
 The auth tests run `lin` as a *test build* (`bun --define LIN_TEST_BUILD:true src/main.ts`). Only then do
 `LIN_OAUTH_URL`, the file store (`LIN_TEST_STORE_DIR`) and the `LIN_TEST_*` knobs work, and only with a loopback
 `LIN_API_URL`. `scripts/build.ts` never sets that define, so a release binary ignores them.
+
+## License
+
+[MIT](LICENSE) © 2026 Pablo Turati. Security reports: see [SECURITY.md](SECURITY.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
