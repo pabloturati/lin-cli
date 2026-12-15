@@ -1,10 +1,12 @@
+import type { DocumentTypeDecoration } from "@graphql-typed-document-node/core";
 import { loadCredentials, type Credentials } from "../auth/credentials.ts";
 import { EXIT, LinError } from "../errors.ts";
 import type { Stats } from "../trace.ts";
 import { VERSION } from "../version.ts";
 
-interface GraphQLError {
+export interface GraphQLError {
   message: string;
+  path?: (string | number)[];
   extensions?: { code?: string; type?: string; userPresentableMessage?: string; userError?: boolean };
 }
 
@@ -34,13 +36,36 @@ export class LinearClient {
    * - rate limits: waited out once if Linear says it resets within LIN_MAX_WAIT seconds (default 5),
    *   otherwise exit 5 with retry_after_s so the agent can decide.
    */
-  async request<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  request<R, V>(doc: DocumentTypeDecoration<R, V>, variables?: V): Promise<R>;
+  /** Plain strings (and typed documents with an explicit result type) still work. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  request<T = unknown>(query: string | DocumentTypeDecoration<any, any>, variables?: Record<string, unknown>): Promise<T>;
+  async request<T>(doc: string | DocumentTypeDecoration<T, unknown>, variables: unknown = {}): Promise<T> {
+    return (await this.send<T>(String(doc), variables as Record<string, unknown>, false)).data as T;
+  }
+
+  /**
+   * For aliased mutations: when Linear answers with errors tied to fields (`path`), returns them with
+   * whatever data came back instead of throwing, so the caller can report per-item results.
+   */
+  async requestPartial<T>(
+    doc: string | DocumentTypeDecoration<T, unknown>,
+    variables: Record<string, unknown> = {},
+  ): Promise<{ data: T | null; errors: GraphQLError[] }> {
+    return this.send<T>(String(doc), variables, true);
+  }
+
+  private async send<T>(
+    query: string,
+    variables: Record<string, unknown>,
+    partial: boolean,
+  ): Promise<{ data: T | null; errors: GraphQLError[] }> {
     const isQuery = !/^\s*(?:#[^\n]*\n\s*)*mutation\b/.test(query);
     const maxWait = Number(process.env.LIN_MAX_WAIT ?? 5) * 1000;
     let waitedForRate = false;
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.once<T>(query, variables);
+        return await this.once<T>(query, variables, partial);
       } catch (e) {
         if (!(e instanceof LinError)) throw e;
         if (e.exit === EXIT.rateLimited) {
@@ -64,7 +89,11 @@ export class LinearClient {
     }
   }
 
-  private async once<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  private async once<T>(
+    query: string,
+    variables: Record<string, unknown>,
+    partial: boolean,
+  ): Promise<{ data: T | null; errors: GraphQLError[] }> {
     this.creds ??= loadCredentials();
     const { token, endpoint } = this.creds;
     // Personal API keys go bare; OAuth access tokens use Bearer.
@@ -105,10 +134,12 @@ export class LinearClient {
     } catch {
       throw this.httpError(res.status, text.slice(0, 200));
     }
-    if (payload.errors?.length) throw this.graphqlError(res.status, payload.errors);
+    const errors = payload.errors ?? [];
+    const fieldErrors = partial && res.ok && errors.length > 0 && errors.every((e) => e.path?.length);
+    if (errors.length && !fieldErrors) throw this.graphqlError(res.status, errors);
     if (!res.ok) throw this.httpError(res.status, text.slice(0, 200));
-    if (payload.data === undefined) throw new LinError("internal", EXIT.internal, "empty response from Linear");
-    return payload.data;
+    if (payload.data === undefined && !fieldErrors) throw new LinError("internal", EXIT.internal, "empty response from Linear");
+    return { data: payload.data ?? null, errors };
   }
 
   private readHeaders(h: Headers) {
@@ -140,7 +171,7 @@ export class LinearClient {
     return new LinError("invalid_input", EXIT.rejected, `HTTP ${status}: ${snippet}`);
   }
 
-  private graphqlError(status: number, errors: GraphQLError[]): LinError {
+  graphqlError(status: number, errors: GraphQLError[]): LinError {
     const e = errors[0]!;
     const code = (e.extensions?.code ?? "").toUpperCase();
     const type = (e.extensions?.type ?? "").toLowerCase();

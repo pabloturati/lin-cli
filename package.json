@@ -13,9 +13,13 @@
     "typecheck": "tsc --noEmit",
     "build": "bun scripts/build.ts",
     "compare": "bun bench/compare-mcp.ts",
-    "schema": "bun scripts/fetch-schema.ts"
+    "schema": "bun scripts/fetch-schema.ts",
+    "codegen": "graphql-codegen --config codegen.ts"
   },
   "devDependencies": {
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/client-preset": "^7.0.1",
+    "@graphql-typed-document-node/core": "^3.2.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/bun": "^1.4.5",
     "bun": "^1.4.5",
