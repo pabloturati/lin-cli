@@ -15,7 +15,10 @@
     "compare": "bun bench/compare-mcp.ts",
     "schema": "bun scripts/fetch-schema.ts",
     "codegen": "graphql-codegen --config codegen.ts",
-    "gen:policy": "bun scripts/gen-policy.ts"
+    "gen:policy": "bun scripts/gen-policy.ts",
+    "gen:contract": "bun scripts/gen-contract.ts",
+    "codegen:check": "graphql-codegen --config codegen.ts --check",
+    "check": "npm run codegen:check && bun scripts/gen-policy.ts --check && bun scripts/gen-contract.ts --check && npm run typecheck && npm test"
   },
   "devDependencies": {
     "@graphql-codegen/cli": "^8.0.0",
@@ -23,6 +26,7 @@
     "@graphql-typed-document-node/core": "^3.2.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/bun": "^1.4.5",
+    "ajv": "^8.20.0",
     "bun": "^1.4.5",
     "typescript": "^7.0.2"
   },
