@@ -1,0 +1,476 @@
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { VERSION } from "../version.ts";
+import { agentsDir, claudeDir, codexHome, opencodeDir } from "../paths.ts";
+import {
+  CLAUDE_PERMISSIONS,
+  claudeHooks,
+  claudeHooksJson,
+  claudePluginJson,
+  CODEX_RULES,
+  codexHooks,
+  isOurHandler,
+  MARKER_BEGIN,
+  MARKER_END,
+  markerBlock,
+  opencodePlugin,
+  permissionsMd,
+  SKILL_ID,
+  skillMd,
+  type HookMap,
+} from "./content.ts";
+import { installKey, readManifest, updateManifest, type InstallRecord } from "./manifest.ts";
+
+/**
+ * `lin skill install|uninstall` (research 12 §4.2):
+ * - owned files (the skill, plugin files, lin.rules, the OpenCode shim): whole-file atomic writes,
+ *   tracked by sha256 in installs.json; a file someone edited is never overwritten (without --force)
+ *   and never deleted;
+ * - shared JSON (~/.codex/hooks.json, Claude settings): strict JSON only; remove our entries, re-add
+ *   them, leave everything else alone;
+ * - shared Markdown (AGENTS.md): one block between lin:begin / lin:end markers.
+ * Every path comes from src/paths.ts, so tests run against a temporary HOME.
+ */
+
+export const HARNESS_IDS = ["claude-code", "codex", "opencode"] as const;
+export type HarnessId = (typeof HARNESS_IDS)[number];
+
+export interface InstallOptions {
+  harness: HarnessId;
+  /** User level; otherwise the repo at `repo`. */
+  global: boolean;
+  repo?: string;
+  /** Path of lin to write into hooks (needed when hooks are installed). */
+  lin?: string;
+  hooks: boolean;
+  permissions: boolean;
+  hooksInSettings: boolean;
+  agentsMd: boolean;
+  force: boolean;
+}
+
+type Action =
+  | { kind: "owned"; path: string; content: string; root?: string }
+  | { kind: "hooks-json"; path: string; hooks: HookMap }
+  | { kind: "marker"; path: string; block: string; create: boolean }
+  | { kind: "permissions"; path: string; rules: Record<string, string[]> };
+
+export type FileAction = "created" | "updated" | "unchanged" | "skipped" | "refused" | "removed" | "kept";
+
+export interface FileResult {
+  path: string;
+  action: FileAction;
+  reason?: string;
+  before: string | null;
+  after: string | null;
+  /** Owned files: the dir we own and may remove once empty. */
+  root?: string;
+  /** Permission rules this install added (recorded so uninstall removes only those). */
+  added?: Record<string, string[]>;
+  kind: Action["kind"];
+}
+
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+function read(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+// ---- what each harness gets ----
+
+function actions(o: InstallOptions, rec?: InstallRecord): Action[] {
+  const hadShared = (p: string) => Boolean(rec?.shared.includes(p));
+  const skillFiles = (dir: string): Action[] => [
+    { kind: "owned", path: join(dir, "SKILL.md"), content: skillMd(), root: dir },
+    { kind: "owned", path: join(dir, "references", "permissions.md"), content: permissionsMd(), root: dir },
+  ];
+  const out: Action[] = [];
+  if (!o.global) {
+    const repo = o.repo!;
+    if (o.harness === "claude-code") {
+      out.push(...skillFiles(join(repo, ".claude", "skills", SKILL_ID)));
+      if (o.permissions) out.push({ kind: "permissions", path: join(repo, ".claude", "settings.local.json"), rules: CLAUDE_PERMISSIONS });
+    } else if (o.harness === "codex") {
+      out.push(...skillFiles(join(repo, ".agents", "skills", SKILL_ID)));
+      if (o.agentsMd) out.push({ kind: "marker", path: join(repo, "AGENTS.md"), block: markerBlock("codex"), create: true });
+    } else {
+      out.push(...skillFiles(join(repo, ".opencode", "skills", SKILL_ID)));
+    }
+    return out;
+  }
+  if (o.harness === "claude-code") {
+    const dir = join(claudeDir(), "skills", SKILL_ID);
+    out.push(...skillFiles(dir));
+    if (o.hooks && !o.hooksInSettings) {
+      out.push({ kind: "owned", path: join(dir, ".claude-plugin", "plugin.json"), content: claudePluginJson(), root: dir });
+      out.push({ kind: "owned", path: join(dir, "hooks", "hooks.json"), content: claudeHooksJson(o.lin!), root: dir });
+    }
+    const settings = join(claudeDir(), "settings.json");
+    // Hooks in settings.json are the fallback for orgs that block skills-dir plugins. When an earlier
+    // install put them there, the merge also runs to take them out again (mode switch or --no-hooks).
+    if (o.hooksInSettings || hadShared(settings)) {
+      out.push({ kind: "hooks-json", path: settings, hooks: o.hooks && o.hooksInSettings ? claudeHooks(o.lin!) : {} });
+    }
+    if (o.permissions) out.push({ kind: "permissions", path: settings, rules: CLAUDE_PERMISSIONS });
+  } else if (o.harness === "codex") {
+    out.push(...skillFiles(join(agentsDir(), "skills", SKILL_ID)));
+    out.push({ kind: "marker", path: join(codexHome(), "AGENTS.md"), block: markerBlock("codex"), create: true });
+    out.push({ kind: "owned", path: join(codexHome(), "rules", "lin.rules"), content: CODEX_RULES });
+    const hooksFile = join(codexHome(), "hooks.json");
+    if (o.hooks || hadShared(hooksFile)) out.push({ kind: "hooks-json", path: hooksFile, hooks: o.hooks ? codexHooks(o.lin!) : {} });
+  } else {
+    const dir = join(opencodeDir(), "skills", SKILL_ID);
+    out.push(...skillFiles(dir));
+    // Never create the global AGENTS.md: without it OpenCode reads ~/.claude/CLAUDE.md instead.
+    out.push({ kind: "marker", path: join(opencodeDir(), "AGENTS.md"), block: markerBlock("opencode"), create: false });
+    if (o.hooks) {
+      const pdir = join(opencodeDir(), "plugins", SKILL_ID);
+      out.push({ kind: "owned", path: join(pdir, "index.ts"), content: opencodePlugin(o.lin!), root: pdir });
+    }
+  }
+  return out;
+}
+
+// ---- shared-file transforms ----
+
+class Refusal extends Error {}
+
+function parseStrict(text: string | null, path: string): Record<string, any> {
+  if (text === null || !text.trim()) return {};
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch (e) {
+    throw new Refusal(`not strict JSON (comments or trailing commas?), so lin won't touch it: ${(e as Error).message}`);
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Refusal(`${path} is not a JSON object`);
+  return v as Record<string, any>;
+}
+
+const stringify = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Remove every handler of ours from `obj.hooks`, drop groups and events left empty, then add `hooks`. */
+function mergeHooks(obj: Record<string, any>, hooks: HookMap): Record<string, any> {
+  const out = structuredClone(obj);
+  if (out.hooks !== undefined && (typeof out.hooks !== "object" || Array.isArray(out.hooks) || out.hooks === null)) {
+    throw new Refusal(`"hooks" is not an object`);
+  }
+  const map: Record<string, any> = out.hooks ?? {};
+  for (const event of Object.keys(map)) {
+    if (!Array.isArray(map[event])) continue;
+    const groups = (map[event] as any[])
+      .map((g) => {
+        if (!g || typeof g !== "object" || !Array.isArray(g.hooks)) return g;
+        const kept = g.hooks.filter((h: unknown) => !isOurHandler(h));
+        return kept.length === g.hooks.length ? g : kept.length ? { ...g, hooks: kept } : null;
+      })
+      .filter((g) => g !== null);
+    if (groups.length) map[event] = groups;
+    else delete map[event];
+  }
+  for (const [event, groups] of Object.entries(hooks)) map[event] = [...(map[event] ?? []), ...groups];
+  if (Object.keys(map).length) out.hooks = map;
+  else delete out.hooks;
+  return out;
+}
+
+function addPermissions(obj: Record<string, any>, rules: Record<string, string[]>) {
+  const out = structuredClone(obj);
+  const perms = (out.permissions ??= {});
+  const added: Record<string, string[]> = {};
+  for (const [list, wanted] of Object.entries(rules)) {
+    const cur: string[] = Array.isArray(perms[list]) ? perms[list] : (perms[list] = []);
+    const missing = wanted.filter((r) => !cur.includes(r));
+    if (missing.length) {
+      cur.push(...missing);
+      added[list] = missing;
+    }
+  }
+  return { obj: out, added };
+}
+
+function removePermissions(obj: Record<string, any>, added: Record<string, string[]>) {
+  const out = structuredClone(obj);
+  const perms = out.permissions;
+  if (!perms || typeof perms !== "object") return out;
+  for (const [list, rules] of Object.entries(added)) {
+    if (!Array.isArray(perms[list])) continue;
+    perms[list] = perms[list].filter((r: unknown) => !rules.includes(r as string));
+    if (!perms[list].length) delete perms[list];
+  }
+  if (!Object.keys(perms).length) delete out.permissions;
+  return out;
+}
+
+const BLOCK = new RegExp(`\\n*${escape(MARKER_BEGIN)}[\\s\\S]*?${escape(MARKER_END)}\\n?`);
+function escape(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function upsertBlock(text: string, block: string): string {
+  if (BLOCK.test(text)) return text.replace(BLOCK, (m) => (m.startsWith("\n") ? "\n\n" : "") + block + "\n");
+  if (!text.trim()) return block + "\n";
+  return text.replace(/\n*$/, "\n\n") + block + "\n";
+}
+
+function removeBlock(text: string): string {
+  if (!BLOCK.test(text)) return text;
+  const out = text.replace(BLOCK, "\n");
+  return out.trim() ? out.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "") : "";
+}
+
+// ---- planning ----
+
+function group(list: Action[]): Map<string, Action[]> {
+  const m = new Map<string, Action[]>();
+  for (const a of list) m.set(a.path, [...(m.get(a.path) ?? []), a]);
+  return m;
+}
+
+/** Apply the shared-file actions for one path to `before`. */
+function transformShared(path: string, before: string | null, acts: Action[], uninstall: boolean, rec?: InstallRecord) {
+  let text = before;
+  let obj: Record<string, any> | undefined;
+  let original: Record<string, any> | undefined;
+  let added: Record<string, string[]> | undefined;
+  let skipped: string | undefined;
+  for (const a of acts) {
+    if (a.kind === "marker") {
+      if (text === null && (!a.create || uninstall)) {
+        skipped = uninstall ? "not present" : "doesn't exist, and lin doesn't create it";
+        continue;
+      }
+      text = uninstall ? removeBlock(text ?? "") : upsertBlock(text ?? "", a.block);
+    } else {
+      if (uninstall && text === null) {
+        skipped = "not present";
+        continue;
+      }
+      original ??= parseStrict(before, path);
+      obj ??= structuredClone(original);
+      if (a.kind === "hooks-json") obj = mergeHooks(obj, uninstall ? {} : a.hooks);
+      else if (a.kind === "permissions") {
+        if (uninstall) {
+          const recorded = rec?.permissions?.path === path ? rec.permissions.added : {};
+          obj = removePermissions(obj, recorded);
+        } else {
+          const r = addPermissions(obj, a.rules);
+          obj = r.obj;
+          added = r.added;
+        }
+      }
+    }
+  }
+  if (obj && original) text = same(obj, original) && before !== null ? before : stringify(obj);
+  return { after: text, added, skipped };
+}
+
+export function plan(o: InstallOptions, uninstall: boolean): FileResult[] {
+  const rec = readManifest().installs[installKey(o.harness, o.global ? "global" : o.repo!)];
+  const wanted = actions(o, rec);
+  if (rec) {
+    // Owned files an earlier install wrote that this one no longer wants (e.g. --no-hooks): remove them.
+    const paths = new Set(wanted.map((a) => a.path));
+    for (const p of Object.keys(rec.owned)) if (!paths.has(p)) wanted.push({ kind: "owned", path: p, content: "" });
+    if (uninstall) {
+      const has = (p: string, k: Action["kind"]) => wanted.some((a) => a.path === p && a.kind === k);
+      for (const p of rec.shared) {
+        if (p.endsWith(".md")) has(p, "marker") || wanted.push({ kind: "marker", path: p, block: "", create: false });
+        else has(p, "hooks-json") || wanted.push({ kind: "hooks-json", path: p, hooks: {} });
+      }
+      const perm = rec.permissions;
+      if (perm && !has(perm.path, "permissions")) wanted.push({ kind: "permissions", path: perm.path, rules: {} });
+    }
+  }
+  const results: FileResult[] = [];
+  for (const [path, acts] of group(wanted)) {
+    const before = read(path);
+    const first = acts[0]!;
+    if (first.kind === "owned") {
+      const recorded = rec?.owned[path];
+      const ours = before !== null && (sha(before) === recorded || (first.content !== "" && before === first.content));
+      const base = { path, before, root: first.root, kind: first.kind } as const;
+      const stale = first.content === "" && !uninstall;
+      if (uninstall || stale) {
+        if (before === null) results.push({ ...base, action: "skipped", reason: "not present", after: null });
+        else if (ours) results.push({ ...base, action: "removed", after: null });
+        else results.push({ ...base, action: "kept", reason: "edited since lin wrote it; left in place", after: before });
+        continue;
+      }
+      const after = first.content;
+      if (before === null) results.push({ ...base, action: "created", after });
+      else if (before === after) results.push({ ...base, action: "unchanged", after });
+      else if (ours || o.force) results.push({ ...base, action: "updated", after, reason: ours ? undefined : "overwrote changes (--force)" });
+      else
+        results.push({
+          ...base,
+          action: "refused",
+          after: before,
+          reason: recorded ? "edited since lin wrote it; --force overwrites" : "exists and wasn't written by lin; --force overwrites",
+        });
+      continue;
+    }
+    try {
+      const { after, added, skipped } = transformShared(path, before, acts, uninstall, rec);
+      const action: FileAction =
+        skipped && after === before ? "skipped" : before === null ? (after === null ? "skipped" : "created") : after === before ? "unchanged" : "updated";
+      results.push({ path, before, after, action, reason: action === "skipped" ? skipped : undefined, added, kind: first.kind });
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      results.push({ path, before, after: before, action: "refused", reason: e.message, kind: first.kind });
+    }
+  }
+  return results;
+}
+
+// ---- writing ----
+
+function atomicWrite(path: string, content: string, mode: number) {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.lin-${process.pid}.tmp`;
+  const fd = openSync(tmp, "w", mode);
+  try {
+    writeSync(fd, content);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  chmodSync(tmp, mode);
+  renameSync(tmp, path);
+}
+
+function removeEmptyDirs(from: string, root: string) {
+  let dir = from;
+  while (dir.startsWith(root) && dir.length >= root.length) {
+    try {
+      if (readdirSync(dir).length) return;
+      rmdirSync(dir);
+    } catch {
+      return;
+    }
+    if (dir === root) return;
+    dir = dirname(dir);
+  }
+}
+
+/** Write a plan. Shared files are re-read first: if a harness changed one meanwhile, merge again. */
+export function apply(o: InstallOptions, results: FileResult[], uninstall: boolean): FileResult[] {
+  const key = installKey(o.harness, o.global ? "global" : o.repo!);
+  for (const r of results) {
+    if (r.action === "removed") {
+      try {
+        unlinkSync(r.path);
+      } catch {
+        // already gone
+      }
+      if (r.root) removeEmptyDirs(dirname(r.path), r.root);
+      continue;
+    }
+    if (r.action !== "created" && r.action !== "updated") continue;
+    if (r.kind === "owned") {
+      atomicWrite(r.path, r.after!, 0o644);
+      continue;
+    }
+    let after = r.after!;
+    const now = read(r.path);
+    if (now !== r.before) {
+      const again = plan(o, uninstall).find((x) => x.path === r.path);
+      if (!again || again.action === "refused" || again.after === null) continue;
+      after = again.after;
+      r.added = again.added;
+    }
+    const backup = r.path + ".lin-backup";
+    if (now !== null && !existsSync(backup)) atomicWrite(backup, now, statSync(r.path).mode & 0o777);
+    atomicWrite(r.path, after, now !== null ? statSync(r.path).mode & 0o777 : 0o644);
+    // Uninstall that restores the file byte for byte: the backup has nothing left to offer.
+    if (uninstall && read(backup) === after) unlinkSync(backup);
+  }
+
+  updateManifest((m) => {
+    if (uninstall) {
+      delete m.installs[key];
+      return;
+    }
+    const prev = m.installs[key];
+    const owned: Record<string, string> = {};
+    for (const r of results) {
+      if (r.kind !== "owned" || r.after === null) continue;
+      if (r.action === "created" || r.action === "updated" || r.action === "unchanged") owned[r.path] = sha(r.after);
+    }
+    const shared = results.filter((r) => r.kind !== "owned" && r.action !== "skipped").map((r) => r.path);
+    const permResult = results.find((r) => r.kind === "permissions" || (r.added && Object.keys(r.added).length));
+    let permissions = prev?.permissions;
+    if (permResult?.added) {
+      const merged: Record<string, string[]> = { ...(prev?.permissions?.added ?? {}) };
+      for (const [list, rules] of Object.entries(permResult.added)) merged[list] = [...new Set([...(merged[list] ?? []), ...rules])];
+      permissions = { path: permResult.path, added: merged };
+    }
+    m.installs[key] = {
+      harness: o.harness,
+      scope: o.global ? "global" : o.repo!,
+      at: new Date().toISOString(),
+      linVersion: VERSION,
+      ...(o.hooks && o.global ? { bin: o.lin } : {}),
+      hooks: o.hooks && o.global,
+      owned,
+      shared: [...new Set(shared)],
+      ...(permissions ? { permissions } : {}),
+    };
+  });
+  return results;
+}
+
+// ---- dry-run diffs ----
+
+/** A small unified diff (LCS over lines, 3 lines of context). Config files are short. */
+export function unifiedDiff(path: string, a: string | null, b: string | null): string {
+  const x = a === null ? [] : a.replace(/\n$/, "").split("\n");
+  const y = b === null ? [] : b.replace(/\n$/, "").split("\n");
+  const n = x.length;
+  const m = y.length;
+  const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i]![j] = x[i] === y[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
+  const ops: { t: " " | "-" | "+"; s: string; i: number; j: number }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && x[i] === y[j]) ops.push({ t: " ", s: x[i]!, i: i++, j: j++ });
+    else if (j < m && (i === n || lcs[i]![j + 1]! >= lcs[i + 1]![j]!)) ops.push({ t: "+", s: y[j]!, i, j: j++ });
+    else ops.push({ t: "-", s: x[i]!, i: i++, j });
+  }
+  const out = [`--- ${a === null ? "/dev/null" : path}`, `+++ ${b === null ? "/dev/null" : path}`];
+  const changed = ops.map((o, k) => (o.t !== " " ? k : -1)).filter((k) => k >= 0);
+  let k = 0;
+  while (k < changed.length) {
+    const start = Math.max(0, changed[k]! - 3);
+    let end = Math.min(ops.length, changed[k]! + 4);
+    while (k + 1 < changed.length && changed[k + 1]! - 3 <= end) end = Math.min(ops.length, changed[++k]! + 4);
+    k++;
+    const hunk = ops.slice(start, end);
+    const aLen = hunk.filter((o) => o.t !== "+").length;
+    const bLen = hunk.filter((o) => o.t !== "-").length;
+    out.push(`@@ -${hunk[0]!.i + (aLen ? 1 : 0)},${aLen} +${hunk[0]!.j + (bLen ? 1 : 0)},${bLen} @@`);
+    for (const o of hunk) out.push(o.t + o.s);
+  }
+  return out.join("\n");
+}

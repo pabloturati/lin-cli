@@ -2,7 +2,7 @@
 import { agentEnd, agentPlan, agentStart } from "./commands/agent.ts";
 import { authLogin, authLogout, authStatus } from "./commands/auth.ts";
 import { issueComment, issueCreate, issueList, issueUpdate, issueView } from "./commands/issue.ts";
-import { PRIMER, skill } from "./commands/skill.ts";
+import { PRIMER, skill, skillInstall, skillUninstall } from "./commands/skill.ts";
 import { team } from "./commands/team.ts";
 import { makeContext, Output, parse, type Command } from "./context.ts";
 import { EXIT, LinError } from "./errors.ts";
@@ -22,6 +22,8 @@ export const COMMANDS: Command[] = [
   agentPlan,
   agentEnd,
   skill,
+  skillInstall,
+  skillUninstall,
   authLogin,
   authStatus,
   authLogout,
