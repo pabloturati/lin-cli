@@ -132,5 +132,7 @@ Fixes are listed per finding in [docs/review/v1/security-review.md](review/v1/se
 
 ## D20 (2026-12-15): CI runner capacity
 
-- A macOS job once failed because GitHub could not acquire a runner. A rerun passed. Treat that as capacity, not a test failure.
+- The macOS job failed twice because GitHub could not acquire a runner within 15 minutes; reruns passed. That is capacity, not a test failure.
+- So the macOS (real keychain) job no longer runs on plain pushes to main: it runs on tags, pull requests, a weekly schedule and by hand (`workflow_dispatch`). The Linux job still runs on every push.
+- Actions are pinned by commit SHA (proposal §4), with the version in a comment.
 

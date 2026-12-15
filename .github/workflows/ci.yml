@@ -3,6 +3,9 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1" # weekly, so the macOS keychain job still runs between releases
 
 permissions:
   contents: read
@@ -11,10 +14,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      # TODO: pin actions by commit SHA (proposal §4) once there is a remote to look the SHAs up on.
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: npm ci
@@ -41,12 +43,16 @@ jobs:
             echo "::warning::lin --version took ${best} ms (budget 50 ms)"
           fi
 
+  # GitHub's hosted macOS runners are sometimes unavailable for 15+ minutes, which would leave main red for a
+  # reason unrelated to the code. Run the keychain job on tags, pull requests, the weekly schedule and by hand.
   macos:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: npm ci
