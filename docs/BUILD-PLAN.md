@@ -17,7 +17,7 @@ Research for this phase: `research/11-schema-notes.md`, `12-harness-integration.
 |---|---|---|---|
 | F | Foundation: cache, retries, global flags, versioned build | lead | done (d48a8e7) |
 | R | Research wave: schema, harness integration, OAuth/codegen/api policy | 3 agents | running |
-| M2 | Issue completeness: labels, project, cycle, milestone, estimate, due, parent, relations, `--search`, `--fields`, multi-ref update (`issueBatchUpdate`), `issue start` (+ `--checkout`), `@branch` refs | Opus | planned |
+| M2 | Issue completeness: labels, project, cycle, milestone, estimate, due, parent, relations, `--search`, `--fields`, multi-ref update (`issueBatchUpdate`), `issue start` (+ `--checkout`), `@branch` refs; typed GraphQL via codegen | Opus | done (M2 branch) |
 | M3 | `lin api` (parsed query policy, destructive-mutation guard) and `lin open` | Opus | planned |
 | M4 | Browser login: OAuth PKCE on loopback, refresh with lock, logout with revoke; Linux `secret-tool` | Opus | planned |
 | M5 | Harness integration: `lin skill install`, `lin agent hook`, phase plan from hooks; update `skills/linear` with a `lin` section | Opus | planned |
