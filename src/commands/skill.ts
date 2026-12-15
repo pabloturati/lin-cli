@@ -16,6 +16,8 @@ Show your work on the issue (one comment, edited in place):
   lin agent start ENG-123 [--plan "a; b; c"]
   lin agent plan --done 1 [--note "..."]
   lin agent end --summary MD [--pr URL]   or   --error TEXT
+Anything else: lin api '<GraphQL>' [--var k=v]. Read-only; mutations need --allow-mutation.
+  Destructive ones (delete, archive, ...) exit 4 confirmation_required: ask the user to run them.
 
 Refs: ENG-123, a UUID or an issue URL. States: a name ("In Progress") or a type (started, completed).
 Output: compact text. Add --json for JSON (lists: one object per line). --dry-run on writes.
