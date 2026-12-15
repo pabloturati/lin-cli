@@ -31,7 +31,10 @@ Measured live against Linear's hosted MCP server on 2026-12-15, with `lin` 0.2.0
 MCP figures are for its default output, and timings are from one machine and network. The gap is mostly a default,
 not the protocol: asked for the same fields, MCP and `lin --json --fields` are within about 10%.
 
-![Linear context in a scripted 20-step issue session: lin compact 3,965 ~tokens, MCP default with all tools upfront 52,852](docs/experiments/charts/03-session-context.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/experiments/charts/03-session-context-light.svg">
+  <img alt="Linear context in a scripted 20-step issue session: lin compact 3,965 ~tokens, MCP default with all tools upfront 52,852" src="docs/experiments/charts/03-session-context.svg">
+</picture>
 
 ## Quick start
 

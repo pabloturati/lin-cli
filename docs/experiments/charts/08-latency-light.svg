@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="522" viewBox="0 0 860 522" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif">
+<title id="t">Wall time per call, every repetition</title>
+<desc id="d">lin issue view: p50 151.1 ms, p95 210.5 ms; MCP get_issue: p50 284.5 ms, p95 582.9 ms; lin issue list (warm cache): p50 155.8 ms, p95 252.2 ms; lin issue list (cold cache): p50 252.4 ms, p95 1878.8 ms; MCP list_issues: p50 278.2 ms, p95 536.6 ms; MCP new session + first call: p50 839 ms, p95 1176 ms</desc>
+<rect x="0.5" y="0.5" width="859" height="521" rx="12" fill="#ffffff" stroke="#e9e8ea"/>
+<text x="24.0" y="38.0" font-size="18" fill="#282a30" font-weight="600" letter-spacing="-0.2">Wall time per call, every repetition</text>
+<text x="24.0" y="60.0" font-size="13" fill="#6f6e77">One machine and network, 2026-12-15. Dots: each run. Tall tick: median (p50). Short tick: p95.</text>
+<circle cx="29" cy="88" r="4" fill="#5446c7"/>
+<text x="40.0" y="92.0" font-size="12" fill="#3c4149">lin (a new process per call)</text>
+<circle cx="259.4" cy="88" r="4" fill="#c33f07"/>
+<text x="270.4" y="92.0" font-size="12" fill="#3c4149">MCP (one HTTP session)</text>
+<line x1="246.0" y1="102" x2="246.0" y2="420" stroke="#eaeaeb"/>
+<text x="246.0" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">0</text>
+<line x1="317.8" y1="102" x2="317.8" y2="420" stroke="#eaeaeb"/>
+<text x="317.8" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">250</text>
+<line x1="389.5" y1="102" x2="389.5" y2="420" stroke="#eaeaeb"/>
+<text x="389.5" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">500</text>
+<line x1="461.3" y1="102" x2="461.3" y2="420" stroke="#eaeaeb"/>
+<text x="461.3" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">750</text>
+<line x1="533.0" y1="102" x2="533.0" y2="420" stroke="#eaeaeb"/>
+<text x="533.0" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">1,000</text>
+<line x1="604.8" y1="102" x2="604.8" y2="420" stroke="#eaeaeb"/>
+<text x="604.8" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">1,250</text>
+<line x1="676.5" y1="102" x2="676.5" y2="420" stroke="#eaeaeb"/>
+<text x="676.5" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">1,500</text>
+<line x1="748.3" y1="102" x2="748.3" y2="420" stroke="#eaeaeb"/>
+<text x="748.3" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">1,750</text>
+<line x1="820.0" y1="102" x2="820.0" y2="420" stroke="#eaeaeb"/>
+<text x="820.0" y="436.0" font-size="11" fill="#6f6e77" text-anchor="middle">2,000</text>
+<text x="533.0" y="456.0" font-size="12" fill="#6f6e77" text-anchor="middle">Milliseconds</text>
+<text x="234.0" y="132.0" font-size="12" fill="#3c4149" text-anchor="end">lin issue view</text>
+<text x="234.0" y="147.0" font-size="11" fill="#6f6e77" text-anchor="end">p50 151 · p95 211 ms · n=20</text>
+<circle cx="288.0" cy="128.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 146.2 ms</title></circle>
+<circle cx="292.1" cy="130.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 160.5 ms</title></circle>
+<circle cx="306.4" cy="132.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 210.5 ms</title></circle>
+<circle cx="306.0" cy="134.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 208.9 ms</title></circle>
+<circle cx="288.8" cy="136.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 149 ms</title></circle>
+<circle cx="286.3" cy="138.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 140.4 ms</title></circle>
+<circle cx="289.0" cy="140.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 149.7 ms</title></circle>
+<circle cx="294.4" cy="129.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 168.6 ms</title></circle>
+<circle cx="290.0" cy="131.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 153.2 ms</title></circle>
+<circle cx="313.3" cy="133.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 234.5 ms</title></circle>
+<circle cx="288.6" cy="135.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 148.4 ms</title></circle>
+<circle cx="296.6" cy="137.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 176.3 ms</title></circle>
+<circle cx="289.4" cy="139.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 151.1 ms</title></circle>
+<circle cx="293.6" cy="128.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 166 ms</title></circle>
+<circle cx="289.2" cy="130.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 150.4 ms</title></circle>
+<circle cx="289.0" cy="132.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 149.7 ms</title></circle>
+<circle cx="301.6" cy="134.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 193.8 ms</title></circle>
+<circle cx="300.6" cy="136.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 190.3 ms</title></circle>
+<circle cx="285.5" cy="138.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 137.6 ms</title></circle>
+<circle cx="282.8" cy="140.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue view: 128.1 ms</title></circle>
+<line x1="289.4" y1="117.0" x2="289.4" y2="151.0" stroke="#282a30" stroke-width="2"/>
+<line x1="306.4" y1="125.0" x2="306.4" y2="143.0" stroke="#282a30" stroke-width="1.5"/>
+<text x="234.0" y="184.0" font-size="12" fill="#3c4149" text-anchor="end">MCP get_issue</text>
+<text x="234.0" y="199.0" font-size="11" fill="#6f6e77" text-anchor="end">p50 285 · p95 583 ms · n=20</text>
+<circle cx="352.1" cy="180.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 369.7 ms</title></circle>
+<circle cx="316.6" cy="182.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 245.9 ms</title></circle>
+<circle cx="313.6" cy="184.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 235.7 ms</title></circle>
+<circle cx="340.7" cy="186.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 329.8 ms</title></circle>
+<circle cx="334.6" cy="188.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 308.7 ms</title></circle>
+<circle cx="313.8" cy="190.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 236.3 ms</title></circle>
+<circle cx="315.6" cy="192.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 242.6 ms</title></circle>
+<circle cx="331.0" cy="181.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 296.2 ms</title></circle>
+<circle cx="327.7" cy="183.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 284.5 ms</title></circle>
+<circle cx="316.2" cy="185.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 244.6 ms</title></circle>
+<circle cx="413.3" cy="187.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 582.9 ms</title></circle>
+<circle cx="317.5" cy="189.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 249.2 ms</title></circle>
+<circle cx="318.4" cy="191.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 252.3 ms</title></circle>
+<circle cx="484.8" cy="180.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 832.1 ms</title></circle>
+<circle cx="333.5" cy="182.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 304.9 ms</title></circle>
+<circle cx="343.4" cy="184.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 339.4 ms</title></circle>
+<circle cx="309.5" cy="186.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 221.2 ms</title></circle>
+<circle cx="324.9" cy="188.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 274.8 ms</title></circle>
+<circle cx="340.1" cy="190.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 328 ms</title></circle>
+<circle cx="350.0" cy="192.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP get_issue: 362.3 ms</title></circle>
+<line x1="327.7" y1="169.0" x2="327.7" y2="203.0" stroke="#282a30" stroke-width="2"/>
+<line x1="413.3" y1="177.0" x2="413.3" y2="195.0" stroke="#282a30" stroke-width="1.5"/>
+<text x="234.0" y="236.0" font-size="12" fill="#3c4149" text-anchor="end">lin issue list (warm cache)</text>
+<text x="234.0" y="251.0" font-size="11" fill="#6f6e77" text-anchor="end">p50 156 · p95 252 ms · n=15</text>
+<circle cx="288.3" cy="232.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 147.5 ms</title></circle>
+<circle cx="292.0" cy="234.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 160.3 ms</title></circle>
+<circle cx="296.3" cy="236.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 175.2 ms</title></circle>
+<circle cx="290.7" cy="238.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 155.8 ms</title></circle>
+<circle cx="318.4" cy="240.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 252.2 ms</title></circle>
+<circle cx="291.2" cy="242.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 157.6 ms</title></circle>
+<circle cx="289.9" cy="244.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 152.8 ms</title></circle>
+<circle cx="285.8" cy="233.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 138.6 ms</title></circle>
+<circle cx="287.9" cy="235.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 146 ms</title></circle>
+<circle cx="302.4" cy="237.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 196.4 ms</title></circle>
+<circle cx="290.1" cy="239.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 153.7 ms</title></circle>
+<circle cx="289.0" cy="241.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 149.8 ms</title></circle>
+<circle cx="289.1" cy="243.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 150.3 ms</title></circle>
+<circle cx="306.9" cy="232.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 212.3 ms</title></circle>
+<circle cx="296.8" cy="234.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (warm cache): 177.1 ms</title></circle>
+<line x1="290.7" y1="221.0" x2="290.7" y2="255.0" stroke="#282a30" stroke-width="2"/>
+<line x1="318.4" y1="229.0" x2="318.4" y2="247.0" stroke="#282a30" stroke-width="1.5"/>
+<text x="234.0" y="288.0" font-size="12" fill="#3c4149" text-anchor="end">lin issue list (cold cache)</text>
+<text x="234.0" y="303.0" font-size="11" fill="#6f6e77" text-anchor="end">p50 252 · p95 1,879 ms · n=10</text>
+<circle cx="333.2" cy="284.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 304 ms</title></circle>
+<circle cx="323.4" cy="286.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 269.7 ms</title></circle>
+<circle cx="308.5" cy="288.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 217.6 ms</title></circle>
+<circle cx="785.2" cy="290.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 1878.8 ms</title></circle>
+<circle cx="312.8" cy="292.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 232.6 ms</title></circle>
+<circle cx="318.4" cy="294.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 252.4 ms</title></circle>
+<circle cx="312.4" cy="296.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 231.2 ms</title></circle>
+<circle cx="322.4" cy="285.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 266.1 ms</title></circle>
+<circle cx="313.2" cy="287.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 234.1 ms</title></circle>
+<circle cx="319.3" cy="289.0" r="4" fill="#5446c7" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>lin issue list (cold cache): 255.5 ms</title></circle>
+<line x1="318.4" y1="273.0" x2="318.4" y2="307.0" stroke="#282a30" stroke-width="2"/>
+<line x1="785.2" y1="281.0" x2="785.2" y2="299.0" stroke="#282a30" stroke-width="1.5"/>
+<text x="234.0" y="340.0" font-size="12" fill="#3c4149" text-anchor="end">MCP list_issues</text>
+<text x="234.0" y="355.0" font-size="11" fill="#6f6e77" text-anchor="end">p50 278 · p95 537 ms · n=15</text>
+<circle cx="335.6" cy="336.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 312.3 ms</title></circle>
+<circle cx="324.4" cy="338.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 273.1 ms</title></circle>
+<circle cx="330.1" cy="340.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 293.1 ms</title></circle>
+<circle cx="319.4" cy="342.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 255.8 ms</title></circle>
+<circle cx="316.9" cy="344.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 247.2 ms</title></circle>
+<circle cx="316.2" cy="346.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 244.7 ms</title></circle>
+<circle cx="320.2" cy="348.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 258.7 ms</title></circle>
+<circle cx="400.0" cy="337.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 536.6 ms</title></circle>
+<circle cx="352.4" cy="339.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 370.9 ms</title></circle>
+<circle cx="355.1" cy="341.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 380 ms</title></circle>
+<circle cx="367.3" cy="343.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 422.7 ms</title></circle>
+<circle cx="318.6" cy="345.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 253 ms</title></circle>
+<circle cx="322.7" cy="347.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 267.3 ms</title></circle>
+<circle cx="350.9" cy="336.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 365.4 ms</title></circle>
+<circle cx="325.8" cy="338.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP list_issues: 278.2 ms</title></circle>
+<line x1="325.8" y1="325.0" x2="325.8" y2="359.0" stroke="#282a30" stroke-width="2"/>
+<line x1="400.0" y1="333.0" x2="400.0" y2="351.0" stroke="#282a30" stroke-width="1.5"/>
+<text x="234.0" y="392.0" font-size="12" fill="#3c4149" text-anchor="end">MCP new session + first call</text>
+<text x="234.0" y="407.0" font-size="11" fill="#6f6e77" text-anchor="end">p50 839 · p95 1,176 ms · n=6</text>
+<circle cx="486.1" cy="388.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP new session + first call: 836.6 ms</title></circle>
+<circle cx="535.8" cy="390.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP new session + first call: 1009.8 ms</title></circle>
+<circle cx="486.8" cy="392.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP new session + first call: 839 ms</title></circle>
+<circle cx="583.5" cy="394.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP new session + first call: 1176 ms</title></circle>
+<circle cx="579.6" cy="396.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP new session + first call: 1162.2 ms</title></circle>
+<circle cx="481.6" cy="398.0" r="4" fill="#c33f07" fill-opacity="0.8" stroke="#ffffff" stroke-width="1.5"><title>MCP new session + first call: 820.8 ms</title></circle>
+<line x1="486.8" y1="377.0" x2="486.8" y2="411.0" stroke="#282a30" stroke-width="2"/>
+<line x1="583.5" y1="385.0" x2="583.5" y2="403.0" stroke="#282a30" stroke-width="1.5"/>
+<line x1="246" y1="420" x2="820.0" y2="420" stroke="#d4d4d6"/>
+<text x="24.0" y="480.0" font-size="11" fill="#6f6e77">lin calls api.linear.app directly (process start ~7 ms, then one HTTPS request); MCP calls go to mcp.linear.app, which calls Linear's API for it.</text>
+<text x="24.0" y="496.0" font-size="11" fill="#6f6e77">Cold cache: lin resolves team and state names first (2 requests instead of 1). Read-only calls; 15–20 runs each (6 for new MCP sessions).</text>
+</svg>

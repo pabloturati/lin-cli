@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="532" viewBox="0 0 860 532" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif">
+<title id="t">Response size as a list grows</title>
+<desc id="d">MCP default: 257, 563, 1582, 3218, 5804; lin --json: 126, 266, 652, 1255, 2260; MCP with fields: 66, 117, 259, 475, 826; lin --json --fields: 45, 94, 231, 438, 786; lin (compact text): 38, 66, 141, 250, 422</desc>
+<rect x="0.5" y="0.5" width="859" height="531" rx="12" fill="#ffffff" stroke="#e9e8ea"/>
+<text x="24.0" y="38.0" font-size="18" fill="#282a30" font-weight="600" letter-spacing="-0.2">Response size as a list grows</text>
+<text x="24.0" y="60.0" font-size="13" fill="#6f6e77">List the first N issues of one team (every issue it has: 18). Same issues, same order, in every mode.</text>
+<line x1="74" y1="426.0" x2="530.0" y2="426.0" stroke="#eaeaeb"/>
+<text x="66.0" y="430.0" font-size="11" fill="#6f6e77" text-anchor="end">0</text>
+<line x1="74" y1="316.0" x2="530.0" y2="316.0" stroke="#eaeaeb"/>
+<text x="66.0" y="320.0" font-size="11" fill="#6f6e77" text-anchor="end">2,000</text>
+<line x1="74" y1="206.0" x2="530.0" y2="206.0" stroke="#eaeaeb"/>
+<text x="66.0" y="210.0" font-size="11" fill="#6f6e77" text-anchor="end">4,000</text>
+<line x1="74" y1="96.0" x2="530.0" y2="96.0" stroke="#eaeaeb"/>
+<text x="66.0" y="100.0" font-size="11" fill="#6f6e77" text-anchor="end">6,000</text>
+<text x="99.3" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">1</text>
+<text x="124.7" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">2</text>
+<text x="200.7" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">5</text>
+<text x="327.3" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">10</text>
+<text x="530.0" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">18</text>
+<line x1="74" y1="426" x2="530.0" y2="426" stroke="#d4d4d6"/>
+<text x="302.0" y="462.0" font-size="12" fill="#6f6e77" text-anchor="middle">Issues returned (N)</text>
+<text transform="translate(18 261.0) rotate(-90)" font-size="12" fill="#6f6e77" text-anchor="middle">~Tokens in the response</text>
+<path d="M99.3,411.9 L124.7,395.0 L200.7,339.0 L327.3,249.0 L530.0,106.8" fill="none" stroke="#c33f07" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>MCP default</title></path>
+<circle cx="99.3" cy="411.9" r="4" fill="#c33f07" stroke="#ffffff" stroke-width="2"><title>MCP default: x=1, 257</title></circle>
+<circle cx="124.7" cy="395.0" r="4" fill="#c33f07" stroke="#ffffff" stroke-width="2"><title>MCP default: x=2, 563</title></circle>
+<circle cx="200.7" cy="339.0" r="4" fill="#c33f07" stroke="#ffffff" stroke-width="2"><title>MCP default: x=5, 1,582</title></circle>
+<circle cx="327.3" cy="249.0" r="4" fill="#c33f07" stroke="#ffffff" stroke-width="2"><title>MCP default: x=10, 3,218</title></circle>
+<circle cx="530.0" cy="106.8" r="4" fill="#c33f07" stroke="#ffffff" stroke-width="2"><title>MCP default: x=18, 5,804</title></circle>
+<circle cx="530.0" cy="106.8" r="4" fill="#c33f07" stroke="#ffffff" stroke-width="2"/>
+<text x="542.0" y="106.8" font-size="12" fill="#3c4149">5,804  MCP default  (+327/issue)</text>
+<path d="M99.3,419.1 L124.7,411.4 L200.7,390.1 L327.3,357.0 L530.0,301.7" fill="none" stroke="#0a97c7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lin --json</title></path>
+<circle cx="99.3" cy="419.1" r="4" fill="#0a97c7" stroke="#ffffff" stroke-width="2"><title>lin --json: x=1, 126</title></circle>
+<circle cx="124.7" cy="411.4" r="4" fill="#0a97c7" stroke="#ffffff" stroke-width="2"><title>lin --json: x=2, 266</title></circle>
+<circle cx="200.7" cy="390.1" r="4" fill="#0a97c7" stroke="#ffffff" stroke-width="2"><title>lin --json: x=5, 652</title></circle>
+<circle cx="327.3" cy="357.0" r="4" fill="#0a97c7" stroke="#ffffff" stroke-width="2"><title>lin --json: x=10, 1,255</title></circle>
+<circle cx="530.0" cy="301.7" r="4" fill="#0a97c7" stroke="#ffffff" stroke-width="2"><title>lin --json: x=18, 2,260</title></circle>
+<circle cx="530.0" cy="301.7" r="4" fill="#0a97c7" stroke="#ffffff" stroke-width="2"/>
+<text x="542.0" y="301.7" font-size="12" fill="#3c4149">2,260  lin --json  (+125/issue)</text>
+<path d="M99.3,422.4 L124.7,419.6 L200.7,411.8 L327.3,399.9 L530.0,380.6" fill="none" stroke="#912856" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>MCP with fields</title></path>
+<circle cx="99.3" cy="422.4" r="4" fill="#912856" stroke="#ffffff" stroke-width="2"><title>MCP with fields: x=1, 66</title></circle>
+<circle cx="124.7" cy="419.6" r="4" fill="#912856" stroke="#ffffff" stroke-width="2"><title>MCP with fields: x=2, 117</title></circle>
+<circle cx="200.7" cy="411.8" r="4" fill="#912856" stroke="#ffffff" stroke-width="2"><title>MCP with fields: x=5, 259</title></circle>
+<circle cx="327.3" cy="399.9" r="4" fill="#912856" stroke="#ffffff" stroke-width="2"><title>MCP with fields: x=10, 475</title></circle>
+<circle cx="530.0" cy="380.6" r="4" fill="#912856" stroke="#ffffff" stroke-width="2"><title>MCP with fields: x=18, 826</title></circle>
+<circle cx="530.0" cy="380.6" r="4" fill="#912856" stroke="#ffffff" stroke-width="2"/>
+<text x="542.0" y="380.6" font-size="12" fill="#3c4149">826  MCP with fields  (+44/issue)</text>
+<path d="M99.3,423.5 L124.7,420.8 L200.7,413.3 L327.3,401.9 L530.0,382.8" fill="none" stroke="#229c73" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lin --json --fields</title></path>
+<circle cx="99.3" cy="423.5" r="4" fill="#229c73" stroke="#ffffff" stroke-width="2"><title>lin --json --fields: x=1, 45</title></circle>
+<circle cx="124.7" cy="420.8" r="4" fill="#229c73" stroke="#ffffff" stroke-width="2"><title>lin --json --fields: x=2, 94</title></circle>
+<circle cx="200.7" cy="413.3" r="4" fill="#229c73" stroke="#ffffff" stroke-width="2"><title>lin --json --fields: x=5, 231</title></circle>
+<circle cx="327.3" cy="401.9" r="4" fill="#229c73" stroke="#ffffff" stroke-width="2"><title>lin --json --fields: x=10, 438</title></circle>
+<circle cx="530.0" cy="382.8" r="4" fill="#229c73" stroke="#ffffff" stroke-width="2"><title>lin --json --fields: x=18, 786</title></circle>
+<circle cx="530.0" cy="382.8" r="4" fill="#229c73" stroke="#ffffff" stroke-width="2"/>
+<line x1="535.0" y1="382.8" x2="540.0" y2="391.6" stroke="#d4d4d6"/>
+<text x="542.0" y="395.6" font-size="12" fill="#3c4149">786  lin --json --fields  (+43/issue)</text>
+<path d="M99.3,423.9 L124.7,422.4 L200.7,418.2 L327.3,412.3 L530.0,402.8" fill="none" stroke="#5446c7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lin (compact text)</title></path>
+<circle cx="99.3" cy="423.9" r="4" fill="#5446c7" stroke="#ffffff" stroke-width="2"><title>lin (compact text): x=1, 38</title></circle>
+<circle cx="124.7" cy="422.4" r="4" fill="#5446c7" stroke="#ffffff" stroke-width="2"><title>lin (compact text): x=2, 66</title></circle>
+<circle cx="200.7" cy="418.2" r="4" fill="#5446c7" stroke="#ffffff" stroke-width="2"><title>lin (compact text): x=5, 141</title></circle>
+<circle cx="327.3" cy="412.3" r="4" fill="#5446c7" stroke="#ffffff" stroke-width="2"><title>lin (compact text): x=10, 250</title></circle>
+<circle cx="530.0" cy="402.8" r="4" fill="#5446c7" stroke="#ffffff" stroke-width="2"><title>lin (compact text): x=18, 422</title></circle>
+<circle cx="530.0" cy="402.8" r="4" fill="#5446c7" stroke="#ffffff" stroke-width="2"/>
+<line x1="535.0" y1="402.8" x2="540.0" y2="406.6" stroke="#d4d4d6"/>
+<text x="542.0" y="410.6" font-size="12" fill="#3c4149">422  lin (compact text)  (+22/issue)</text>
+<text x="24.0" y="488.0" font-size="11" fill="#6f6e77">Slope = least-squares ~tokens per extra issue. MCP's default list includes each issue's description, truncated to about 500 characters.</text>
+<text x="24.0" y="504.0" font-size="11" fill="#6f6e77">Projected at 50 issues (MCP's default page): MCP default ~16,279, lin compact ~1,143 ~tokens. At 250 (both maximums): ~81,671 vs ~5,628.</text>
+</svg>

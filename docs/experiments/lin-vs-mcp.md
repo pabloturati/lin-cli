@@ -16,7 +16,7 @@
 
 ## 1. Headline findings
 
-Each finding gives its number, the caveat that has to travel with it, and its chart. The charts are standalone SVGs in [`charts/`](charts/).
+Each finding gives its number, the caveat that has to travel with it, and its chart. The charts are standalone SVGs in [`charts/`](charts/), each in a dark (`<name>.svg`) and a light (`<name>-light.svg`) variant; GitHub shows the one that matches your theme.
 
 ### F1. Before doing anything, the full MCP tool set takes 12.9% of a 200k context window. `lin`'s primer takes 0.25%.
 
@@ -24,7 +24,10 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 - **Caveat:** Claude Code defers MCP schemas by default, so in Claude Code "26k" is the worst case, not the norm. For other clients, and for Claude Code with tool search off, it is the real figure. The deferred figure leaves out the tool-search tool and the extra turns it takes, which makes it a best case for MCP. Under o200k the ratio is **43×** (23,929 vs 558): bytes ÷ 4 overstates prose-heavy definitions a little and understates the primer.
 - **Chart:** [`charts/01-upfront-context.svg`](charts/01-upfront-context.svg)
 
-![What an agent loads before its first Linear call](charts/01-upfront-context.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/01-upfront-context-light.svg">
+  <img alt="What an agent loads before its first Linear call" src="charts/01-upfront-context.svg">
+</picture>
 
 ### F2. Over a 20-step issue session, the agent reads 8× more from MCP's default output, and holds 13× more Linear context at the end.
 
@@ -41,7 +44,10 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 - **Caveat:** step 1 and step 18 ("list my open issues") use MCP's one-call version, which returns all 14 of the user's issues (closed ones too), because MCP has no "open" filter. With the exact four-call equivalent, MCP's responses total 20,813: **6.4×**, not 8.1×. One workspace, one run per arm. The deferred arms leave out the tool-search overhead.
 - **Chart:** [`charts/03-session-context.svg`](charts/03-session-context.svg)
 
-![Linear context in a scripted 20-step issue session](charts/03-session-context.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/03-session-context-light.svg">
+  <img alt="Linear context in a scripted 20-step issue session" src="charts/03-session-context.svg">
+</picture>
 
 ### F3. Most of the response gap is a default, not a capability: MCP's own `fields` option removes 3.6× of a 6.5× gap.
 
@@ -58,7 +64,10 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 - **Caveat:** "my open issues" on the MCP side here is the exact four-call version. `lin --json` (full JSON, no field selection) is *larger* than MCP with `fields` (2,784 vs 1,991). This is the honest centre of the comparison: the CLI wins on what it does by default, not on what the protocol allows.
 - **Chart:** [`charts/07-output-modes.svg`](charts/07-output-modes.svg)
 
-![Same four reads, five output modes](charts/07-output-modes.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/07-output-modes-light.svg">
+  <img alt="Same four reads, five output modes" src="charts/07-output-modes.svg">
+</picture>
 
 ### F4. Each extra issue in a list costs MCP's default output about 327 ~tokens, and `lin`'s default about 22.
 
@@ -67,9 +76,15 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 - **Caveat:** the team has only 18 issues, so 50 and 250 are straight-line extrapolations. Descriptions here run from 39 to 2,719 characters. Teams with longer descriptions would sit near the ~500-character cap, so their cost per issue would be higher; teams with short ones, lower.
 - **Charts:** [`charts/05-scaling.svg`](charts/05-scaling.svg), [`charts/06-per-issue-cost.svg`](charts/06-per-issue-cost.svg)
 
-![Response size as a list grows](charts/05-scaling.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/05-scaling-light.svg">
+  <img alt="Response size as a list grows" src="charts/05-scaling.svg">
+</picture>
 
-![What one issue costs in a list, by description length](charts/06-per-issue-cost.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/06-per-issue-cost-light.svg">
+  <img alt="What one issue costs in a list, by description length" src="charts/06-per-issue-cost.svg">
+</picture>
 
 ### F5. In 5 of 12 common mistakes, MCP answers "no issues" without an error. `lin` does that once.
 
@@ -77,7 +92,10 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 - **Caveat:** these 12 cases were chosen by hand, not sampled. `lin` has its own silent case: an unknown team key (`lin issue list --team NOPE`) prints `(0)` and exits 0. Both sides rejected the bad writes (unknown state, unknown user), and no bad write landed. Being explicit costs a few tokens: about 31 for `lin`'s error versus 9 for MCP's empty list.
 - **Chart:** [`charts/09-error-outcomes.svg`](charts/09-error-outcomes.svg)
 
-![Twelve common mistakes](charts/09-error-outcomes.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/09-error-outcomes-light.svg">
+  <img alt="Twelve common mistakes" src="charts/09-error-outcomes.svg">
+</picture>
 
 ### F6. A `lin` read took about half the time of the matching MCP call, and the 20-step session took 4.0 s against 10.3 s.
 
@@ -85,7 +103,10 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 - **Caveat:** one machine, one network, one afternoon. The two take different paths: `lin` calls `api.linear.app` directly, while MCP calls go to `mcp.linear.app`, a hosted worker that calls Linear's API and builds a richer default response. `lin` pays about 7 ms of process start per call. One cold `lin` run took 1,879 ms; it is that series' p95 and max (n = 10). These timings describe this setup, not the protocol.
 - **Chart:** [`charts/08-latency.svg`](charts/08-latency.svg)
 
-![Wall time per call](charts/08-latency.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/08-latency-light.svg">
+  <img alt="Wall time per call" src="charts/08-latency.svg">
+</picture>
 
 ### F7. With every MCP tool loaded upfront, the tool manual is still half of the Linear context after 19 steps of real work.
 
@@ -93,7 +114,10 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 - **Caveat:** steps 0–20 are measured. Everything past step 20, including the 62-step figure and both break-even figures, is projected from this session's mean cost per step. The break-even rests on a 34-token difference per step, so treat it as "hundreds of steps", not as a precise number.
 - **Chart:** [`charts/04-definitions-share.svg`](charts/04-definitions-share.svg)
 
-![How much of the Linear context is the tool manual](charts/04-definitions-share.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/04-definitions-share-light.svg">
+  <img alt="How much of the Linear context is the tool manual" src="charts/04-definitions-share.svg">
+</picture>
 
 ### F8. Bytes ÷ 4 is the wrong count but the right ratio.
 
@@ -101,7 +125,10 @@ Each finding gives its number, the caveat that has to travel with it, and its ch
 - **Caveat:** neither tokenizer is the one current Claude models use, so absolute counts stay approximate. Quote ratios rather than raw token counts.
 - **Chart:** [`charts/10-tokenizer-check.svg`](charts/10-tokenizer-check.svg)
 
-![How far off is bytes divided by 4](charts/10-tokenizer-check.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/10-tokenizer-check-light.svg">
+  <img alt="How far off is bytes divided by 4" src="charts/10-tokenizer-check.svg">
+</picture>
 
 ---
 
@@ -208,7 +235,10 @@ The anatomy trial and setup checks added about 20 more requests. That is far bel
 
 Histogram of definition sizes (~tokens): 0–249: 35 tools · 250–499: 18 · 500–749: 6 · 750–999: 4 · 1,000–1,749: 0 · 1,750–1,999: 2 · 2,250–2,499: 1.
 
-![Linear MCP: the 20 largest of 66 tool definitions](charts/02-tool-definitions.svg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="charts/02-tool-definitions-light.svg">
+  <img alt="Linear MCP: the 20 largest of 66 tool definitions" src="charts/02-tool-definitions.svg">
+</picture>
 
 ### 3.2 Output-mode spectrum, per task
 
@@ -579,7 +609,7 @@ Paths are relative to the repo root.
 | [`bench/lib/harness.ts`](../../bench/lib/harness.ts) | Shared code: lin runner with trace, MCP client, write guard, tokenizers, anonymiser. |
 | [`bench/results/2026-12-15T03-53-59Z.md`](../../bench/results/2026-12-15T03-53-59Z.md) / `.json` | The v1 run (`bench/compare-mcp.ts`): report, and per-call data with anonymised samples. |
 | [`bench/results/2026-12-15T00-25-36Z.md`](../../bench/results/2026-12-15T00-25-36Z.md) / `.json` | The PoC run, in the same format. |
-| [`docs/experiments/charts/*.svg`](charts/) | The 10 charts. |
+| [`docs/experiments/charts/*.svg`](charts/) | The 10 charts, each dark (`<name>.svg`) and light (`<name>-light.svg`). |
 
 To reproduce (needs `LINEAR_API_KEY` in `.env`, and a workspace with a test issue you are willing to change; the harness's write guard and test-issue key live in `bench/lib/harness.ts` and `bench/experiments.ts`, and its writes are undone). See [`bench/README.md`](../../bench/README.md) for every script and flag.
 

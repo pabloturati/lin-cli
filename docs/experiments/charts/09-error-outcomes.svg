@@ -1,102 +1,102 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="517" viewBox="0 0 860 517" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="520" viewBox="0 0 860 520" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif">
 <title id="t">Twelve common mistakes: what the agent gets back</title>
 <desc id="d">View an issue that does not exist: lin error, MCP error; View an issue with a malformed reference: lin error+options, MCP error; Move an issue to a state the team does not have: lin error+options, MCP error; Filter a list by a state the team does not have: lin error+options, MCP silent-empty; Ask for 'open' issues: lin works, MCP silent-empty; Use a lowercase prefix of a state name ('in prog'): lin works, MCP silent-empty; Filter by a team key that does not exist: lin silent-empty, MCP silent-empty; Filter by a label that does not exist: lin error+options, MCP silent-empty; Assign an issue to a user who does not exist: lin error+options, MCP error; Ask for a field that does not exist: lin error+options, MCP error+options; Leave out the required issue reference: lin error, MCP error; Use an invalid API key: lin error, MCP error</desc>
-<rect width="860" height="517" fill="#ffffff"/>
-<text x="24.0" y="34.0" font-size="19" fill="#191919" font-weight="600">Twelve common mistakes: what the agent gets back</text>
-<text x="24.0" y="56.0" font-size="13" fill="#666666">Silent empty lists: MCP 5 of 12, lin 1. Errors that name the valid values: lin 6, MCP 1.</text>
-<text x="475.0" y="100.0" font-size="13" fill="#191919" text-anchor="middle" font-weight="600">lin</text>
-<text x="705.0" y="100.0" font-size="13" fill="#191919" text-anchor="middle" font-weight="600">Linear MCP</text>
-<rect x="16" y="112" width="828" height="27" fill="#f7f7f7"/>
-<text x="348.0" y="130.0" font-size="12" fill="#191919" text-anchor="end">View an issue that does not exist</text>
-<circle cx="378" cy="125.5" r="8" fill="#8a8a8a"/>
+<rect x="0.5" y="0.5" width="859" height="519" rx="12" fill="#0f1011" stroke="#23252a"/>
+<text x="24.0" y="38.0" font-size="18" fill="#f7f8f8" font-weight="600" letter-spacing="-0.2">Twelve common mistakes: what the agent gets back</text>
+<text x="24.0" y="60.0" font-size="13" fill="#8a8f98">Silent empty lists: MCP 5 of 12, lin 1. Errors that name the valid values: lin 6, MCP 1.</text>
+<text x="475.0" y="100.0" font-size="13" fill="#f7f8f8" text-anchor="middle" font-weight="600">lin</text>
+<text x="705.0" y="100.0" font-size="13" fill="#f7f8f8" text-anchor="middle" font-weight="600">Linear MCP</text>
+<rect x="16" y="112" width="828" height="27" fill="#161718" rx="6"/>
+<text x="348.0" y="130.0" font-size="12" fill="#d0d6e0" text-anchor="end">View an issue that does not exist</text>
+<circle cx="378" cy="125.5" r="8" fill="#62666d"/>
 <text x="378.0" y="130.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="130.0" font-size="12" fill="#191919">Plain error</text>
-<circle cx="608" cy="125.5" r="8" fill="#8a8a8a"/>
+<text x="394.0" y="130.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<circle cx="608" cy="125.5" r="8" fill="#62666d"/>
 <text x="608.0" y="130.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="624.0" y="130.0" font-size="12" fill="#191919">Plain error</text>
-<text x="348.0" y="157.0" font-size="12" fill="#191919" text-anchor="end">View an issue with a malformed reference</text>
-<circle cx="378" cy="152.5" r="8" fill="#0aac23"/>
+<text x="624.0" y="130.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<text x="348.0" y="157.0" font-size="12" fill="#d0d6e0" text-anchor="end">View an issue with a malformed reference</text>
+<circle cx="378" cy="152.5" r="8" fill="#27a644"/>
 <text x="378.0" y="157.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="157.0" font-size="12" fill="#191919">Error naming the valid values</text>
-<circle cx="608" cy="152.5" r="8" fill="#8a8a8a"/>
+<text x="394.0" y="157.0" font-size="12" fill="#d0d6e0">Error naming the valid values</text>
+<circle cx="608" cy="152.5" r="8" fill="#62666d"/>
 <text x="608.0" y="157.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="624.0" y="157.0" font-size="12" fill="#191919">Plain error</text>
-<rect x="16" y="166" width="828" height="27" fill="#f7f7f7"/>
-<text x="348.0" y="184.0" font-size="12" fill="#191919" text-anchor="end">Move an issue to a state the team does not have</text>
-<circle cx="378" cy="179.5" r="8" fill="#0aac23"/>
+<text x="624.0" y="157.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<rect x="16" y="166" width="828" height="27" fill="#161718" rx="6"/>
+<text x="348.0" y="184.0" font-size="12" fill="#d0d6e0" text-anchor="end">Move an issue to a state the team does not have</text>
+<circle cx="378" cy="179.5" r="8" fill="#27a644"/>
 <text x="378.0" y="184.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="184.0" font-size="12" fill="#191919">Error naming the valid values</text>
-<circle cx="608" cy="179.5" r="8" fill="#8a8a8a"/>
+<text x="394.0" y="184.0" font-size="12" fill="#d0d6e0">Error naming the valid values</text>
+<circle cx="608" cy="179.5" r="8" fill="#62666d"/>
 <text x="608.0" y="184.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="624.0" y="184.0" font-size="12" fill="#191919">Plain error</text>
-<text x="348.0" y="211.0" font-size="12" fill="#191919" text-anchor="end">Filter a list by a state the team does not have</text>
-<circle cx="378" cy="206.5" r="8" fill="#0aac23"/>
+<text x="624.0" y="184.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<text x="348.0" y="211.0" font-size="12" fill="#d0d6e0" text-anchor="end">Filter a list by a state the team does not have</text>
+<circle cx="378" cy="206.5" r="8" fill="#27a644"/>
 <text x="378.0" y="211.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="211.0" font-size="12" fill="#191919">Error naming the valid values</text>
-<circle cx="608" cy="206.5" r="8" fill="#dc3c3d"/>
+<text x="394.0" y="211.0" font-size="12" fill="#d0d6e0">Error naming the valid values</text>
+<circle cx="608" cy="206.5" r="8" fill="#eb5757"/>
 <text x="608.0" y="211.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">✕</text>
-<text x="624.0" y="211.0" font-size="12" fill="#191919">No error, empty list</text>
-<rect x="16" y="220" width="828" height="27" fill="#f7f7f7"/>
-<text x="348.0" y="238.0" font-size="12" fill="#191919" text-anchor="end">Ask for 'open' issues</text>
-<circle cx="378" cy="233.5" r="8" fill="#0aac23"/>
+<text x="624.0" y="211.0" font-size="12" fill="#d0d6e0">No error, empty list</text>
+<rect x="16" y="220" width="828" height="27" fill="#161718" rx="6"/>
+<text x="348.0" y="238.0" font-size="12" fill="#d0d6e0" text-anchor="end">Ask for 'open' issues</text>
+<circle cx="378" cy="233.5" r="8" fill="#27a644"/>
 <text x="378.0" y="238.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">✓</text>
-<text x="394.0" y="238.0" font-size="12" fill="#191919">Understood, right answer</text>
-<circle cx="608" cy="233.5" r="8" fill="#dc3c3d"/>
+<text x="394.0" y="238.0" font-size="12" fill="#d0d6e0">Understood, right answer</text>
+<circle cx="608" cy="233.5" r="8" fill="#eb5757"/>
 <text x="608.0" y="238.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">✕</text>
-<text x="624.0" y="238.0" font-size="12" fill="#191919">No error, empty list</text>
-<text x="348.0" y="265.0" font-size="12" fill="#191919" text-anchor="end">Use a lowercase prefix of a state name ('in prog')</text>
-<circle cx="378" cy="260.5" r="8" fill="#0aac23"/>
+<text x="624.0" y="238.0" font-size="12" fill="#d0d6e0">No error, empty list</text>
+<text x="348.0" y="265.0" font-size="12" fill="#d0d6e0" text-anchor="end">Use a lowercase prefix of a state name ('in prog')</text>
+<circle cx="378" cy="260.5" r="8" fill="#27a644"/>
 <text x="378.0" y="265.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">✓</text>
-<text x="394.0" y="265.0" font-size="12" fill="#191919">Understood, right answer</text>
-<circle cx="608" cy="260.5" r="8" fill="#dc3c3d"/>
+<text x="394.0" y="265.0" font-size="12" fill="#d0d6e0">Understood, right answer</text>
+<circle cx="608" cy="260.5" r="8" fill="#eb5757"/>
 <text x="608.0" y="265.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">✕</text>
-<text x="624.0" y="265.0" font-size="12" fill="#191919">No error, empty list</text>
-<rect x="16" y="274" width="828" height="27" fill="#f7f7f7"/>
-<text x="348.0" y="292.0" font-size="12" fill="#191919" text-anchor="end">Filter by a team key that does not exist</text>
-<circle cx="378" cy="287.5" r="8" fill="#dc3c3d"/>
+<text x="624.0" y="265.0" font-size="12" fill="#d0d6e0">No error, empty list</text>
+<rect x="16" y="274" width="828" height="27" fill="#161718" rx="6"/>
+<text x="348.0" y="292.0" font-size="12" fill="#d0d6e0" text-anchor="end">Filter by a team key that does not exist</text>
+<circle cx="378" cy="287.5" r="8" fill="#eb5757"/>
 <text x="378.0" y="292.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">✕</text>
-<text x="394.0" y="292.0" font-size="12" fill="#191919">No error, empty list</text>
-<circle cx="608" cy="287.5" r="8" fill="#dc3c3d"/>
+<text x="394.0" y="292.0" font-size="12" fill="#d0d6e0">No error, empty list</text>
+<circle cx="608" cy="287.5" r="8" fill="#eb5757"/>
 <text x="608.0" y="292.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">✕</text>
-<text x="624.0" y="292.0" font-size="12" fill="#191919">No error, empty list</text>
-<text x="348.0" y="319.0" font-size="12" fill="#191919" text-anchor="end">Filter by a label that does not exist</text>
-<circle cx="378" cy="314.5" r="8" fill="#0aac23"/>
+<text x="624.0" y="292.0" font-size="12" fill="#d0d6e0">No error, empty list</text>
+<text x="348.0" y="319.0" font-size="12" fill="#d0d6e0" text-anchor="end">Filter by a label that does not exist</text>
+<circle cx="378" cy="314.5" r="8" fill="#27a644"/>
 <text x="378.0" y="319.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="319.0" font-size="12" fill="#191919">Error naming the valid values</text>
-<circle cx="608" cy="314.5" r="8" fill="#dc3c3d"/>
+<text x="394.0" y="319.0" font-size="12" fill="#d0d6e0">Error naming the valid values</text>
+<circle cx="608" cy="314.5" r="8" fill="#eb5757"/>
 <text x="608.0" y="319.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">✕</text>
-<text x="624.0" y="319.0" font-size="12" fill="#191919">No error, empty list</text>
-<rect x="16" y="328" width="828" height="27" fill="#f7f7f7"/>
-<text x="348.0" y="346.0" font-size="12" fill="#191919" text-anchor="end">Assign an issue to a user who does not exist</text>
-<circle cx="378" cy="341.5" r="8" fill="#0aac23"/>
+<text x="624.0" y="319.0" font-size="12" fill="#d0d6e0">No error, empty list</text>
+<rect x="16" y="328" width="828" height="27" fill="#161718" rx="6"/>
+<text x="348.0" y="346.0" font-size="12" fill="#d0d6e0" text-anchor="end">Assign an issue to a user who does not exist</text>
+<circle cx="378" cy="341.5" r="8" fill="#27a644"/>
 <text x="378.0" y="346.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="346.0" font-size="12" fill="#191919">Error naming the valid values</text>
-<circle cx="608" cy="341.5" r="8" fill="#8a8a8a"/>
+<text x="394.0" y="346.0" font-size="12" fill="#d0d6e0">Error naming the valid values</text>
+<circle cx="608" cy="341.5" r="8" fill="#62666d"/>
 <text x="608.0" y="346.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="624.0" y="346.0" font-size="12" fill="#191919">Plain error</text>
-<text x="348.0" y="373.0" font-size="12" fill="#191919" text-anchor="end">Ask for a field that does not exist</text>
-<circle cx="378" cy="368.5" r="8" fill="#0aac23"/>
+<text x="624.0" y="346.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<text x="348.0" y="373.0" font-size="12" fill="#d0d6e0" text-anchor="end">Ask for a field that does not exist</text>
+<circle cx="378" cy="368.5" r="8" fill="#27a644"/>
 <text x="378.0" y="373.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="373.0" font-size="12" fill="#191919">Error naming the valid values</text>
-<circle cx="608" cy="368.5" r="8" fill="#0aac23"/>
+<text x="394.0" y="373.0" font-size="12" fill="#d0d6e0">Error naming the valid values</text>
+<circle cx="608" cy="368.5" r="8" fill="#27a644"/>
 <text x="608.0" y="373.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="624.0" y="373.0" font-size="12" fill="#191919">Error naming the valid values</text>
-<rect x="16" y="382" width="828" height="27" fill="#f7f7f7"/>
-<text x="348.0" y="400.0" font-size="12" fill="#191919" text-anchor="end">Leave out the required issue reference</text>
-<circle cx="378" cy="395.5" r="8" fill="#8a8a8a"/>
+<text x="624.0" y="373.0" font-size="12" fill="#d0d6e0">Error naming the valid values</text>
+<rect x="16" y="382" width="828" height="27" fill="#161718" rx="6"/>
+<text x="348.0" y="400.0" font-size="12" fill="#d0d6e0" text-anchor="end">Leave out the required issue reference</text>
+<circle cx="378" cy="395.5" r="8" fill="#62666d"/>
 <text x="378.0" y="400.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="400.0" font-size="12" fill="#191919">Plain error</text>
-<circle cx="608" cy="395.5" r="8" fill="#8a8a8a"/>
+<text x="394.0" y="400.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<circle cx="608" cy="395.5" r="8" fill="#62666d"/>
 <text x="608.0" y="400.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="624.0" y="400.0" font-size="12" fill="#191919">Plain error</text>
-<text x="348.0" y="427.0" font-size="12" fill="#191919" text-anchor="end">Use an invalid API key</text>
-<circle cx="378" cy="422.5" r="8" fill="#8a8a8a"/>
+<text x="624.0" y="400.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<text x="348.0" y="427.0" font-size="12" fill="#d0d6e0" text-anchor="end">Use an invalid API key</text>
+<circle cx="378" cy="422.5" r="8" fill="#62666d"/>
 <text x="378.0" y="427.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="394.0" y="427.0" font-size="12" fill="#191919">Plain error</text>
-<circle cx="608" cy="422.5" r="8" fill="#8a8a8a"/>
+<text x="394.0" y="427.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<circle cx="608" cy="422.5" r="8" fill="#62666d"/>
 <text x="608.0" y="427.0" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="700">!</text>
-<text x="624.0" y="427.0" font-size="12" fill="#191919">Plain error</text>
-<text x="24.0" y="462.0" font-size="11" fill="#666666">Read from each side's real output on 2026-12-15 (exit code and stderr for lin; isError and text for MCP). Writes were attempted only on the test</text>
-<text x="24.0" y="477.0" font-size="11" fill="#666666">issue; none landed.</text>
-<text x="24.0" y="492.0" font-size="11" fill="#666666">lin's one silent case: an unknown team key (lin issue list --team NOPE) prints (0) and exits 0.</text>
+<text x="624.0" y="427.0" font-size="12" fill="#d0d6e0">Plain error</text>
+<text x="24.0" y="462.0" font-size="11" fill="#8a8f98">Read from each side's real output on 2026-12-15 (exit code and stderr for lin; isError and text for MCP). Writes were attempted only on the test</text>
+<text x="24.0" y="478.0" font-size="11" fill="#8a8f98">issue; none landed.</text>
+<text x="24.0" y="494.0" font-size="11" fill="#8a8f98">lin's one silent case: an unknown team key (lin issue list --team NOPE) prints (0) and exits 0.</text>
 </svg>

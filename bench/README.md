@@ -10,7 +10,7 @@ arguments). Run everything from the repo root with `npx bun`.
 |---|---|---|
 | `compare-mcp.ts` | The task-by-task comparison of `lin` and MCP (`tasks.ts` holds the tasks). Writes `<stamp>.json` and `<stamp>.md`. | `npx bun bench/compare-mcp.ts [--repeats 3] [--out bench/results] [--no-writes]` (or `npm run compare`) |
 | `experiments.ts` | Live follow-up experiments: `anatomy` (size of MCP's tool definitions vs lin's docs), `spectrum` (each read task in every output mode), `scaling` (1 to all issues per mode), `errors`, `session` (scripted 20-step workflow per arm), `latency` (p50/p95, warm vs cold cache). Writes `<stamp>-experiments.json`. | `npx bun bench/experiments.ts [--only anatomy,spectrum,...] [--out bench/results]` |
-| `charts.ts` | Turns an experiments file into derived numbers, standalone SVG charts and markdown tables. Writes `<stamp>-derived.json` next to the input. No network. | `npx bun bench/charts.ts bench/results/<stamp>-experiments.json --charts <dir> [--tables <file>]` |
+| `charts.ts` | Turns an experiments file into derived numbers, standalone SVG charts (each a dark `<name>.svg` and a light `<name>-light.svg`) and markdown tables. Writes `<stamp>-derived.json` next to the input. No network. | `npx bun bench/charts.ts bench/results/<stamp>-experiments.json --charts <dir> [--tables <file>]` |
 | `leak-check.ts` | Checks files for the workspace's private strings and for the API key. Prints counts and file names only, never the strings. Exit 1 on any hit. | `npx bun bench/leak-check.ts <file>...` |
 
 `lib/harness.ts` is shared: the anonymiser, the safety asserts and the byte/token helpers.

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="548" viewBox="0 0 860 548" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif">
+<title id="t">Linear context in a scripted 20-step issue session</title>
+<desc id="d">MCP default, all tools upfront: 25887, 30487, 32363, 32518, 32778, 32888, 33446, 36419, 36964, 37732, 37993, 38257, 38519, 44341, 45228, 45339, 45602, 45861, 50461, 50722, 52852; MCP default, deferred tools: 1303, 6835, 9836, 10071, 12758, 13828, 14386, 17359, 17904, 18672, 18933, 19197, 19459, 25281, 26168, 26279, 26542, 26801, 31401, 31662, 33792; MCP fields, deferred tools: 1303, 2925, 5269, 5504, 8191, 9265, 9386, 9810, 10085, 10562, 10823, 11087, 11171, 12028, 12214, 12328, 12591, 12850, 13540, 13801, 15194; lin --json: 490, 1242, 2051, 2165, 2319, 2380, 2628, 3699, 3984, 4441, 4595, 4751, 4891, 7167, 7362, 7423, 7579, 7731, 8483, 8637, 9531; lin (compact text): 490, 636, 1296, 1359, 1394, 1439, 1490, 1706, 1914, 2297, 2331, 2365, 2400, 2832, 2945, 2990, 3025, 3058, 3204, 3240, 3965</desc>
+<rect x="0.5" y="0.5" width="859" height="547" rx="12" fill="#ffffff" stroke="#e9e8ea"/>
+<text x="24.0" y="38.0" font-size="18" fill="#282a30" font-weight="600" letter-spacing="-0.2">Linear context in a scripted 20-step issue session</text>
+<text x="24.0" y="60.0" font-size="12" fill="#6f6e77">~Tokens the agent holds after each step: tool definitions or primer, plus every call it wrote and every result it read.</text>
+<line x1="74" y1="426.0" x2="560.0" y2="426.0" stroke="#eaeaeb"/>
+<text x="66.0" y="430.0" font-size="11" fill="#6f6e77" text-anchor="end">0</text>
+<line x1="74" y1="316.0" x2="560.0" y2="316.0" stroke="#eaeaeb"/>
+<text x="66.0" y="320.0" font-size="11" fill="#6f6e77" text-anchor="end">20K</text>
+<line x1="74" y1="206.0" x2="560.0" y2="206.0" stroke="#eaeaeb"/>
+<text x="66.0" y="210.0" font-size="11" fill="#6f6e77" text-anchor="end">40K</text>
+<line x1="74" y1="96.0" x2="560.0" y2="96.0" stroke="#eaeaeb"/>
+<text x="66.0" y="100.0" font-size="11" fill="#6f6e77" text-anchor="end">60K</text>
+<text x="74.0" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">0</text>
+<text x="195.5" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">5</text>
+<text x="317.0" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">10</text>
+<text x="438.5" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">15</text>
+<text x="560.0" y="443.0" font-size="11" fill="#6f6e77" text-anchor="middle">20</text>
+<line x1="74" y1="426" x2="560.0" y2="426" stroke="#d4d4d6"/>
+<text x="317.0" y="462.0" font-size="12" fill="#6f6e77" text-anchor="middle">Step</text>
+<text transform="translate(18 261.0) rotate(-90)" font-size="12" fill="#6f6e77" text-anchor="middle">~Tokens in context</text>
+<path d="M74.0,283.6 L98.3,258.3 L122.6,248.0 L146.9,247.2 L171.2,245.7 L195.5,245.1 L219.8,242.0 L244.1,225.7 L268.4,222.7 L292.7,218.5 L317.0,217.0 L341.3,215.6 L365.6,214.1 L389.9,182.1 L414.2,177.2 L438.5,176.6 L462.8,175.2 L487.1,173.8 L511.4,148.5 L535.7,147.0 L560.0,135.3" fill="none" stroke="#c33f07" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>MCP default, all tools upfront</title></path>
+<circle cx="560.0" cy="135.3" r="4" fill="#c33f07" stroke="#ffffff" stroke-width="2"/>
+<text x="572.0" y="135.3" font-size="12" fill="#3c4149">52,852  MCP default, all tools upfront</text>
+<path d="M74.0,418.8 L98.3,388.4 L122.6,371.9 L146.9,370.6 L171.2,355.8 L195.5,349.9 L219.8,346.9 L244.1,330.5 L268.4,327.5 L292.7,323.3 L317.0,321.9 L341.3,320.4 L365.6,319.0 L389.9,287.0 L414.2,282.1 L438.5,281.5 L462.8,280.0 L487.1,278.6 L511.4,253.3 L535.7,251.9 L560.0,240.1" fill="none" stroke="#bd8630" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"><title>MCP default, deferred tools</title></path>
+<circle cx="560.0" cy="240.1" r="4" fill="#bd8630" stroke="#ffffff" stroke-width="2"/>
+<text x="572.0" y="240.1" font-size="12" fill="#3c4149">33,792  MCP default, deferred tools</text>
+<path d="M74.0,418.8 L98.3,409.9 L122.6,397.0 L146.9,395.7 L171.2,380.9 L195.5,375.0 L219.8,374.4 L244.1,372.0 L268.4,370.5 L292.7,367.9 L317.0,366.5 L341.3,365.0 L365.6,364.6 L389.9,359.8 L414.2,358.8 L438.5,358.2 L462.8,356.7 L487.1,355.3 L511.4,351.5 L535.7,350.1 L560.0,342.4" fill="none" stroke="#a65498" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"><title>MCP fields, deferred tools</title></path>
+<circle cx="560.0" cy="342.4" r="4" fill="#a65498" stroke="#ffffff" stroke-width="2"/>
+<text x="572.0" y="342.4" font-size="12" fill="#3c4149">15,194  MCP fields, deferred tools</text>
+<path d="M74.0,423.3 L98.3,419.2 L122.6,414.7 L146.9,414.1 L171.2,413.2 L195.5,412.9 L219.8,411.5 L244.1,405.7 L268.4,404.1 L292.7,401.6 L317.0,400.7 L341.3,399.9 L365.6,399.1 L389.9,386.6 L414.2,385.5 L438.5,385.2 L462.8,384.3 L487.1,383.5 L511.4,379.3 L535.7,378.5 L560.0,373.6" fill="none" stroke="#0a97c7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lin --json</title></path>
+<circle cx="560.0" cy="373.6" r="4" fill="#0a97c7" stroke="#ffffff" stroke-width="2"/>
+<text x="572.0" y="373.6" font-size="12" fill="#3c4149">9,531  lin --json</text>
+<path d="M74.0,423.3 L98.3,422.5 L122.6,418.9 L146.9,418.5 L171.2,418.3 L195.5,418.1 L219.8,417.8 L244.1,416.6 L268.4,415.5 L292.7,413.4 L317.0,413.2 L341.3,413.0 L365.6,412.8 L389.9,410.4 L414.2,409.8 L438.5,409.6 L462.8,409.4 L487.1,409.2 L511.4,408.4 L535.7,408.2 L560.0,404.2" fill="none" stroke="#5446c7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lin (compact text)</title></path>
+<circle cx="560.0" cy="404.2" r="4" fill="#5446c7" stroke="#ffffff" stroke-width="2"/>
+<text x="572.0" y="404.2" font-size="12" fill="#3c4149">3,965  lin (compact text)</text>
+<text x="24.0" y="488.0" font-size="11" fill="#6f6e77">Same 20 steps per arm (12 reads, 8 writes on one test issue), run live once per arm. No model in the loop: the calls are scripted.</text>
+<text x="24.0" y="504.0" font-size="11" fill="#6f6e77">Deferred: tool names + instructions at step 0, each tool's schema when first used; tool search itself not counted (best case for MCP).</text>
+<text x="24.0" y="520.0" font-size="11" fill="#6f6e77">lin: the 490-token primer at step 0. ~tokens = bytes ÷ 4; an o200k cross-check is in the tables.</text>
+</svg>

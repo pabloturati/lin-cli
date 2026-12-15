@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="448" viewBox="0 0 820 448" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif">
+<title id="t">What an agent loads before its first Linear call</title>
+<desc id="d">lin: skill name + description (Claude Code skill): 88; lin: primer (lin skill): 490; lin: whole manual (primer + 19 --help pages): 3,924; MCP: deferred listing (66 names + instructions): 1,303; MCP: deferred + the 6 tools this workflow uses: 6,827; MCP: read-only endpoint (36 tools) upfront: 9,851; MCP: all 66 tools upfront: 25,887</desc>
+<rect x="0.5" y="0.5" width="819" height="447" rx="12" fill="#ffffff" stroke="#e9e8ea"/>
+<text x="24.0" y="38.0" font-size="18" fill="#282a30" font-weight="600" letter-spacing="-0.2">What an agent loads before its first Linear call</text>
+<text x="24.0" y="60.0" font-size="13" fill="#6f6e77">Approximate tokens (UTF-8 bytes ÷ 4). Linear's MCP server and lin 0.2.0, measured 2026-12-15.</text>
+<line x1="340.0" y1="90" x2="340.0" y2="334" stroke="#eaeaeb" stroke-width="1"/>
+<text x="340.0" y="350.0" font-size="11" fill="#6f6e77" text-anchor="middle">0</text>
+<line x1="405.0" y1="90" x2="405.0" y2="334" stroke="#eaeaeb" stroke-width="1"/>
+<text x="405.0" y="350.0" font-size="11" fill="#6f6e77" text-anchor="middle">5,000</text>
+<line x1="470.0" y1="90" x2="470.0" y2="334" stroke="#eaeaeb" stroke-width="1"/>
+<text x="470.0" y="350.0" font-size="11" fill="#6f6e77" text-anchor="middle">10K</text>
+<line x1="535.0" y1="90" x2="535.0" y2="334" stroke="#eaeaeb" stroke-width="1"/>
+<text x="535.0" y="350.0" font-size="11" fill="#6f6e77" text-anchor="middle">15K</text>
+<line x1="600.0" y1="90" x2="600.0" y2="334" stroke="#eaeaeb" stroke-width="1"/>
+<text x="600.0" y="350.0" font-size="11" fill="#6f6e77" text-anchor="middle">20K</text>
+<line x1="665.0" y1="90" x2="665.0" y2="334" stroke="#eaeaeb" stroke-width="1"/>
+<text x="665.0" y="350.0" font-size="11" fill="#6f6e77" text-anchor="middle">25K</text>
+<line x1="730.0" y1="90" x2="730.0" y2="334" stroke="#eaeaeb" stroke-width="1"/>
+<text x="730.0" y="350.0" font-size="11" fill="#6f6e77" text-anchor="middle">30K</text>
+<text x="330.0" y="117.0" font-size="12" fill="#3c4149" text-anchor="end">lin: skill name + description (Claude Code skill)</text>
+<path d="M340.0,102.0 H340.6 Q341.1,102.0 341.1,102.6 V123.4 Q341.1,124.0 340.6,124.0 H340.0 Z" fill="#5446c7"><title>lin: skill name + description (Claude Code skill): 88 ~tokens (0.0% of 200k)</title></path>
+<text x="347.1" y="117.0" font-size="12" fill="#282a30" font-weight="500">88</text>
+<text x="330.0" y="151.0" font-size="12" fill="#3c4149" text-anchor="end">lin: primer (lin skill)</text>
+<path d="M340.0,136.0 H343.2 Q346.4,136.0 346.4,139.2 V154.8 Q346.4,158.0 343.2,158.0 H340.0 Z" fill="#5446c7"><title>lin: primer (lin skill): 490 ~tokens (0.2% of 200k)</title></path>
+<text x="352.4" y="151.0" font-size="12" fill="#282a30" font-weight="500">490</text>
+<text x="330.0" y="185.0" font-size="12" fill="#3c4149" text-anchor="end">lin: whole manual (primer + 19 --help pages)</text>
+<path d="M340.0,170.0 H387.0 Q391.0,170.0 391.0,174.0 V188.0 Q391.0,192.0 387.0,192.0 H340.0 Z" fill="#5446c7"><title>lin: whole manual (primer + 19 --help pages): 3,924 ~tokens (2.0% of 200k)</title></path>
+<text x="397.0" y="185.0" font-size="12" fill="#282a30" font-weight="500">3,924</text>
+<text x="330.0" y="219.0" font-size="12" fill="#3c4149" text-anchor="end">MCP: deferred listing (66 names + instructions)</text>
+<path d="M340.0,204.0 H352.9 Q356.9,204.0 356.9,208.0 V222.0 Q356.9,226.0 352.9,226.0 H340.0 Z" fill="#c33f07"><title>MCP: deferred listing (66 names + instructions): 1,303 ~tokens (0.7% of 200k)</title></path>
+<text x="362.9" y="219.0" font-size="12" fill="#282a30" font-weight="500">1,303</text>
+<text x="330.0" y="253.0" font-size="12" fill="#3c4149" text-anchor="end">MCP: deferred + the 6 tools this workflow uses</text>
+<path d="M340.0,238.0 H424.8 Q428.8,238.0 428.8,242.0 V256.0 Q428.8,260.0 424.8,260.0 H340.0 Z" fill="#c33f07"><title>MCP: deferred + the 6 tools this workflow uses: 6,827 ~tokens (3.4% of 200k)</title></path>
+<text x="434.8" y="253.0" font-size="12" fill="#282a30" font-weight="500">6,827</text>
+<text x="330.0" y="287.0" font-size="12" fill="#3c4149" text-anchor="end">MCP: read-only endpoint (36 tools) upfront</text>
+<path d="M340.0,272.0 H464.1 Q468.1,272.0 468.1,276.0 V290.0 Q468.1,294.0 464.1,294.0 H340.0 Z" fill="#c33f07"><title>MCP: read-only endpoint (36 tools) upfront: 9,851 ~tokens (4.9% of 200k)</title></path>
+<text x="474.1" y="287.0" font-size="12" fill="#282a30" font-weight="500">9,851</text>
+<text x="330.0" y="321.0" font-size="12" fill="#3c4149" text-anchor="end">MCP: all 66 tools upfront</text>
+<path d="M340.0,306.0 H672.5 Q676.5,306.0 676.5,310.0 V324.0 Q676.5,328.0 672.5,328.0 H340.0 Z" fill="#c33f07"><title>MCP: all 66 tools upfront: 25,887 ~tokens (12.9% of 200k)</title></path>
+<text x="682.5" y="321.0" font-size="12" fill="#282a30" font-weight="500">25,887</text>
+<line x1="340" y1="90" x2="340" y2="334" stroke="#d4d4d6"/>
+<text x="24.0" y="374.0" font-size="11" fill="#6f6e77">Share of a 200,000-token window: all 66 MCP tools 12.9%, read-only endpoint 4.9%, lin primer 0.2%.</text>
+<text x="24.0" y="390.0" font-size="11" fill="#6f6e77">Deferred = Claude Code's tool search: names load first, a tool's schema when it is first used. Its own tool and extra turns are not</text>
+<text x="24.0" y="406.0" font-size="11" fill="#6f6e77">counted.</text>
+<text x="24.0" y="422.0" font-size="11" fill="#6f6e77">lin runs through the shell tool the agent already has; that tool's definition is not counted for either side.</text>
+</svg>

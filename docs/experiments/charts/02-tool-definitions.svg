@@ -1,92 +1,92 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="647" viewBox="0 0 820 647" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="649" viewBox="0 0 820 649" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif">
 <title id="t">Linear MCP: the 20 largest of 66 tool definitions</title>
 <desc id="d">save_issue 2427; save_document 1951; save_project 1859; save_comment 960; save_release_note 957; list_issues 932; create_attachment 898; prepare_attachment_upload 722; list_comments 689; list_projects 639; list_documents 638; prepare_file_upload 512; share_document 509; save_home_pin 476; create_attachment_from_upload 471; get_status_updates 450; get_issue 436; list_releases 411; save_release 387; list_project_labels 376; list_issue_statuses 80</desc>
-<rect width="820" height="647" fill="#ffffff"/>
-<text x="24.0" y="34.0" font-size="19" fill="#191919" font-weight="600">Linear MCP: the 20 largest of 66 tool definitions</text>
-<text x="24.0" y="56.0" font-size="13" fill="#666666">All 66 definitions: 25,071 ~tokens. The 5 largest are 32.5% of that; the 6 tools an issue workflow uses are 22.0%.</text>
-<rect x="24" y="80" width="12" height="12" rx="2" fill="#f47230"/>
-<text x="42.0" y="90.0" font-size="12" fill="#666666">Used in the 20-step issue workflow</text>
-<rect x="276.2" y="80" width="12" height="12" rx="2" fill="#8a8a8a"/>
-<text x="294.2" y="90.0" font-size="12" fill="#666666">Not used</text>
-<line x1="230.0" y1="104" x2="230.0" y2="567" stroke="#e7e7e7"/>
-<text x="230.0" y="583.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
-<line x1="315.0" y1="104" x2="315.0" y2="567" stroke="#e7e7e7"/>
-<text x="315.0" y="583.0" font-size="11" fill="#666666" text-anchor="middle">500</text>
-<line x1="400.0" y1="104" x2="400.0" y2="567" stroke="#e7e7e7"/>
-<text x="400.0" y="583.0" font-size="11" fill="#666666" text-anchor="middle">1,000</text>
-<line x1="485.0" y1="104" x2="485.0" y2="567" stroke="#e7e7e7"/>
-<text x="485.0" y="583.0" font-size="11" fill="#666666" text-anchor="middle">1,500</text>
-<line x1="570.0" y1="104" x2="570.0" y2="567" stroke="#e7e7e7"/>
-<text x="570.0" y="583.0" font-size="11" fill="#666666" text-anchor="middle">2,000</text>
-<line x1="655.0" y1="104" x2="655.0" y2="567" stroke="#e7e7e7"/>
-<text x="655.0" y="583.0" font-size="11" fill="#666666" text-anchor="middle">2,500</text>
-<line x1="740.0" y1="104" x2="740.0" y2="567" stroke="#e7e7e7"/>
-<text x="740.0" y="583.0" font-size="11" fill="#666666" text-anchor="middle">3,000</text>
-<text x="220.0" y="123.0" font-size="12" fill="#191919" text-anchor="end">1. save_issue</text>
-<path d="M230.0,111.0 H638.6 Q642.6,111.0 642.6,115.0 V122.0 Q642.6,126.0 638.6,126.0 H230.0 Z" fill="#f47230"><title>save_issue: 2,427 ~tokens (used)</title></path>
-<text x="648.6" y="123.0" font-size="11" fill="#666666">2,427</text>
-<text x="220.0" y="144.0" font-size="12" fill="#191919" text-anchor="end">2. save_document</text>
-<path d="M230.0,132.0 H557.7 Q561.7,132.0 561.7,136.0 V143.0 Q561.7,147.0 557.7,147.0 H230.0 Z" fill="#8a8a8a"><title>save_document: 1,951 ~tokens</title></path>
-<text x="567.7" y="144.0" font-size="11" fill="#666666">1,951</text>
-<text x="220.0" y="165.0" font-size="12" fill="#191919" text-anchor="end">3. save_project</text>
-<path d="M230.0,153.0 H542.0 Q546.0,153.0 546.0,157.0 V164.0 Q546.0,168.0 542.0,168.0 H230.0 Z" fill="#8a8a8a"><title>save_project: 1,859 ~tokens</title></path>
-<text x="552.0" y="165.0" font-size="11" fill="#666666">1,859</text>
-<text x="220.0" y="186.0" font-size="12" fill="#191919" text-anchor="end">4. save_comment</text>
-<path d="M230.0,174.0 H389.2 Q393.2,174.0 393.2,178.0 V185.0 Q393.2,189.0 389.2,189.0 H230.0 Z" fill="#f47230"><title>save_comment: 960 ~tokens (used)</title></path>
-<text x="399.2" y="186.0" font-size="11" fill="#666666">960</text>
-<text x="220.0" y="207.0" font-size="12" fill="#191919" text-anchor="end">5. save_release_note</text>
-<path d="M230.0,195.0 H388.7 Q392.7,195.0 392.7,199.0 V206.0 Q392.7,210.0 388.7,210.0 H230.0 Z" fill="#8a8a8a"><title>save_release_note: 957 ~tokens</title></path>
-<text x="398.7" y="207.0" font-size="11" fill="#666666">957</text>
-<text x="220.0" y="228.0" font-size="12" fill="#191919" text-anchor="end">6. list_issues</text>
-<path d="M230.0,216.0 H384.4 Q388.4,216.0 388.4,220.0 V227.0 Q388.4,231.0 384.4,231.0 H230.0 Z" fill="#f47230"><title>list_issues: 932 ~tokens (used)</title></path>
-<text x="394.4" y="228.0" font-size="11" fill="#666666">932</text>
-<text x="220.0" y="249.0" font-size="12" fill="#191919" text-anchor="end">7. create_attachment</text>
-<path d="M230.0,237.0 H378.7 Q382.7,237.0 382.7,241.0 V248.0 Q382.7,252.0 378.7,252.0 H230.0 Z" fill="#8a8a8a"><title>create_attachment: 898 ~tokens</title></path>
-<text x="388.7" y="249.0" font-size="11" fill="#666666">898</text>
-<text x="220.0" y="270.0" font-size="12" fill="#191919" text-anchor="end">8. prepare_attachment_upload</text>
-<path d="M230.0,258.0 H348.7 Q352.7,258.0 352.7,262.0 V269.0 Q352.7,273.0 348.7,273.0 H230.0 Z" fill="#8a8a8a"><title>prepare_attachment_upload: 722 ~tokens</title></path>
-<text x="358.7" y="270.0" font-size="11" fill="#666666">722</text>
-<text x="220.0" y="291.0" font-size="12" fill="#191919" text-anchor="end">9. list_comments</text>
-<path d="M230.0,279.0 H343.1 Q347.1,279.0 347.1,283.0 V290.0 Q347.1,294.0 343.1,294.0 H230.0 Z" fill="#f47230"><title>list_comments: 689 ~tokens (used)</title></path>
-<text x="353.1" y="291.0" font-size="11" fill="#666666">689</text>
-<text x="220.0" y="312.0" font-size="12" fill="#191919" text-anchor="end">10. list_projects</text>
-<path d="M230.0,300.0 H334.6 Q338.6,300.0 338.6,304.0 V311.0 Q338.6,315.0 334.6,315.0 H230.0 Z" fill="#8a8a8a"><title>list_projects: 639 ~tokens</title></path>
-<text x="344.6" y="312.0" font-size="11" fill="#666666">639</text>
-<text x="220.0" y="333.0" font-size="12" fill="#191919" text-anchor="end">11. list_documents</text>
-<path d="M230.0,321.0 H334.5 Q338.5,321.0 338.5,325.0 V332.0 Q338.5,336.0 334.5,336.0 H230.0 Z" fill="#8a8a8a"><title>list_documents: 638 ~tokens</title></path>
-<text x="344.5" y="333.0" font-size="11" fill="#666666">638</text>
-<text x="220.0" y="354.0" font-size="12" fill="#191919" text-anchor="end">12. prepare_file_upload</text>
-<path d="M230.0,342.0 H313.0 Q317.0,342.0 317.0,346.0 V353.0 Q317.0,357.0 313.0,357.0 H230.0 Z" fill="#8a8a8a"><title>prepare_file_upload: 512 ~tokens</title></path>
-<text x="323.0" y="354.0" font-size="11" fill="#666666">512</text>
-<text x="220.0" y="375.0" font-size="12" fill="#191919" text-anchor="end">13. share_document</text>
-<path d="M230.0,363.0 H312.5 Q316.5,363.0 316.5,367.0 V374.0 Q316.5,378.0 312.5,378.0 H230.0 Z" fill="#8a8a8a"><title>share_document: 509 ~tokens</title></path>
-<text x="322.5" y="375.0" font-size="11" fill="#666666">509</text>
-<text x="220.0" y="396.0" font-size="12" fill="#191919" text-anchor="end">14. save_home_pin</text>
-<path d="M230.0,384.0 H306.9 Q310.9,384.0 310.9,388.0 V395.0 Q310.9,399.0 306.9,399.0 H230.0 Z" fill="#8a8a8a"><title>save_home_pin: 476 ~tokens</title></path>
-<text x="316.9" y="396.0" font-size="11" fill="#666666">476</text>
-<text x="220.0" y="417.0" font-size="12" fill="#191919" text-anchor="end">15. create_attachment_from_upload</text>
-<path d="M230.0,405.0 H306.1 Q310.1,405.0 310.1,409.0 V416.0 Q310.1,420.0 306.1,420.0 H230.0 Z" fill="#8a8a8a"><title>create_attachment_from_upload: 471 ~tokens</title></path>
-<text x="316.1" y="417.0" font-size="11" fill="#666666">471</text>
-<text x="220.0" y="438.0" font-size="12" fill="#191919" text-anchor="end">16. get_status_updates</text>
-<path d="M230.0,426.0 H302.5 Q306.5,426.0 306.5,430.0 V437.0 Q306.5,441.0 302.5,441.0 H230.0 Z" fill="#8a8a8a"><title>get_status_updates: 450 ~tokens</title></path>
-<text x="312.5" y="438.0" font-size="11" fill="#666666">450</text>
-<text x="220.0" y="459.0" font-size="12" fill="#191919" text-anchor="end">17. get_issue</text>
-<path d="M230.0,447.0 H300.1 Q304.1,447.0 304.1,451.0 V458.0 Q304.1,462.0 300.1,462.0 H230.0 Z" fill="#f47230"><title>get_issue: 436 ~tokens (used)</title></path>
-<text x="310.1" y="459.0" font-size="11" fill="#666666">436</text>
-<text x="220.0" y="480.0" font-size="12" fill="#191919" text-anchor="end">18. list_releases</text>
-<path d="M230.0,468.0 H295.9 Q299.9,468.0 299.9,472.0 V479.0 Q299.9,483.0 295.9,483.0 H230.0 Z" fill="#8a8a8a"><title>list_releases: 411 ~tokens</title></path>
-<text x="305.9" y="480.0" font-size="11" fill="#666666">411</text>
-<text x="220.0" y="501.0" font-size="12" fill="#191919" text-anchor="end">19. save_release</text>
-<path d="M230.0,489.0 H291.8 Q295.8,489.0 295.8,493.0 V500.0 Q295.8,504.0 291.8,504.0 H230.0 Z" fill="#8a8a8a"><title>save_release: 387 ~tokens</title></path>
-<text x="301.8" y="501.0" font-size="11" fill="#666666">387</text>
-<text x="220.0" y="522.0" font-size="12" fill="#191919" text-anchor="end">20. list_project_labels</text>
-<path d="M230.0,510.0 H289.9 Q293.9,510.0 293.9,514.0 V521.0 Q293.9,525.0 289.9,525.0 H230.0 Z" fill="#8a8a8a"><title>list_project_labels: 376 ~tokens</title></path>
-<text x="299.9" y="522.0" font-size="11" fill="#666666">376</text>
-<text x="220.0" y="561.0" font-size="12" fill="#191919" text-anchor="end">64. list_issue_statuses</text>
-<path d="M230.0,549.0 H239.6 Q243.6,549.0 243.6,553.0 V560.0 Q243.6,564.0 239.6,564.0 H230.0 Z" fill="#f47230"><title>list_issue_statuses: 80 ~tokens (used)</title></path>
-<text x="249.6" y="561.0" font-size="11" fill="#666666">80</text>
-<text x="220.0" y="541.0" font-size="12" fill="#666666" text-anchor="end">…</text>
-<line x1="230" y1="104" x2="230" y2="567" stroke="#c2c2c2"/>
-<text x="24.0" y="607.0" font-size="11" fill="#666666">Each definition as Claude Code sends it: prefixed name (mcp__linear__…), description and JSON input schema; ~tokens = bytes ÷ 4.</text>
-<text x="24.0" y="622.0" font-size="11" fill="#666666">Not shown: ranks 21–66 except the used ones (8,371 ~tokens together). tools/list on mcp.linear.app/mcp, 2026-12-15.</text>
+<rect x="0.5" y="0.5" width="819" height="648" rx="12" fill="#0f1011" stroke="#23252a"/>
+<text x="24.0" y="38.0" font-size="18" fill="#f7f8f8" font-weight="600" letter-spacing="-0.2">Linear MCP: the 20 largest of 66 tool definitions</text>
+<text x="24.0" y="60.0" font-size="12" fill="#8a8f98">All 66 definitions: 25,071 ~tokens. The 5 largest are 32.5% of that; the 6 tools an issue workflow uses are 22.0%.</text>
+<rect x="24" y="81" width="10" height="10" rx="3" fill="#f07020"/>
+<text x="40.0" y="90.0" font-size="12" fill="#d0d6e0">Used in the 20-step issue workflow</text>
+<rect x="295.2" y="81" width="10" height="10" rx="3" fill="#62666d"/>
+<text x="311.2" y="90.0" font-size="12" fill="#d0d6e0">Not used</text>
+<line x1="246.0" y1="104" x2="246.0" y2="567" stroke="#202122"/>
+<text x="246.0" y="583.0" font-size="11" fill="#8a8f98" text-anchor="middle">0</text>
+<line x1="328.3" y1="104" x2="328.3" y2="567" stroke="#202122"/>
+<text x="328.3" y="583.0" font-size="11" fill="#8a8f98" text-anchor="middle">500</text>
+<line x1="410.7" y1="104" x2="410.7" y2="567" stroke="#202122"/>
+<text x="410.7" y="583.0" font-size="11" fill="#8a8f98" text-anchor="middle">1,000</text>
+<line x1="493.0" y1="104" x2="493.0" y2="567" stroke="#202122"/>
+<text x="493.0" y="583.0" font-size="11" fill="#8a8f98" text-anchor="middle">1,500</text>
+<line x1="575.3" y1="104" x2="575.3" y2="567" stroke="#202122"/>
+<text x="575.3" y="583.0" font-size="11" fill="#8a8f98" text-anchor="middle">2,000</text>
+<line x1="657.7" y1="104" x2="657.7" y2="567" stroke="#202122"/>
+<text x="657.7" y="583.0" font-size="11" fill="#8a8f98" text-anchor="middle">2,500</text>
+<line x1="740.0" y1="104" x2="740.0" y2="567" stroke="#202122"/>
+<text x="740.0" y="583.0" font-size="11" fill="#8a8f98" text-anchor="middle">3,000</text>
+<text x="236.0" y="123.0" font-size="12" fill="#d0d6e0" text-anchor="end">1. save_issue</text>
+<path d="M246.0,111.0 H641.6 Q645.6,111.0 645.6,115.0 V122.0 Q645.6,126.0 641.6,126.0 H246.0 Z" fill="#f07020"><title>save_issue: 2,427 ~tokens (used)</title></path>
+<text x="651.6" y="123.0" font-size="11" fill="#8a8f98">2,427</text>
+<text x="236.0" y="144.0" font-size="12" fill="#d0d6e0" text-anchor="end">2. save_document</text>
+<path d="M246.0,132.0 H563.3 Q567.3,132.0 567.3,136.0 V143.0 Q567.3,147.0 563.3,147.0 H246.0 Z" fill="#62666d"><title>save_document: 1,951 ~tokens</title></path>
+<text x="573.3" y="144.0" font-size="11" fill="#8a8f98">1,951</text>
+<text x="236.0" y="165.0" font-size="12" fill="#d0d6e0" text-anchor="end">3. save_project</text>
+<path d="M246.0,153.0 H548.1 Q552.1,153.0 552.1,157.0 V164.0 Q552.1,168.0 548.1,168.0 H246.0 Z" fill="#62666d"><title>save_project: 1,859 ~tokens</title></path>
+<text x="558.1" y="165.0" font-size="11" fill="#8a8f98">1,859</text>
+<text x="236.0" y="186.0" font-size="12" fill="#d0d6e0" text-anchor="end">4. save_comment</text>
+<path d="M246.0,174.0 H400.1 Q404.1,174.0 404.1,178.0 V185.0 Q404.1,189.0 400.1,189.0 H246.0 Z" fill="#f07020"><title>save_comment: 960 ~tokens (used)</title></path>
+<text x="410.1" y="186.0" font-size="11" fill="#8a8f98">960</text>
+<text x="236.0" y="207.0" font-size="12" fill="#d0d6e0" text-anchor="end">5. save_release_note</text>
+<path d="M246.0,195.0 H399.6 Q403.6,195.0 403.6,199.0 V206.0 Q403.6,210.0 399.6,210.0 H246.0 Z" fill="#62666d"><title>save_release_note: 957 ~tokens</title></path>
+<text x="409.6" y="207.0" font-size="11" fill="#8a8f98">957</text>
+<text x="236.0" y="228.0" font-size="12" fill="#d0d6e0" text-anchor="end">6. list_issues</text>
+<path d="M246.0,216.0 H395.5 Q399.5,216.0 399.5,220.0 V227.0 Q399.5,231.0 395.5,231.0 H246.0 Z" fill="#f07020"><title>list_issues: 932 ~tokens (used)</title></path>
+<text x="405.5" y="228.0" font-size="11" fill="#8a8f98">932</text>
+<text x="236.0" y="249.0" font-size="12" fill="#d0d6e0" text-anchor="end">7. create_attachment</text>
+<path d="M246.0,237.0 H389.9 Q393.9,237.0 393.9,241.0 V248.0 Q393.9,252.0 389.9,252.0 H246.0 Z" fill="#62666d"><title>create_attachment: 898 ~tokens</title></path>
+<text x="399.9" y="249.0" font-size="11" fill="#8a8f98">898</text>
+<text x="236.0" y="270.0" font-size="12" fill="#d0d6e0" text-anchor="end">8. prepare_attachment_upload</text>
+<path d="M246.0,258.0 H360.9 Q364.9,258.0 364.9,262.0 V269.0 Q364.9,273.0 360.9,273.0 H246.0 Z" fill="#62666d"><title>prepare_attachment_upload: 722 ~tokens</title></path>
+<text x="370.9" y="270.0" font-size="11" fill="#8a8f98">722</text>
+<text x="236.0" y="291.0" font-size="12" fill="#d0d6e0" text-anchor="end">9. list_comments</text>
+<path d="M246.0,279.0 H355.5 Q359.5,279.0 359.5,283.0 V290.0 Q359.5,294.0 355.5,294.0 H246.0 Z" fill="#f07020"><title>list_comments: 689 ~tokens (used)</title></path>
+<text x="365.5" y="291.0" font-size="11" fill="#8a8f98">689</text>
+<text x="236.0" y="312.0" font-size="12" fill="#d0d6e0" text-anchor="end">10. list_projects</text>
+<path d="M246.0,300.0 H347.2 Q351.2,300.0 351.2,304.0 V311.0 Q351.2,315.0 347.2,315.0 H246.0 Z" fill="#62666d"><title>list_projects: 639 ~tokens</title></path>
+<text x="357.2" y="312.0" font-size="11" fill="#8a8f98">639</text>
+<text x="236.0" y="333.0" font-size="12" fill="#d0d6e0" text-anchor="end">11. list_documents</text>
+<path d="M246.0,321.0 H347.1 Q351.1,321.0 351.1,325.0 V332.0 Q351.1,336.0 347.1,336.0 H246.0 Z" fill="#62666d"><title>list_documents: 638 ~tokens</title></path>
+<text x="357.1" y="333.0" font-size="11" fill="#8a8f98">638</text>
+<text x="236.0" y="354.0" font-size="12" fill="#d0d6e0" text-anchor="end">12. prepare_file_upload</text>
+<path d="M246.0,342.0 H326.3 Q330.3,342.0 330.3,346.0 V353.0 Q330.3,357.0 326.3,357.0 H246.0 Z" fill="#62666d"><title>prepare_file_upload: 512 ~tokens</title></path>
+<text x="336.3" y="354.0" font-size="11" fill="#8a8f98">512</text>
+<text x="236.0" y="375.0" font-size="12" fill="#d0d6e0" text-anchor="end">13. share_document</text>
+<path d="M246.0,363.0 H325.8 Q329.8,363.0 329.8,367.0 V374.0 Q329.8,378.0 325.8,378.0 H246.0 Z" fill="#62666d"><title>share_document: 509 ~tokens</title></path>
+<text x="335.8" y="375.0" font-size="11" fill="#8a8f98">509</text>
+<text x="236.0" y="396.0" font-size="12" fill="#d0d6e0" text-anchor="end">14. save_home_pin</text>
+<path d="M246.0,384.0 H320.4 Q324.4,384.0 324.4,388.0 V395.0 Q324.4,399.0 320.4,399.0 H246.0 Z" fill="#62666d"><title>save_home_pin: 476 ~tokens</title></path>
+<text x="330.4" y="396.0" font-size="11" fill="#8a8f98">476</text>
+<text x="236.0" y="417.0" font-size="12" fill="#d0d6e0" text-anchor="end">15. create_attachment_from_upload</text>
+<path d="M246.0,405.0 H319.6 Q323.6,405.0 323.6,409.0 V416.0 Q323.6,420.0 319.6,420.0 H246.0 Z" fill="#62666d"><title>create_attachment_from_upload: 471 ~tokens</title></path>
+<text x="329.6" y="417.0" font-size="11" fill="#8a8f98">471</text>
+<text x="236.0" y="438.0" font-size="12" fill="#d0d6e0" text-anchor="end">16. get_status_updates</text>
+<path d="M246.0,426.0 H316.1 Q320.1,426.0 320.1,430.0 V437.0 Q320.1,441.0 316.1,441.0 H246.0 Z" fill="#62666d"><title>get_status_updates: 450 ~tokens</title></path>
+<text x="326.1" y="438.0" font-size="11" fill="#8a8f98">450</text>
+<text x="236.0" y="459.0" font-size="12" fill="#d0d6e0" text-anchor="end">17. get_issue</text>
+<path d="M246.0,447.0 H313.8 Q317.8,447.0 317.8,451.0 V458.0 Q317.8,462.0 313.8,462.0 H246.0 Z" fill="#f07020"><title>get_issue: 436 ~tokens (used)</title></path>
+<text x="323.8" y="459.0" font-size="11" fill="#8a8f98">436</text>
+<text x="236.0" y="480.0" font-size="12" fill="#d0d6e0" text-anchor="end">18. list_releases</text>
+<path d="M246.0,468.0 H309.7 Q313.7,468.0 313.7,472.0 V479.0 Q313.7,483.0 309.7,483.0 H246.0 Z" fill="#62666d"><title>list_releases: 411 ~tokens</title></path>
+<text x="319.7" y="480.0" font-size="11" fill="#8a8f98">411</text>
+<text x="236.0" y="501.0" font-size="12" fill="#d0d6e0" text-anchor="end">19. save_release</text>
+<path d="M246.0,489.0 H305.7 Q309.7,489.0 309.7,493.0 V500.0 Q309.7,504.0 305.7,504.0 H246.0 Z" fill="#62666d"><title>save_release: 387 ~tokens</title></path>
+<text x="315.7" y="501.0" font-size="11" fill="#8a8f98">387</text>
+<text x="236.0" y="522.0" font-size="12" fill="#d0d6e0" text-anchor="end">20. list_project_labels</text>
+<path d="M246.0,510.0 H303.9 Q307.9,510.0 307.9,514.0 V521.0 Q307.9,525.0 303.9,525.0 H246.0 Z" fill="#62666d"><title>list_project_labels: 376 ~tokens</title></path>
+<text x="313.9" y="522.0" font-size="11" fill="#8a8f98">376</text>
+<text x="236.0" y="561.0" font-size="12" fill="#d0d6e0" text-anchor="end">64. list_issue_statuses</text>
+<path d="M246.0,549.0 H255.2 Q259.2,549.0 259.2,553.0 V560.0 Q259.2,564.0 255.2,564.0 H246.0 Z" fill="#f07020"><title>list_issue_statuses: 80 ~tokens (used)</title></path>
+<text x="265.2" y="561.0" font-size="11" fill="#8a8f98">80</text>
+<text x="236.0" y="541.0" font-size="12" fill="#d0d6e0" text-anchor="end">…</text>
+<line x1="246" y1="104" x2="246" y2="567" stroke="#37393a"/>
+<text x="24.0" y="607.0" font-size="11" fill="#8a8f98">Each definition as Claude Code sends it: prefixed name (mcp__linear__…), description and JSON input schema; ~tokens = bytes ÷ 4.</text>
+<text x="24.0" y="623.0" font-size="11" fill="#8a8f98">Not shown: ranks 21–66 except the used ones (8,371 ~tokens together). tools/list on mcp.linear.app/mcp, 2026-12-15.</text>
 </svg>
