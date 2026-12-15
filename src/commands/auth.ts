@@ -361,8 +361,15 @@ API keys cannot be revoked by lin: delete them in Settings > Account > Security 
     const result = await withLock(lockName(profile), async () => {
       const cur = read();
       const raw = store.get(profile);
-      if (!cur && raw === null) return { removed: false, type: null, revoked: null };
+      // A failed persist leaves the newest pair only in the recovery file: revoke that one too (security L2).
+      const rec = readRecovery(profile);
+      if (!cur && raw === null && !rec) return { removed: false, type: null, revoked: null };
       let revoked: boolean | null = null;
+      if (rec && !localOnly && (cur?.type !== "oauth" || rec.refresh_token !== cur.refresh_token)) {
+        const r = await revokeToken(rec.refresh_token, "refresh_token", rec.client_id);
+        const a = await revokeToken(rec.access_token, "access_token", rec.client_id);
+        revoked = r && a;
+      }
       if (cur && cur.type !== "api_key") {
         // Tombstone first: a refresh racing this logout must never write the pair back.
         const tomb: Blob = {
@@ -383,7 +390,7 @@ API keys cannot be revoked by lin: delete them in Settings > Account > Security 
         if (!localOnly) {
           const r = cur.refresh_token ? await revokeToken(cur.refresh_token, "refresh_token", cur.client_id) : true;
           const a = cur.access_token ? await revokeToken(cur.access_token, "access_token", cur.client_id) : true;
-          revoked = r && a;
+          revoked = (revoked ?? true) && r && a;
         }
       }
       store.delete(profile);

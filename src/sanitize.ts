@@ -12,5 +12,11 @@ const JSON_CONTROLS = /[\u007f-\u009f]/g;
 
 export const stripControls = (s: string): string => s.replace(TEXT_CONTROLS, "");
 
+/** Credential shapes (Linear, OpenAI-style, GitHub, AWS): plan text and notes are posted to a shared comment. */
+const SECRET_SHAPES = /(lin_(?:api|oauth)_[A-Za-z0-9]+|sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{12,})/g;
+
+/** Replaces anything shaped like a credential (security review v1, L10). */
+export const scrubSecrets = (s: string): string => s.replace(SECRET_SHAPES, "[redacted]");
+
 export const escapeJsonControls = (json: string): string =>
   json.replace(JSON_CONTROLS, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);

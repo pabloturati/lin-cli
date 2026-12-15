@@ -8,7 +8,7 @@ import { stateDir } from "../state.ts";
 import { VERSION } from "../version.ts";
 import { oauthEndpoints } from "./endpoint.ts";
 import type { OAuthBlob } from "./store.ts";
-import { testEnv, testNumber } from "./testhooks.ts";
+import { isTestBuild, testEnv, testNumber } from "./testhooks.ts";
 import { checkTransport, credentialedFetch } from "./transport.ts";
 
 /**
@@ -27,7 +27,9 @@ const SESSION_TTL_MS = 10 * 60_000;
 
 export function clientId(): string {
   const built = typeof LIN_OAUTH_CLIENT_ID === "string" ? LIN_OAUTH_CLIENT_ID : "";
-  const id = process.env.LIN_OAUTH_CLIENT_ID || built;
+  // A release build with a built-in id ignores the variable, so the environment can't put another app on the
+  // consent screen (security L9). Builds without one (and test builds) still read it.
+  const id = built && !isTestBuild() ? built : process.env.LIN_OAUTH_CLIENT_ID || built;
   if (!id) {
     throw new LinError(
       "oauth_not_configured",

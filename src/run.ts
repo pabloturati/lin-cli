@@ -4,6 +4,7 @@ import { AGENT_START, COMMENT_CREATE, COMMENT_UPDATE } from "./api/queries.ts";
 import { resolveRef } from "./branch.ts";
 import type { Context } from "./context.ts";
 import { LinError } from "./errors.ts";
+import { scrubSecrets } from "./sanitize.ts";
 import { getRun, updateMeta, updateRun, type Run, type Step } from "./state.ts";
 
 /**
@@ -45,7 +46,8 @@ export function render(run: Run, final?: Final, now: Date | null = new Date()): 
   if (final?.kind === "done") lines.push("", "**Summary**", final.summary);
   if (final?.kind === "failed") lines.push("", "**Why it stopped**", final.error);
   if (run.pr) lines.push("", `**Pull request:** ${run.pr}`);
-  return lines.join("\n");
+  // Plan text, notes and summaries come from the agent and its task lists: no credential shapes (L10).
+  return scrubSecrets(lines.join("\n"));
 }
 
 /** What Linear would show, minus the timestamp: equal hashes mean an edit would change nothing. */

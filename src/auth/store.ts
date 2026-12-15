@@ -50,8 +50,13 @@ export type Blob = OAuthBlob | KeyBlob | Tombstone;
 
 export const REFRESH_TOKEN_DAYS = 30;
 
+/** LIN_PROFILE names files and locks too, so it is checked before any of them is touched (security L1). */
 export function profileName(): string {
-  return process.env.LIN_PROFILE || "default";
+  const p = process.env.LIN_PROFILE || "default";
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/.test(p)) {
+    throw new LinError("usage", EXIT.usage, "LIN_PROFILE must be letters, digits, '.', '_' or '-' (at most 64, no leading dot)");
+  }
+  return p;
 }
 
 /**
