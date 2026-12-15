@@ -4,6 +4,7 @@
  * field makes the whole request return `data: null` with nothing applied. It records every request and
  * sends the same rate-limit and complexity headers Linear does, so tests can check the trace too.
  */
+import { createMockOAuth } from "./mock-oauth.ts";
 import { Kind, parse, type FieldNode, type OperationDefinitionNode, type ValueNode } from "graphql";
 
 export interface Recorded {
@@ -152,6 +153,7 @@ function value(node: ValueNode, vars: Record<string, any>): any {
 
 export function startMockLinear() {
   const requests: Recorded[] = [];
+  const oauth = createMockOAuth();
   seq = 0;
   let issues: Issue[] = [
     issue("ENG", 1, "Fix login loop", "st-progress"),
@@ -297,6 +299,8 @@ export function startMockLinear() {
       comments.push(c);
       return { success: true, comment: { id: c.id, url: `https://linear.app/test/comment/${c.id}` } };
     },
+    // From `lin api` tests.
+    reactionCreate: ({ input }) => ({ success: true, emoji: input?.emoji }),
     commentUpdate: ({ id, input }) => {
       const c = comments.find((x) => x.id === id);
       if (!c) throw new Error("Entity not found: Comment");
@@ -306,7 +310,10 @@ export function startMockLinear() {
   };
 
   const queries: Record<string, (v: any) => unknown> = {
-    Viewer: () => ({ viewer: { ...ME, organization: { name: "Test Org", urlKey: "test" } } }),
+    // Raw documents from `lin api`: an anonymous one, and a named one the tests send.
+    anonymous: () => ({ viewer: { name: ME.name } }),
+    Mine: (v) => ({ issues: { nodes: issues.slice(0, v.first ?? 50).map((i) => ({ identifier: i.identifier })) } }),
+    Viewer: () => ({ viewer: { ...ME, organization: { id: "org-1", name: "Test Org", urlKey: "test" } } }),
     IssueList: (v) => ({ issues: listIssues(v) }),
     IssueSearch: (v) => {
       if (flags.searchRateLimited) throw Object.assign(new Error("Rate limit exceeded"), { status: 429 });
@@ -412,9 +419,16 @@ export function startMockLinear() {
     port: 0,
     hostname: "127.0.0.1",
     async fetch(req) {
-      const { query, variables } = (await req.json()) as { query: string; variables: any };
+      if (new URL(req.url).pathname.startsWith("/oauth/")) return oauth.handle(req);
+      const { query, variables, operationName } = (await req.json()) as {
+        query: string;
+        variables: any;
+        operationName?: string;
+      };
       const doc = parse(query);
-      const op = doc.definitions.find((d) => d.kind === Kind.OPERATION_DEFINITION) as OperationDefinitionNode;
+      const op = doc.definitions.find(
+        (d) => d.kind === Kind.OPERATION_DEFINITION && (!operationName || d.name?.value === operationName),
+      ) as OperationDefinitionNode;
       const operation = op.name?.value ?? "anonymous";
       const fields = op.selectionSet.selections.map((s) => {
         const f = s as FieldNode;
@@ -432,6 +446,13 @@ export function startMockLinear() {
         return Response.json(
           { errors: [{ message: "Authentication required", extensions: { code: "AUTHENTICATION_ERROR" } }] },
           { status: 400, headers },
+        );
+      }
+      const auth = req.headers.get("authorization") ?? "";
+      if (auth.startsWith("Bearer ") && !oauth.validAccess(auth.slice(7))) {
+        return Response.json(
+          { errors: [{ message: "Authentication required, not authenticated", extensions: { code: "AUTHENTICATION_ERROR" } }] },
+          { status: 401, headers },
         );
       }
       // Defaults declared in the document apply when a variable is not sent.
@@ -459,7 +480,9 @@ export function startMockLinear() {
 
   return {
     url: `http://127.0.0.1:${server.port}/graphql`,
+    origin: `http://127.0.0.1:${server.port}`,
     requests,
+    oauth,
     comments,
     softFail,
     flags,

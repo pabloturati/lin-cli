@@ -266,7 +266,7 @@ export const TEAM_DETAIL = graphql(`
 `);
 
 export const VIEWER = graphql(`
-  query Viewer { viewer { id name email organization { name urlKey } } }
+  query Viewer { viewer { id name email organization { id name urlKey } } }
 `);
 
 export const AGENT_START = graphql(`

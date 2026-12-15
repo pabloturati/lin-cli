@@ -2,3 +2,4 @@ node_modules/
 bin/lin
 *.trace.ndjson
 .env
+.claude/

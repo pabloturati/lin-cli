@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { keychainDelete, keychainGet, keychainSet } from "../src/auth/keychain.ts";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { render } from "../scripts/gen-policy.ts";
+import { classify } from "../src/api/policy.ts";
+import { SAFE_MUTATIONS } from "../src/api/safe-mutations.gen.ts";
+import { keychainDelete, keychainGet, keychainSet, macKeychain, secretTool } from "../src/auth/keychain.ts";
+import { parseScopes, sameSecret } from "../src/auth/oauth.ts";
 import { identifierInBranch } from "../src/branch.ts";
+import { confirmDestructive } from "../src/commands/api.ts";
+import { openIssueUrl } from "../src/commands/open.ts";
+import { addSecret, redact } from "../src/redact.ts";
 import { calendarDate, issueRef, priorities, priority, since } from "../src/refs.ts";
 import { resolveLabel, resolveName, resolveState } from "../src/resolve.ts";
 import { redactArgv } from "../src/trace.ts";
@@ -99,6 +109,142 @@ describe("trace redaction", () => {
   });
 });
 
+describe("redaction", () => {
+  test("registered secrets and key patterns never survive", () => {
+    addSecret("mock_refresh_abcdef123456");
+    expect(redact("token=mock_refresh_abcdef123456 key lin_api_ABCDEFGH1234")).toBe("token=[redacted] key [redacted]");
+    expect(redactArgv(["auth", "login", "--complete", "http://127.0.0.1/callback?code=abc"])).toEqual([
+      "auth", "login", "--complete", "<34 bytes>",
+    ]);
+  });
+});
+
+describe("oauth helpers", () => {
+  test("scopes: default, override, read always on, admin refused", () => {
+    expect(parseScopes(undefined)).toEqual(["read", "issues:create", "comments:create"]);
+    expect(parseScopes("write")).toEqual(["read", "write"]);
+    expect(() => parseScopes("read,admin")).toThrow("admin");
+    expect(() => parseScopes("read,bogus")).toThrow("unknown scope");
+  });
+  test("state comparison", () => {
+    expect(sameSecret("abc", "abc")).toBe(true);
+    expect(sameSecret("abc", "abd")).toBe(false);
+    expect(sameSecret("abc", "abcd")).toBe(false);
+  });
+});
+
+// A fake secret-tool on disk: records argv and stdin, stores values in files.
+describe("Linux keychain through secret-tool", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lin-st-"));
+  const script = (name: string, body: string) => {
+    const p = join(dir, name);
+    writeFileSync(p, `#!/bin/sh\n${body}\n`);
+    chmodSync(p, 0o755);
+    return p;
+  };
+  const fake = script(
+    "secret-tool",
+    [
+      'cmd="$1"; for a; do last="$a"; done',
+      `echo "$*" >> "${dir}/argv.log"`,
+      'case "$cmd" in',
+      `  store) cat > "${dir}/stdin.last"; cp "${dir}/stdin.last" "${dir}/$last.val" ;;`,
+      `  lookup) [ -f "${dir}/$last.val" ] || exit 1; cat "${dir}/$last.val" ;;`,
+      `  clear) rm -f "${dir}/$last.val" ;;`,
+      "esac",
+    ].join("\n"),
+  );
+
+  test("the secret goes on stdin with no trailing newline, never in argv, and round-trips", () => {
+    const st = secretTool(fake);
+    const value = JSON.stringify({ access_token: "tok\n'\"x" });
+    st.set("lin-test-linux", value);
+    const stdin = readFileSync(join(dir, "stdin.last"), "utf8");
+    expect(stdin.endsWith("\n")).toBe(false);
+    expect(stdin.startsWith("v1:")).toBe(true);
+    const argv = readFileSync(join(dir, "argv.log"), "utf8");
+    expect(argv).toContain("store --label=lin (dev.trackside.lin) service dev.trackside.lin account lin-test-linux");
+    expect(argv).not.toContain(stdin);
+    expect(argv).not.toContain("tok");
+    expect(st.get("lin-test-linux")).toBe(value);
+    expect(st.delete("lin-test-linux")).toBe(true);
+    expect(st.get("lin-test-linux")).toBeNull();
+  });
+
+  test("no secret-tool, or no Secret Service: exit 4 keychain_unavailable, no fallback", () => {
+    const missing = secretTool(join(dir, "missing"));
+    expect(() => missing.get("x")).toThrow(expect.objectContaining({ code: "keychain_unavailable", exit: 4 }));
+    const broken = secretTool(script("broken", 'echo "Cannot autolaunch D-Bus without X11" >&2; exit 1'));
+    expect(() => broken.get("x")).toThrow(expect.objectContaining({ code: "keychain_unavailable" }));
+    expect(() => broken.set("x", "y")).toThrow(expect.objectContaining({ exit: 4 }));
+  });
+});
+
+describe("lin api policy", () => {
+  test("root fields by real name, through aliases, inline and named fragments", () => {
+    const c = classify(
+      'mutation { a: commentCreate(input: {}) { success } ... on Mutation { b: issueDelete(id: "x") { success } } ...F } fragment F on Mutation { teamDelete(id: "t") { success } ...F }',
+    );
+    expect(c).toEqual({ kind: "mutation", name: undefined, fields: ["commentCreate", "issueDelete", "teamDelete"], destructive: ["issueDelete", "teamDelete"] });
+  });
+  test("queries, introspection and @skip", () => {
+    expect(classify("{ __schema { queryType { name } } viewer { id } }")).toMatchObject({ kind: "query", destructive: [] });
+    // @skip does not make a field safe: classify as if it runs.
+    expect(classify('mutation { issueDelete(id: "x") @skip(if: true) { success } }').destructive).toEqual(["issueDelete"]);
+  });
+  test("unknown fragments, empty documents and unknown operation names are input errors", () => {
+    expect(() => classify("{ ...Nope }")).toThrow("unknown fragment");
+    expect(() => classify("fragment F on Query { viewer { id } }")).toThrow("no operation");
+    expect(() => classify("query A { viewer { id } }", "B")).toThrow("no operation named B");
+  });
+  test("the allowlist fails closed", () => {
+    expect(SAFE_MUTATIONS.has("issueCreate")).toBe(true);
+    expect(SAFE_MUTATIONS.has("reactionCreate")).toBe(true);
+    for (const f of ["issueDelete", "issueArchive", "webhookCreate", "organizationUpdate", "apiKeyCreate", "userSuspend", "teamMembershipCreate"]) {
+      expect(SAFE_MUTATIONS.has(f)).toBe(false);
+    }
+  });
+  test("the generated allowlist matches the pinned schema", () => {
+    const root = join(import.meta.dir, "..");
+    const sdl = readFileSync(join(root, "schema", "linear.graphql"), "utf8");
+    expect(readFileSync(join(root, "src", "api", "safe-mutations.gen.ts"), "utf8")).toBe(render(sdl));
+  });
+  test("destructive confirmation: refused without a TTY, needs the exact word on one", async () => {
+    const c = classify('mutation Wipe { issueDelete(id: "x") { success } }');
+    const tty = (answer: string) => ({ isTTY: true, ask: async () => answer });
+    await expect(confirmDestructive(c, { isTTY: false, ask: async () => "Wipe" })).rejects.toMatchObject({ code: "confirmation_required", exit: 4 });
+    await expect(confirmDestructive(c, tty("wipe"))).rejects.toMatchObject({ code: "confirmation_required" });
+    await expect(confirmDestructive(c, tty(" Wipe\n"))).resolves.toBeUndefined();
+    const anon = classify('mutation { issueDelete(id: "x") { success } }');
+    await expect(confirmDestructive(anon, tty("issueDelete"))).resolves.toBeUndefined();
+  });
+});
+
+describe("lin open (fake launcher)", () => {
+  const url = "https://linear.app/acme/issue/ENG-1";
+  const fake = (works: (t: string) => boolean) => {
+    const calls: string[] = [];
+    return { calls, launch: (t: string) => (calls.push(t), works(t)) };
+  };
+  test("macOS: the desktop app first", () => {
+    const f = fake(() => true);
+    expect(openIssueUrl(url, { web: false, platform: "darwin" }, f.launch)).toBe("app");
+    expect(f.calls).toEqual(["linear://linear.app/acme/issue/ENG-1"]);
+  });
+  test("falls back to the browser when the app can't open", () => {
+    const f = fake((t) => t.startsWith("https:"));
+    expect(openIssueUrl(url, { web: false, platform: "darwin" }, f.launch)).toBe("browser");
+    expect(f.calls).toEqual(["linear://linear.app/acme/issue/ENG-1", url]);
+  });
+  test("--web and Linux go straight to the browser; total failure is null", () => {
+    const f = fake(() => true);
+    expect(openIssueUrl(url, { web: true, platform: "darwin" }, f.launch)).toBe("browser");
+    expect(openIssueUrl(url, { web: false, platform: "linux" }, f.launch)).toBe("browser");
+    expect(f.calls).toEqual([url, url]);
+    expect(openIssueUrl(url, { web: false, platform: "darwin" }, () => false)).toBeNull();
+  });
+});
+
 // Writes to the real login keychain, so it only runs when asked: LIN_TEST_KEYCHAIN=1 bun test
 describe.skipIf(process.platform !== "darwin" || !process.env.LIN_TEST_KEYCHAIN)("keychain", () => {
   test("hostile values round-trip unchanged", () => {
@@ -109,5 +255,24 @@ describe.skipIf(process.platform !== "darwin" || !process.env.LIN_TEST_KEYCHAIN)
     }
     expect(keychainDelete(account)).toBe(true);
     expect(keychainGet(account)).toBeNull();
+  });
+
+  test("an OAuth blob of realistic size round-trips (throwaway account)", () => {
+    const account = "lin-test-oauth-blob";
+    const blob = JSON.stringify({
+      v: 1,
+      type: "oauth",
+      org_id: crypto.randomUUID(),
+      user_id: crypto.randomUUID(),
+      access_token: "lin_oauth_" + "a".repeat(64),
+      refresh_token: "lin_refresh_" + "b".repeat(64),
+      expires_at: new Date().toISOString(),
+      issued_at: new Date().toISOString(),
+      client_id: "c".repeat(32),
+      scopes: ["read", "issues:create", "comments:create"],
+    });
+    macKeychain.set(account, blob);
+    expect(macKeychain.get(account)).toBe(blob);
+    expect(macKeychain.delete(account)).toBe(true);
   });
 });

@@ -3315,7 +3315,7 @@ export type TeamDetailQuery = { teams: { nodes: Array<{ id: string, key: string,
 export type ViewerQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ViewerQuery = { viewer: { id: string, name: string, email: string, organization: { name: string, urlKey: string } } };
+export type ViewerQuery = { viewer: { id: string, name: string, email: string, organization: { id: string, name: string, urlKey: string } } };
 
 export type AgentStartQueryVariables = Exact<{
   id: string;
@@ -4212,6 +4212,7 @@ export const ViewerDocument = new TypedDocumentString(`
     name
     email
     organization {
+      id
       name
       urlKey
     }

@@ -1,4 +1,4 @@
-import { COMMENT_CREATE, COMMENT_UPDATE } from "../api/queries.ts";
+import { AGENT_START, COMMENT_CREATE, COMMENT_UPDATE } from "../api/queries.ts";
 import { one, str, type Command, type Context } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
 import { resolveRef } from "../branch.ts";
@@ -12,9 +12,6 @@ import { clearRun, getRun, saveRun, type Run } from "../state.ts";
 
 const DEFAULT_PLAN = ["Understand the issue", "Make changes", "Verify", "Open PR"];
 
-const START_CONTEXT = /* GraphQL */ `
-  query AgentStart($id: String!) { viewer { name } issue(id: $id) { id identifier } }
-`;
 
 type Status = { kind: "working" } | { kind: "done"; summary: string; pr?: string } | { kind: "failed"; error: string; pr?: string };
 
@@ -89,10 +86,7 @@ Flags:
     if (existing) {
       throw usage(`this worktree already has a run on ${existing.identifier}`, "finish it first: lin agent end --summary ...");
     }
-    const c = await ctx.client.request<{ viewer: { name: string }; issue: { id: string; identifier: string } | null }>(
-      START_CONTEXT,
-      { id: ref },
-    );
+    const c = await ctx.client.request(AGENT_START, { id: ref });
     if (!c.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${ref}`);
     const run: Run = {
       issueId: c.issue.id,
@@ -106,7 +100,7 @@ Flags:
       active: 0,
       notes: [],
     };
-    const d = await ctx.client.request<{ commentCreate: { comment: { id: string; url: string } } }>(COMMENT_CREATE, {
+    const d = await ctx.client.request(COMMENT_CREATE, {
       input: { id: run.commentId, issueId: run.issueId, body: render(run, { kind: "working" }) },
     });
     run.commentUrl = d.commentCreate.comment.url;

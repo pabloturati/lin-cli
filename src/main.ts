@@ -1,11 +1,14 @@
 #!/usr/bin/env bun
+import { api } from "./commands/api.ts";
 import { agentEnd, agentPlan, agentStart } from "./commands/agent.ts";
 import { authLogin, authLogout, authStatus } from "./commands/auth.ts";
 import { issueComment, issueCreate, issueList, issueStart, issueUpdate, issueView } from "./commands/issue.ts";
+import { open } from "./commands/open.ts";
 import { PRIMER, skill } from "./commands/skill.ts";
 import { team } from "./commands/team.ts";
 import { makeContext, Output, parse, type Command } from "./context.ts";
 import { EXIT, LinError } from "./errors.ts";
+import { redact } from "./redact.ts";
 import { newStats, writeTrace } from "./trace.ts";
 import { VERSION, versionInfo } from "./version.ts";
 
@@ -19,6 +22,8 @@ export const COMMANDS: Command[] = [
   issueStart,
   issueComment,
   team,
+  api,
+  open,
   agentStart,
   agentPlan,
   agentEnd,
@@ -109,12 +114,12 @@ let lastStats = newStats();
 
 function report(err: LinError, json: boolean) {
   if (json) {
-    process.stderr.write(JSON.stringify(err.toJSON()) + "\n");
+    process.stderr.write(redact(JSON.stringify(err.toJSON())) + "\n");
     return;
   }
   const lines = [`error[${err.code}]: ${err.message}`];
   if (err.hint) lines.push(err.hint.startsWith("try:") ? err.hint : `hint: ${err.hint}`);
-  process.stderr.write(lines.join("\n") + "\n");
+  process.stderr.write(redact(lines.join("\n")) + "\n");
 }
 
 // No top-level await: `bun build --bytecode` emits CommonJS.

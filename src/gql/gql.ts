@@ -37,7 +37,7 @@ type Documents = {
     "\n  mutation CommentUpdate($id: String!, $input: CommentUpdateInput!) {\n    commentUpdate(id: $id, input: $input) { success comment { id url } }\n  }\n": typeof types.CommentUpdateDocument,
     "\n  query Teams { teams(first: 100) { nodes { id key name } } }\n": typeof types.TeamsDocument,
     "\n  query TeamDetail($key: String!) {\n    # first: 1 and tight page sizes keep this under Linear's 10,000-point query limit\n    # (the default 50 per connection, nested, cost 14,815).\n    teams(first: 1, filter: { key: { eqIgnoreCase: $key } }) {\n      nodes {\n        id key name\n        states(first: 50) { nodes { name type position } }\n        labels(first: 50) { nodes { name } }\n        members(first: 50) { nodes { name displayName } }\n      }\n    }\n  }\n": typeof types.TeamDetailDocument,
-    "\n  query Viewer { viewer { id name email organization { name urlKey } } }\n": typeof types.ViewerDocument,
+    "\n  query Viewer { viewer { id name email organization { id name urlKey } } }\n": typeof types.ViewerDocument,
     "\n  query AgentStart($id: String!) { viewer { name } issue(id: $id) { id identifier } }\n": typeof types.AgentStartDocument,
 };
 const documents: Documents = {
@@ -63,7 +63,7 @@ const documents: Documents = {
     "\n  mutation CommentUpdate($id: String!, $input: CommentUpdateInput!) {\n    commentUpdate(id: $id, input: $input) { success comment { id url } }\n  }\n": types.CommentUpdateDocument,
     "\n  query Teams { teams(first: 100) { nodes { id key name } } }\n": types.TeamsDocument,
     "\n  query TeamDetail($key: String!) {\n    # first: 1 and tight page sizes keep this under Linear's 10,000-point query limit\n    # (the default 50 per connection, nested, cost 14,815).\n    teams(first: 1, filter: { key: { eqIgnoreCase: $key } }) {\n      nodes {\n        id key name\n        states(first: 50) { nodes { name type position } }\n        labels(first: 50) { nodes { name } }\n        members(first: 50) { nodes { name displayName } }\n      }\n    }\n  }\n": types.TeamDetailDocument,
-    "\n  query Viewer { viewer { id name email organization { name urlKey } } }\n": types.ViewerDocument,
+    "\n  query Viewer { viewer { id name email organization { id name urlKey } } }\n": types.ViewerDocument,
     "\n  query AgentStart($id: String!) { viewer { name } issue(id: $id) { id identifier } }\n": types.AgentStartDocument,
 };
 
@@ -158,7 +158,7 @@ export function graphql(source: "\n  query TeamDetail($key: String!) {\n    # fi
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Viewer { viewer { id name email organization { name urlKey } } }\n"): typeof import('./graphql').ViewerDocument;
+export function graphql(source: "\n  query Viewer { viewer { id name email organization { id name urlKey } } }\n"): typeof import('./graphql').ViewerDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
