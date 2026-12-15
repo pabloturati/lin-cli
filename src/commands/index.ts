@@ -274,7 +274,7 @@ Flags:
 Policy (from a real GraphQL parse; aliases, fragments and variables don't hide anything):
   queries run; subscriptions are refused; mutations need --allow-mutation (else exit 2).
   Only a short reviewed list of mutations is non-destructive (issueCreate, issueUpdate,
-  commentCreate, issueRelationCreate, attachmentLinkURL, …; see the README), and only without
+  commentCreate, issueRelationCreate, attachmentLinkURL, …; see docs/AUTH.md), and only without
   destructive arguments (trashed, teamId on an update, subscriberIds, createAsUser, …).
   Anything else, and selecting a secret field (Webhook.secret, …), needs a person to type the
   operation name at an interactive terminal. Without one: exit 4 confirmation_required.
