@@ -2,6 +2,7 @@
 import { agentEnd, agentPlan, agentStart } from "./commands/agent.ts";
 import { authLogin, authLogout, authStatus } from "./commands/auth.ts";
 import { issueComment, issueCreate, issueList, issueUpdate, issueView } from "./commands/issue.ts";
+import { runHook } from "./commands/hook.ts";
 import { PRIMER, skill, skillInstall, skillUninstall } from "./commands/skill.ts";
 import { team } from "./commands/team.ts";
 import { makeContext, Output, parse, type Command } from "./context.ts";
@@ -66,6 +67,17 @@ async function main(argv: string[]): Promise<{ exit: number; cmd: string; errorC
     const v = versionInfo();
     out.line(json ? JSON.stringify(v) : `lin ${v.version} (${v.gitSha})`);
     return { exit: 0, cmd: "version", errorCode: null, out };
+  }
+  // Harness hooks: internal, never fails (always exit 0), not in COMMANDS or the overview.
+  if (argv[0] === "agent" && argv[1] === "hook") {
+    try {
+      return { exit: await runHook(argv.slice(2), out), cmd: "agent.hook", errorCode: null, out };
+    } catch (e) {
+      // Only the human sub-commands (enable/disable/status) throw.
+      const err = e instanceof LinError ? e : new LinError("internal", EXIT.internal, e instanceof Error ? e.message : String(e));
+      report(err, json);
+      return { exit: err.exit, cmd: "agent.hook", errorCode: err.code, out };
+    }
   }
   const { cmd, rest, prefix } = find(argv);
   if (!cmd) {
