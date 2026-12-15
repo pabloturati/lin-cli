@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
@@ -44,7 +44,9 @@ const env = (extra: Record<string, string> = {}) => ({
 });
 
 async function lin(args: string[], opts: { stdin?: string; env?: Record<string, string>; cwd?: string } = {}) {
-  const proc = Bun.spawn([process.execPath, MAIN, ...args], {
+  // The test clock exists only in a test build (src/clock.ts).
+  const define = opts.env?.LIN_TEST_CLOCK_FILE ? ["--define", "LIN_TEST_BUILD:true"] : [];
+  const proc = Bun.spawn([process.execPath, ...define, MAIN, ...args], {
     cwd: opts.cwd ?? dir,
     env: env(opts.env),
     stdin: opts.stdin !== undefined ? new TextEncoder().encode(opts.stdin) : "ignore",
@@ -210,10 +212,15 @@ describe("phase plan from hook events", () => {
   test("throttle: at most one edit per window; a throttled stop is flushed later", async () => {
     await enable();
     await warmKeys();
-    const fast = { env: { LIN_HOOK_THROTTLE_MS: "800" } };
+    // A long window on a clock the test moves: no sleeping, so a slow runner can't cross it by accident.
+    const clockFile = join(dir, "clock");
+    writeFileSync(clockFile, "0");
+    const fast = { env: { LIN_HOOK_THROTTLE_MS: "60000", LIN_TEST_CLOCK_FILE: clockFile } };
     await edit(fast);
     expect(ops()).toEqual(["AgentStart", "CommentCreate"]);
-    await Bun.sleep(850);
+    await bash("npm run lint", {}, fast); // inside the window: nothing sent
+    expect(count("CommentUpdate")).toBe(0);
+    writeFileSync(clockFile, "61000");
     await bash("bun test", {}, fast); // window passed: one update
     expect(count("CommentUpdate")).toBe(1);
     expect(comment()).toContain("- [ ] Verify ← now");
@@ -223,6 +230,9 @@ describe("phase plan from hook events", () => {
     expect(count("CommentUpdate")).toBe(1);
     expect(theRun().pr).toBe("https://github.com/o/r/pull/7");
 
+    await Bun.sleep(300);
+    expect(count("CommentUpdate")).toBe(1); // the deferred flush waits for the window
+    writeFileSync(clockFile, "122000");
     await until(() => count("CommentUpdate") === 2);
     expect(comment()).toContain("**Pull request:** https://github.com/o/r/pull/7");
     expect(comment()).toContain("- [ ] Open PR");

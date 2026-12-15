@@ -210,12 +210,14 @@ describe("auth login (browser, PKCE on loopback)", () => {
 
   test("falls back to the next port when the first is busy", async () => {
     const busy = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("busy") });
-    const free = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
-    const freePort = free.port!;
-    free.stop(true);
     try {
-      const login = await startBrowserLogin([], { env: { LIN_TEST_OAUTH_PORTS: `${busy.port},${freePort}` } });
-      expect(login.url.searchParams.get("redirect_uri")).toBe(`http://127.0.0.1:${freePort}/callback`);
+      // The fallback is port 0 (the OS picks a free one): no port is freed and hoped to stay free.
+      const login = await startBrowserLogin([], { env: { LIN_TEST_OAUTH_PORTS: `${busy.port},0` } });
+      const redirect = new URL(login.url.searchParams.get("redirect_uri")!);
+      expect(redirect.hostname).toBe("127.0.0.1");
+      expect(redirect.pathname).toBe("/callback");
+      expect(Number(redirect.port)).not.toBe(busy.port);
+      expect(Number(redirect.port)).toBeGreaterThan(0);
       await fetch(await approve(login.url));
       expect((await login.finished).exit).toBe(0);
     } finally {

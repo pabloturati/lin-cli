@@ -4,6 +4,7 @@ import { AGENT_START, COMMENT_CREATE, COMMENT_UPDATE } from "./api/queries.ts";
 import { resolveRef } from "./branch.ts";
 import type { Context } from "./context.ts";
 import { LinError } from "./errors.ts";
+import { now as clock } from "./clock.ts";
 import { redact } from "./redact.ts";
 import { getRun, updateMeta, updateRun, type Run, type Step } from "./state.ts";
 
@@ -92,7 +93,7 @@ export async function syncRun(
   mode: SyncMode,
   final?: Final,
 ): Promise<{ result: SyncResult; run?: Run }> {
-  const now = Date.now();
+  const now = clock(); // the throttle clock (tests move it instead of sleeping)
   let result: SyncResult = "none";
   let snap: Run | undefined;
 

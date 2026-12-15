@@ -19,6 +19,8 @@ import {
   type Run,
   type Step,
 } from "../state.ts";
+import { isTestBuild } from "../auth/testhooks.ts";
+import { now as clock } from "../clock.ts";
 import { redact } from "../redact.ts";
 import { readStdin, stdinIsTTY } from "../stdin.ts";
 import { knownTeamKeys } from "../team-info.ts";
@@ -507,7 +509,9 @@ function emitContext(out: Output, run: Run) {
 
 /** argv to run this same lin: the compiled binary, or bun + main.ts from source. */
 export function selfCommand(): string[] {
-  return Bun.main.startsWith("/$bunfs/") ? [process.execPath] : [process.execPath, Bun.main];
+  if (Bun.main.startsWith("/$bunfs/")) return [process.execPath];
+  // From source, a test build re-runs itself as one (only `bun --define` sets the flag).
+  return isTestBuild() ? [process.execPath, "--define", "LIN_TEST_BUILD:true", Bun.main] : [process.execPath, Bun.main];
 }
 
 function detach(args: string[]) {
@@ -519,7 +523,7 @@ function detach(args: string[]) {
 
 /** A throttled stop leaves Linear a step behind: one detached process catches up once the throttle allows. */
 function scheduleFlush(key: string) {
-  const now = Date.now();
+  const now = clock();
   let start = false;
   updateRun(key, (r) => {
     if (!r || r.local || (r.flushUntil && r.flushUntil > now)) return undefined;
@@ -541,10 +545,12 @@ async function flush(key: string, wait: boolean, budget: number) {
     for (let i = 0; i < 3; i++) {
       const run = getRun(key);
       if (!run || run.local) return;
-      const waitMs = (run.lastPushAt ?? 0) + throttleMs() - Date.now();
-      if (waitMs > 0) {
-        if (Date.now() + waitMs > deadline) return;
-        await Bun.sleep(waitMs + 50);
+      const opensAt = (run.lastPushAt ?? 0) + throttleMs();
+      if (Date.now() + (opensAt - clock()) > deadline) return;
+      // Short slices, re-reading the clock: the window opens on time even if the clock moves.
+      while (clock() < opensAt + 50) {
+        if (Date.now() > deadline) return;
+        await Bun.sleep(Math.min(250, opensAt + 50 - clock()));
       }
       const r = await syncRun(key, client, "hook");
       debug(`deferred flush ${r.result}`);
