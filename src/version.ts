@@ -2,7 +2,7 @@
 declare const LIN_GIT_SHA: string | undefined;
 declare const LIN_BUILD_TIME: string | undefined;
 
-export const VERSION = "0.2.0-dev";
+export const VERSION = "0.2.0";
 
 export function versionInfo() {
   return {

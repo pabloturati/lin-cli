@@ -38,7 +38,7 @@ describe("macOS keychain writes (fake security)", () => {
     expect(argvLog()).not.toContain("tok_SECRET_123");
     expect(argvLog()).not.toContain(Buffer.from("tok_SECRET_123").toString("hex"));
     const line = readFileSync(join(dir, "stdin.last"), "utf8");
-    expect(line).toMatch(/^add-generic-password -U -s dev\.trackside\.lin -a lin-test-m4 -w v1:[0-9a-f]+\n$/);
+    expect(line).toMatch(/^add-generic-password -U -s io\.github\.pabloturati\.lin -a lin-test-m4 -w v1:[0-9a-f]+\n$/);
     expect(kc.get("lin-test-m4")).toBe(secret);
   });
 

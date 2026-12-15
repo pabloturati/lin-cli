@@ -163,7 +163,7 @@ describe("Linux keychain through secret-tool", () => {
     expect(stdin.endsWith("\n")).toBe(false);
     expect(stdin.startsWith("v1:")).toBe(true);
     const argv = readFileSync(join(dir, "argv.log"), "utf8");
-    expect(argv).toContain("store --label=lin (dev.trackside.lin) service dev.trackside.lin account lin-test-linux");
+    expect(argv).toContain("store --label=lin (io.github.pabloturati.lin) service io.github.pabloturati.lin account lin-test-linux");
     expect(argv).not.toContain(stdin);
     expect(argv).not.toContain("tok");
     expect(st.get("lin-test-linux")).toBe(value);

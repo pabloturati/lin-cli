@@ -5,14 +5,14 @@ import { EXIT, LinError } from "../errors.ts";
 import { testEnv } from "./testhooks.ts";
 
 /**
- * OS secret storage. One string per account under the service `dev.trackside.lin`:
+ * OS secret storage. One string per account under the service `io.github.pabloturati.lin`:
  * - macOS: /usr/bin/security. Writes go through `security -i` on stdin (never argv), the value as `v1:` + hex,
  *   so no quoting can break it and no local account can read it from `ps`.
  * - Linux: secret-tool (libsecret). The value goes on stdin with no trailing newline, never in argv.
  * - Tests: a directory of 0600 files, only reachable in a test build (see store.ts).
  * There is no plaintext fallback: without a keychain, use LINEAR_API_KEY.
  */
-export const SERVICE = "dev.trackside.lin";
+export const SERVICE = "io.github.pabloturati.lin";
 const NAME = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export interface SecretBackend {

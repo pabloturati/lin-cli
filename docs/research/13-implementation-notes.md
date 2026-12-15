@@ -118,11 +118,11 @@ syntax error                                       -> parse error
 Commands (from the libsecret man pages; **not run here, no `secret-tool` on this Mac [verified absent]**):
 ```sh
 # store: secret read from STDIN until EOF (a trailing newline becomes part of the secret)
-printf '%s' "$SECRET" | secret-tool store --label='lin (dev.trackside.lin)' service dev.trackside.lin account default
+printf '%s' "$SECRET" | secret-tool store --label='lin (io.github.pabloturati.lin)' service io.github.pabloturati.lin account default
 # read: prints the secret, no trailing newline added
-secret-tool lookup service dev.trackside.lin account default
+secret-tool lookup service io.github.pabloturati.lin account default
 # delete
-secret-tool clear service dev.trackside.lin account default
+secret-tool clear service io.github.pabloturati.lin account default
 ```
 - Attributes are free key/value pairs after the options; lookup and clear must give the same pairs.
 - Run with `spawn` and write the secret to the child's stdin (never argv, never shell). From a TTY the tool prompts for one line instead; non-TTY stdin is read to EOF, so always write without a newline (`Bun.spawn` with `stdin: new TextEncoder().encode(secret)`).

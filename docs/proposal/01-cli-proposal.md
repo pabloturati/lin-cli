@@ -1,3 +1,5 @@
+> **Historical.** This is the pre-build proposal. The project was later named `lin-cli` (binary `lin`); "Trackside" was the working name.
+
 # 01 — CLI proposal v2: `lin`, your coding agent's runs, live in Linear
 
 *Proposal v2, 2026-12-12, lead architect. Supersedes v1 (git `d626b94`); implements D1 ([DECISIONS.md](../DECISIONS.md)) and the reviews. Citations: `[NN §x]` = research doc NN; `[R1-#n]` technical, `[R2-#n]` product, `[R3-B1/M1/m1]` security, `[R4-#n]` benchmark methodology, `[R5-#n/BR-n]` cross-proposal review. Agent spikes keep research 10's **S1–S13**; others are **X1–X14** (§7.1). Numbers are tagged **[measured]**, **[mock]** (against a mock server), **[estimate]**, **[docs]** or **[spike]**.*
