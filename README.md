@@ -31,6 +31,9 @@ Measured live against Linear's hosted MCP server on 2026-12-15, with `lin` 0.2.0
 MCP figures are for its default output, and timings are from one machine and network. The gap is mostly a default,
 not the protocol: asked for the same fields, MCP and `lin --json --fields` are within about 10%.
 
+With a real agent (Claude Code, 5 runs per side), a six-question conversation cost **$0.12** with `lin` and **$0.21** with
+MCP. A single quick question was a tie. Details: [**what a real agent costs**](docs/experiments/agent-cost.md).
+
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/experiments/charts/03-session-context-light.svg">
   <img alt="Linear context in a scripted 20-step issue session: lin compact 3,965 ~tokens, MCP default with all tools upfront 52,852" src="docs/experiments/charts/03-session-context.svg">
@@ -186,6 +189,7 @@ or set `LIN_OAUTH_CLIENT_ID` at run time; without one, use an API key. See [docs
 | [docs/RELEASING.md](docs/RELEASING.md) | How releases and the Homebrew tap are made |
 | [docs/research/](docs/research/) | Research behind the design: Linear's API, auth, its MCP server, agent-friendly CLIs |
 | [docs/review/v1/](docs/review/v1/) | Code and security reviews of v1 |
+| [docs/experiments/agent-cost.md](docs/experiments/agent-cost.md) | What a real agent costs with `lin` and with MCP, in dollars |
 | [bench/README.md](bench/README.md) | The benchmark scripts and how to rerun them |
 | [SECURITY.md](SECURITY.md) | Reporting vulnerabilities |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup and checks |
