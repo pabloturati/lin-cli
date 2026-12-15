@@ -167,7 +167,8 @@ copy the client id (never the secret). Details: [research 13 §1](docs/research/
 ## Safety
 
 - Stored logins live in the OS keychain: macOS `security` (service `dev.trackside.lin`, stored hex-encoded, so
-  no shell quoting can break it), Linux `secret-tool` (value on stdin). There is no plaintext fallback: without a
+  no quoting can break it, and written through `security -i` on stdin, so it never appears in `ps`), Linux
+  `secret-tool` (value on stdin). There is no plaintext fallback: without a
   keychain, `lin` exits 4 `keychain_unavailable` and suggests `LINEAR_API_KEY`.
 - Each keychain item is a versioned blob that records its workspace; the workspace is checked on every read.
 - Credentials only go to `https://api.linear.app`. `LIN_API_URL` may point at plain `http://` on loopback only,
