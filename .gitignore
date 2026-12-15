@@ -4,3 +4,4 @@ bin/lin
 .env
 .claude/
 dist/
+.DS_Store
