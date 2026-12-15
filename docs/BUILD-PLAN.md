@@ -22,6 +22,6 @@ Research for this phase: `research/11-schema-notes.md`, `12-harness-integration.
 | M4 | Browser login: OAuth PKCE on loopback, refresh with lock, logout with revoke; Linux `secret-tool` | Opus | done (26ff10f) |
 | M5 | Harness integration: `lin skill install`, `lin agent hook`, phase plan from hooks; update `skills/linear` with a `lin` section | Opus | done (D5–D10) |
 | M6 | Contract and packaging: `schemas/v1`, help-length and primer-size checks, CI workflow, release script, Homebrew formula draft | Sonnet | done (schemas/v1, contract tests, release script, CI; primer-size check in test/cli.test.ts, < 2,200 bytes) |
-| M7 | Independent review (security + code), fixes, live end-to-end run on MYP-13, rerun the MCP comparison | Opus | planned |
+| M7 | Independent review (security + code), fixes, live end-to-end run on MYP-13, rerun the MCP comparison | Opus | done (reviews 8da6b62, 9dfb01f; fixes 5d63d3e, 11a64d6; live run and comparison 2026-12-15) |
 
 Native agent sessions (mode A) stay out until there is a registered agent app and the webhook spike has run.
