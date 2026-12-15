@@ -203,6 +203,11 @@ copy the client id (never the secret). Details: [research 13 §1](docs/research/
   `confirmation_required`, and no flag skips this. A program that fakes a terminal (`script`, `expect`) can
   still answer, so this guards against accidents; the API key's scopes are the real limit. When Linear adds an
   argument to a listed mutation, `npm run gen:policy` (and CI's `--check`) fails until someone classifies it.
+- The permission recipes (`lin skill --topic permissions`) auto-allow reads and `lin agent plan|end`, which only
+  edit the current worktree's run comment (with length limits). `lin agent start`, every write and `lin api`
+  ask (Claude Code allows only `lin api --dry-run`, and asks whenever `--allow-mutation` appears, anywhere).
+  Credential, setup and install commands are denied, and so are `script`, `expect` and `unbuffer` around `lin`.
+  Re-running `lin skill install … --permissions` removes rules that an older recipe added and this one dropped.
 - `lin open` never opens a window without a terminal; it prints the URL instead.
 
 ## Contract

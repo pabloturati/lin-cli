@@ -357,6 +357,25 @@ describe("agent runs (comment mode)", () => {
     // The run is over, so plan has nothing to update.
     expect((await lin(["agent", "plan", "--done", "1"])).exit).toBe(2);
   });
+
+  test("plan and end only edit this worktree's run comment, within limits (security H3)", async () => {
+    // No run here: plan and end post nothing anywhere.
+    expect((await lin(["agent", "plan", "--note", "x"])).exit).toBe(2);
+    expect((await lin(["agent", "end", "--summary", "x"])).exit).toBe(2);
+    expect(mock.requests).toHaveLength(0);
+
+    expect((await lin(["agent", "start", "ENG-1"])).exit).toBe(0);
+    const id = mock.requests.find((q) => q.operation === "CommentCreate")!.variables.input.id;
+    mock.requests.length = 0;
+    expect((await lin(["agent", "plan", "--note", "n"])).exit).toBe(0);
+    expect(mock.requests.map((q) => [q.operation, q.variables.id])).toEqual([["CommentUpdate", id]]);
+
+    expect((await lin(["agent", "plan", "x".repeat(201)])).exit).toBe(2);
+    expect((await lin(["agent", "end", "--summary", "s".repeat(4001)])).exit).toBe(2);
+    expect((await lin(["agent", "end", "--error", "e".repeat(1001)])).exit).toBe(2);
+    expect((await lin(["agent", "end", "--summary", "ok", "--pr", "javascript:alert(1)"])).exit).toBe(2);
+    expect(mock.requests).toHaveLength(1);
+  });
 });
 
 describe("trace", () => {

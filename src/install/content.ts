@@ -56,70 +56,101 @@ Only \`lin agent end\` finishes a run, so call it when the work is done.
 What leaves the machine: plan text, status, notes, the summary and the PR URL. Never command text,
 file contents or paths. Notes and summaries are visible to the team: no secrets in them.`;
 
-export const CLAUDE_PERMISSIONS = {
-  allow: [
-    "Bash(lin issue list *)",
-    "Bash(lin issue view *)",
-    "Bash(lin team *)",
-    "Bash(lin agent start *)",
-    "Bash(lin agent plan *)",
-    "Bash(lin agent end *)",
-    "Bash(lin skill)",
-    "Bash(lin skill --topic *)",
-    "Bash(lin auth status *)",
-    "Bash(lin api *)",
-  ],
-  ask: [
-    "Bash(lin issue create *)",
-    "Bash(lin issue update *)",
-    "Bash(lin issue comment *)",
-    "Bash(lin issue start *)",
-    "Bash(lin api * --allow-mutation*)",
-  ],
-  deny: [
-    "Bash(lin auth login *)",
-    "Bash(lin auth logout *)",
-    "Bash(lin agent setup *)",
-    "Bash(lin agent join *)",
-    "Bash(lin agent hook *)",
-    "Bash(lin skill install *)",
-    "Bash(lin skill uninstall *)",
-    "Edit(~/.config/lin/**)",
-    "Edit(~/.local/state/lin/**)",
-  ],
-};
+/**
+ * Claude Code checks deny, then ask, then allow; the first list with a match decides, and `*` matches any
+ * text, spaces included (security review v1, H3). So:
+ * - `lin api` is never allowed as a whole: only `--dry-run` is. `--allow-mutation` anywhere asks, even
+ *   when someone adds `Bash(lin api *)` to allow for queries.
+ * - `lin agent start` asks (it picks the issue). `plan` and `end` only edit this worktree's run comment.
+ * - Wrappers that fake a terminal around lin (they could answer the destructive-mutation prompt) are denied.
+ * - The state dir holds the token recovery file and pending logins: no Read, no Edit. The paths are the real
+ *   ones at install time (`LIN_STATE_DIR`, `XDG_STATE_HOME`, `LIN_CACHE_DIR`, `XDG_CACHE_HOME`).
+ */
+export function claudePermissions(state = "~/.local/state/lin", cache = "~/.cache/lin") {
+  return {
+    allow: [
+      "Bash(lin issue list *)",
+      "Bash(lin issue view *)",
+      "Bash(lin team *)",
+      "Bash(lin agent plan *)",
+      "Bash(lin agent end *)",
+      "Bash(lin skill)",
+      "Bash(lin skill --topic *)",
+      "Bash(lin auth status *)",
+      "Bash(lin api --dry-run *)",
+    ],
+    ask: [
+      "Bash(lin issue create *)",
+      "Bash(lin issue update *)",
+      "Bash(lin issue comment *)",
+      "Bash(lin issue start *)",
+      "Bash(lin agent start *)",
+      "Bash(lin api *--allow-mutation*)",
+    ],
+    deny: [
+      "Bash(lin auth login *)",
+      "Bash(lin auth logout *)",
+      "Bash(lin agent setup *)",
+      "Bash(lin agent join *)",
+      "Bash(lin agent hook *)",
+      "Bash(lin skill install *)",
+      "Bash(lin skill uninstall *)",
+      "Bash(script *lin *)",
+      "Bash(expect *lin *)",
+      "Bash(unbuffer *lin *)",
+      "Edit(~/.config/lin/**)",
+      `Edit(${state}/**)`,
+      `Read(${state}/recovery/**)`,
+      `Read(${state}/oauth/**)`,
+      `Edit(${cache}/**)`,
+    ],
+  };
+}
+
+export const CLAUDE_PERMISSIONS = claudePermissions();
 
 export const CODEX_RULES = `# Written by \`lin skill install codex\`. Re-run it to update; \`lin skill uninstall codex --global\` removes it.
-# Lets lin's read and run commands leave the sandbox (they need the network), asks before writes,
-# and keeps credential and install commands for humans. A speed bump, not a security boundary.
+# Lets lin's read commands and the run's own comment leave the sandbox (they need the network), asks before
+# writes, and keeps credential and install commands for humans. A speed bump, not a security boundary.
+# The strictest matching rule wins, so \`lin api\` always prompts (\`lin api --dry-run\` needs no network: it
+# runs in the sandbox without a rule).
 prefix_rule(pattern=["lin", "issue", ["list", "view"]], decision="allow", justification="lin reads Linear; needs network outside the sandbox")
 prefix_rule(pattern=["lin", "team"], decision="allow")
-prefix_rule(pattern=["lin", "agent", ["start", "plan", "end"]], decision="allow", justification="lin edits this run's comment on the issue")
+prefix_rule(pattern=["lin", "agent", ["plan", "end"]], decision="allow", justification="lin edits this worktree's run comment")
 prefix_rule(pattern=["lin", "skill"], decision="allow")
 prefix_rule(pattern=["lin", "auth", "status"], decision="allow")
+prefix_rule(pattern=["lin", "agent", "start"], decision="prompt", justification="Posts a comment on the issue it names")
+prefix_rule(pattern=["lin", "api"], decision="prompt", justification="Raw GraphQL: can read anything and, with --allow-mutation, write")
 prefix_rule(pattern=["lin", "issue", ["create", "update", "comment", "start"]], decision="prompt", justification="Writes to Linear")
 prefix_rule(pattern=["lin", "auth", ["login", "logout"]], decision="forbidden", justification="Ask the human to run lin auth")
 prefix_rule(pattern=["lin", "agent", ["setup", "join", "hook"]], decision="forbidden", justification="Setup is for humans")
 prefix_rule(pattern=["lin", "skill", ["install", "uninstall"]], decision="forbidden", justification="Humans install integrations")
 `;
 
-const OPENCODE_PERMISSIONS = [
+export const OPENCODE_PERMISSIONS = [
   { action: "shell", resource: "lin *", effect: "ask" },
   { action: "shell", resource: "lin issue list *", effect: "allow" },
   { action: "shell", resource: "lin issue view *", effect: "allow" },
   { action: "shell", resource: "lin team *", effect: "allow" },
-  { action: "shell", resource: "lin agent start *", effect: "allow" },
   { action: "shell", resource: "lin agent plan *", effect: "allow" },
   { action: "shell", resource: "lin agent end *", effect: "allow" },
+  { action: "shell", resource: "lin api --dry-run *", effect: "allow" },
+  { action: "shell", resource: "lin api *--allow-mutation*", effect: "ask" },
   { action: "shell", resource: "lin auth login *", effect: "deny" },
+  { action: "shell", resource: "lin auth logout *", effect: "deny" },
   { action: "shell", resource: "lin agent setup *", effect: "deny" },
+  { action: "shell", resource: "lin agent join *", effect: "deny" },
+  { action: "shell", resource: "lin agent hook *", effect: "deny" },
   { action: "shell", resource: "lin skill install *", effect: "deny" },
+  { action: "shell", resource: "lin skill uninstall *", effect: "deny" },
 ];
 
 export const TOPIC_PERMISSIONS = `# Permission recipes for lin (for the human setting up the harness)
 
 A speed bump, not a security boundary: the real limit is a Linear key scoped to Read, Create issues
-and Create comments, restricted to the teams the agent works on.
+and Create comments, restricted to the teams the agent works on. \`lin api\` and \`lin agent start\` ask;
+\`lin agent plan|end\` only edit this worktree's run comment. If you allow \`lin api\` queries yourself,
+keep the ask rule for \`--allow-mutation\`: ask beats allow, wherever the flag is.
 
 ## Claude Code: "permissions" in ~/.claude/settings.json (lin skill install claude-code --global --permissions merges it)
 ${JSON.stringify({ permissions: CLAUDE_PERMISSIONS }, null, 2)}

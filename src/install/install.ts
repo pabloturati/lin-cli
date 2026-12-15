@@ -16,9 +16,10 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { VERSION } from "../version.ts";
-import { agentsDir, claudeDir, codexHome, opencodeDir } from "../paths.ts";
+import { agentsDir, claudeDir, codexHome, home, opencodeDir } from "../paths.ts";
+import { stateDir } from "../state.ts";
 import {
-  CLAUDE_PERMISSIONS,
+  claudePermissions,
   claudeHooks,
   claudeHooksJson,
   claudePluginJson,
@@ -97,6 +98,14 @@ function read(path: string): string | null {
 
 // ---- what each harness gets ----
 
+/** The Claude Code recipe with lin's real state and cache dirs (`~/…`, or `//abs/…` outside home). */
+function claudeRules(): Record<string, string[]> {
+  const h = home();
+  const rulePath = (p: string) => (p === h ? "~" : p.startsWith(h + "/") ? `~${p.slice(h.length)}` : `/${p}`);
+  const cache = process.env.LIN_CACHE_DIR || join(process.env.XDG_CACHE_HOME || join(h, ".cache"), "lin");
+  return claudePermissions(rulePath(stateDir()), rulePath(cache));
+}
+
 function actions(o: InstallOptions, rec?: InstallRecord): Action[] {
   const hadShared = (p: string) => Boolean(rec?.shared.includes(p));
   const skillFiles = (dir: string): Action[] => [
@@ -108,7 +117,7 @@ function actions(o: InstallOptions, rec?: InstallRecord): Action[] {
     const repo = o.repo!;
     if (o.harness === "claude-code") {
       out.push(...skillFiles(join(repo, ".claude", "skills", SKILL_ID)));
-      if (o.permissions) out.push({ kind: "permissions", path: join(repo, ".claude", "settings.local.json"), rules: CLAUDE_PERMISSIONS });
+      if (o.permissions) out.push({ kind: "permissions", path: join(repo, ".claude", "settings.local.json"), rules: claudeRules() });
     } else if (o.harness === "codex") {
       out.push(...skillFiles(join(repo, ".agents", "skills", SKILL_ID)));
       if (o.agentsMd) out.push({ kind: "marker", path: join(repo, "AGENTS.md"), block: markerBlock("codex"), create: true });
@@ -130,7 +139,7 @@ function actions(o: InstallOptions, rec?: InstallRecord): Action[] {
     if (o.hooksInSettings || hadShared(settings)) {
       out.push({ kind: "hooks-json", path: settings, hooks: o.hooks && o.hooksInSettings ? claudeHooks(o.lin!) : {} });
     }
-    if (o.permissions) out.push({ kind: "permissions", path: settings, rules: CLAUDE_PERMISSIONS });
+    if (o.permissions) out.push({ kind: "permissions", path: settings, rules: claudeRules() });
   } else if (o.harness === "codex") {
     out.push(...skillFiles(join(agentsDir(), "skills", SKILL_ID)));
     out.push({ kind: "marker", path: join(codexHome(), "AGENTS.md"), block: markerBlock("codex"), create: true });
@@ -280,9 +289,19 @@ function transformShared(path: string, before: string | null, acts: Action[], un
           const recorded = rec?.permissions?.path === path ? rec.permissions.added : {};
           obj = removePermissions(obj, recorded);
         } else {
+          // Rules an earlier install added that this recipe dropped (e.g. `Bash(lin api *)` in allow before
+          // security review v1 H3) come out first. What lin owns afterwards: still-wanted old adds plus new ones.
+          const recorded = rec?.permissions?.path === path ? rec.permissions.added : {};
+          const stale: Record<string, string[]> = {};
+          for (const [list, rules] of Object.entries(recorded)) stale[list] = rules.filter((r) => !(a.rules[list] ?? []).includes(r));
+          obj = removePermissions(obj, stale);
           const r = addPermissions(obj, a.rules);
           obj = r.obj;
-          added = r.added;
+          added = {};
+          for (const [list, rules] of Object.entries(a.rules)) {
+            const owned = rules.filter((x) => (recorded[list] ?? []).includes(x) || (r.added[list] ?? []).includes(x));
+            if (owned.length) added[list] = owned;
+          }
         }
       }
     }
@@ -424,13 +443,9 @@ export function apply(o: InstallOptions, results: FileResult[], uninstall: boole
       if (r.action === "created" || r.action === "updated" || r.action === "unchanged") owned[r.path] = sha(r.after);
     }
     const shared = results.filter((r) => r.kind !== "owned" && r.action !== "skipped").map((r) => r.path);
-    const permResult = results.find((r) => r.kind === "permissions" || (r.added && Object.keys(r.added).length));
-    let permissions = prev?.permissions;
-    if (permResult?.added) {
-      const merged: Record<string, string[]> = { ...(prev?.permissions?.added ?? {}) };
-      for (const [list, rules] of Object.entries(permResult.added)) merged[list] = [...new Set([...(merged[list] ?? []), ...rules])];
-      permissions = { path: permResult.path, added: merged };
-    }
+    // A permissions merge reports every rule lin owns in that file now (old adds still wanted, plus new ones).
+    const permResult = results.find((r) => r.added !== undefined && r.action !== "refused");
+    const permissions = permResult?.added ? { path: permResult.path, added: permResult.added } : prev?.permissions;
     m.installs[key] = {
       harness: o.harness,
       scope: o.global ? "global" : o.repo!,

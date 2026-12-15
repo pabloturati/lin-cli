@@ -202,6 +202,28 @@ describe("shared files are preserved", () => {
     expect(JSON.parse(read(".claude/settings.json"))).toEqual(settings);
   });
 
+  test("claude-code --permissions again: rules an older recipe added and this one dropped are removed (security H3)", async () => {
+    write(".claude/settings.json", '{\n  "permissions": { "allow": ["Bash(ls)"] }\n}\n');
+    expect((await lin(["skill", "install", "claude-code", "--global", "--permissions"])).exit).toBe(0);
+    // Simulate an install by an older lin that added `Bash(lin api *)` to allow and recorded it.
+    const s = JSON.parse(read(".claude/settings.json"));
+    s.permissions.allow.push("Bash(lin api *)");
+    write(".claude/settings.json", JSON.stringify(s, null, 2) + "\n");
+    const manifest = JSON.parse(read(".state/installs.json"));
+    const rec = Object.values(manifest.installs)[0] as { permissions: { added: Record<string, string[]> } };
+    rec.permissions.added.allow!.push("Bash(lin api *)");
+    write(".state/installs.json", JSON.stringify(manifest));
+
+    expect((await lin(["skill", "install", "claude-code", "--global", "--permissions"])).exit).toBe(0);
+    const after = JSON.parse(read(".claude/settings.json"));
+    expect(after.permissions.allow).not.toContain("Bash(lin api *)");
+    expect(after.permissions.allow).toContain("Bash(lin api --dry-run *)");
+    expect(after.permissions.ask).toContain("Bash(lin agent start *)");
+    expect(after.permissions.deny).toContain(`Read(~/.state/recovery/**)`); // the real LIN_STATE_DIR
+    expect((await lin(["skill", "uninstall", "claude-code", "--global"])).exit).toBe(0);
+    expect(JSON.parse(read(".claude/settings.json"))).toEqual({ permissions: { allow: ["Bash(ls)"] } });
+  });
+
   test("claude-code --hooks-in-settings, then back to the plugin: no stale hooks in settings", async () => {
     write(".claude/settings.json", '{\n  "model": "opus"\n}\n');
     expect((await lin(["skill", "install", "claude-code", "--global", "--hooks-in-settings"])).exit).toBe(0);
