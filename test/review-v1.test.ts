@@ -426,6 +426,34 @@ describe("M6: the trace sizes all user text", () => {
   });
 });
 
+describe("M5: --dry-run on agent start, plan and end", () => {
+  test("prints the comment body and the operation; writes no state and sends no mutation", async () => {
+    const s = await lin(["agent", "start", "ENG-1", "--plan", "A; B", "--dry-run"]);
+    expect(s.exit).toBe(0);
+    const out = JSON.parse(s.stdout);
+    expect(out).toMatchObject({ dryRun: true, operation: "CommentCreate", issue: "ENG-1" });
+    expect(out.body).toContain("- [ ] A");
+    expect(mock.requests).toHaveLength(0);
+    const plan = await lin(["agent", "plan", "--done", "1"]);
+    expect(plan.exit).toBe(2); // the dry run left no run behind
+
+    await lin(["agent", "start", "ENG-1", "--plan", "A; B"]);
+    const before = mock.requests.length;
+    const p = await lin(["agent", "plan", "--done", "1", "--note", "half way", "--dry-run"]);
+    expect(JSON.parse(p.stdout)).toMatchObject({ operation: "CommentUpdate" });
+    expect(JSON.parse(p.stdout).body).toContain("- [x] A");
+    const e = await lin(["agent", "end", "--summary", "all done", "--dry-run"]);
+    expect(JSON.parse(e.stdout).body).toContain("all done");
+    expect(mock.requests.length).toBe(before);
+    // The real run is untouched: plan still has nothing ticked.
+    const real = await lin(["agent", "plan", "--active", "2", "--json"]);
+    expect(JSON.parse(real.stdout).plan).toEqual([
+      { text: "A", done: false },
+      { text: "B", done: false },
+    ]);
+  });
+});
+
 describe("H2: a 5xx with a JSON error body is exit 7 and retried", () => {
   test("queries retry and then report server_error, retryable", async () => {
     for (let i = 0; i < 3; i++) mock.faults.push({ operation: "IssueList", status: 503 });

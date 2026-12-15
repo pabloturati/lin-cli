@@ -1,8 +1,8 @@
-import { one, str, type Command, type Context } from "../context.ts";
+import { one, str, type Command, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
 import { resolveRef } from "../branch.ts";
-import { advanceTo, detectAgent, markEnded, newRun, PHASES, resolvePending, syncRun, type Final } from "../run.ts";
-import { clearRun, updateRun, worktreeKey, type Run } from "../state.ts";
+import { advanceTo, detectAgent, markEnded, newRun, PHASES, render, resolvePending, syncRun, type Final } from "../run.ts";
+import { clearRun, getRun, updateRun, worktreeKey, type Run } from "../state.ts";
 
 /**
  * Comment mode (proposal §2.2, mode D): the agent's run shows up as ONE comment on the issue,
@@ -11,7 +11,12 @@ import { clearRun, updateRun, worktreeKey, type Run } from "../state.ts";
  *
  * These commands share the run with the harness hooks (`lin agent hook`, src/commands/hook.ts): a hook
  * may have created a local run (not posted yet) or already posted the comment; start/plan/end reuse it.
+ *
+ * `--dry-run` applies the change to a copy of the run and prints the comment body and the operation
+ * (CommentCreate or CommentUpdate): no state is written and nothing is sent.
  */
+
+const DRY_RUN = { "dry-run": { type: "boolean" } } as const;
 
 function parsePlan(raw: string[]): { text: string; done: boolean }[] {
   const steps = raw.flatMap((r) => r.split(";")).map((s) => s.trim()).filter(Boolean);
@@ -38,11 +43,31 @@ async function push(ctx: Context, key: string, final?: Final): Promise<Run> {
   return r.run;
 }
 
+/**
+ * Applies `change` to this worktree's run: under the state lock, or (with --dry-run) to a copy, printing
+ * what would be sent. Returns the run, or null after a dry run.
+ */
+function change(ctx: Context, args: Parsed, key: string, fn: (run: Run | undefined) => Run, final?: Final): Run | null {
+  if (!args.values["dry-run"]) {
+    updateRun(key, fn);
+    return getRun(key) ?? null;
+  }
+  const before = getRun(key);
+  const run = fn(before ? structuredClone(before) : undefined);
+  ctx.out.json({
+    dryRun: true,
+    operation: run.local ? "CommentCreate" : "CommentUpdate",
+    issue: run.identifier,
+    body: render({ ...run, runBy: run.runBy || "you" }, final),
+  });
+  return null;
+}
+
 export const agentStart: Command = {
   id: "agent.start",
   path: ["agent", "start"],
   summary: "Show this coding run on the issue as one live comment",
-  options: { plan: { type: "string" }, agent: { type: "string" } },
+  options: { plan: { type: "string" }, agent: { type: "string" }, ...DRY_RUN },
   help: `Examples:
   lin agent start ENG-123
   lin agent start ENG-123 --plan "Reproduce; Fix; Add test" --agent "Claude Code"
@@ -53,7 +78,8 @@ including one that lin's harness hooks started.
 
 Flags:
   --plan "a; b; c"   steps (default: ${PHASES.join("; ")})
-  --agent <name>     shown in the comment (default: $LIN_AGENT_NAME or the detected harness)`,
+  --agent <name>     shown in the comment (default: $LIN_AGENT_NAME or the detected harness)
+  --dry-run          print the comment it would post; change nothing`,
   async run(ctx, args) {
     const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
     const planArg = str(args.values.plan);
@@ -61,7 +87,7 @@ Flags:
     const plan = planArg ? parsePlan([planArg]) : undefined;
     const key = worktreeKey();
     let reused = false;
-    updateRun(key, (existing) => {
+    const applied = change(ctx, args, key, (existing) => {
       const same = existing !== undefined && (existing.identifier === ref || existing.issueId === ref);
       if (existing && !same && !existing.local) {
         throw usage(`this worktree already has a run on ${existing.identifier}`, "finish it first: lin agent end --summary ...");
@@ -79,6 +105,7 @@ Flags:
       delete run.since;
       return run;
     });
+    if (!applied) return;
     const run = await push(ctx, key);
     report(ctx, run, reused ? { reused: true } : {});
   },
@@ -92,13 +119,14 @@ export const agentPlan: Command = {
     done: { type: "string", multiple: true },
     active: { type: "string" },
     note: { type: "string" },
+    ...DRY_RUN,
   },
   help: `Examples:
   lin agent plan "Reproduce" "Fix" "Add test"     replace the plan
   lin agent plan --done 1 --active 2               tick step 1, work on step 2
   lin agent plan --note "Root cause: stale token"  add a short note
 
-Steps are numbered from 1. Updates the run's comment in place.
+Steps are numbered from 1. Updates the run's comment in place (--dry-run: print it instead).
 Your plan wins over the automatic one from hooks and harness task lists.`,
   async run(ctx, args) {
     const done = (args.values.done as string[] | undefined) ?? [];
@@ -108,7 +136,7 @@ Your plan wins over the automatic one from hooks and harness task lists.`,
       throw usage("nothing to change", "pass steps, --done <n>, --active <n> or --note <text>");
     }
     const key = worktreeKey();
-    updateRun(key, (run) => {
+    const applied = change(ctx, args, key, (run) => {
       if (!run) throw noRun();
       if (args.positionals.length) {
         run.plan = parsePlan(args.positionals);
@@ -131,6 +159,7 @@ Your plan wins over the automatic one from hooks and harness task lists.`,
       delete run.since;
       return run;
     });
+    if (!applied) return;
     report(ctx, await push(ctx, key));
   },
 };
@@ -140,7 +169,7 @@ export const agentEnd: Command = {
   path: ["agent", "end"],
   noPositionals: true,
   summary: "Finish the run with a summary (or an error)",
-  options: { summary: { type: "string" }, error: { type: "string" }, pr: { type: "string" } },
+  options: { summary: { type: "string" }, error: { type: "string" }, pr: { type: "string" }, ...DRY_RUN },
   help: `Examples:
   lin agent end --summary "Fixed the redirect loop; added a regression test" --pr https://github.com/o/r/pull/42
   lin agent end --error "Could not reproduce on main"
@@ -149,6 +178,7 @@ Flags:
   --summary <md>|-   what was done (ticks every step)
   --error <text>     why the run stopped
   --pr <url>         link a pull request
+  --dry-run          print the final comment; change nothing
 
 Only end finishes a run: when the harness session closes, hooks mark it Paused instead.`,
   async run(ctx, args) {
@@ -157,17 +187,24 @@ Only end finishes a run: when the harness session closes, hooks mark it Paused i
     if (!summary === !error) throw usage("pass exactly one of --summary or --error");
     const pr = str(args.values.pr);
     const key = worktreeKey();
-    updateRun(key, (run) => {
-      if (!run) throw noRun();
-      if (pr) {
-        run.pr = pr;
-        advanceTo(run, PHASES.length - 1); // phase plan only: a PR means "Open PR"
-      }
-      if (summary) run.plan.forEach((s) => (s.done = true));
-      run.active = null;
-      return run;
-    });
     const final: Final = summary ? { kind: "done", summary } : { kind: "failed", error: error! };
+    const applied = change(
+      ctx,
+      args,
+      key,
+      (run) => {
+        if (!run) throw noRun();
+        if (pr) {
+          run.pr = pr;
+          advanceTo(run, PHASES.length - 1); // phase plan only: a PR means "Open PR"
+        }
+        if (summary) run.plan.forEach((s) => (s.done = true));
+        run.active = null;
+        return run;
+      },
+      final,
+    );
+    if (!applied) return;
     const run = await push(ctx, key, final);
     clearRun(key);
     markEnded(key, run);

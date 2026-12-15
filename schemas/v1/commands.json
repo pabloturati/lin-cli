@@ -34,6 +34,10 @@
       "summary": "Finish the run with a summary (or an error)",
       "flags": [
         {
+          "name": "dry-run",
+          "type": "boolean"
+        },
+        {
           "name": "error",
           "type": "string"
         },
@@ -65,6 +69,10 @@
           "multiple": true
         },
         {
+          "name": "dry-run",
+          "type": "boolean"
+        },
+        {
           "name": "note",
           "type": "string"
         }
@@ -81,6 +89,10 @@
         {
           "name": "agent",
           "type": "string"
+        },
+        {
+          "name": "dry-run",
+          "type": "boolean"
         },
         {
           "name": "plan",
