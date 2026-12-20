@@ -23,6 +23,8 @@ describe("the allowlist is short and explicit", () => {
         "issueSubscribe",
         "issueUpdate",
         "reactionCreate",
+        "projectUpdateCreate",
+        "initiativeUpdateCreate",
       ].sort(),
     );
   });
@@ -111,6 +113,48 @@ describe("argument checks (literal and variables)", () => {
     ]);
     expect(destructive('mutation { issueSubscribe(id: "i") { success } }').destructive).toEqual([]);
     expect(destructive('mutation { issueSubscribe(id: "i", userId: "u") { success } }').destructive).toEqual(["issueSubscribe"]);
+  });
+});
+
+describe("status updates: posting is allowed, editing and deleting are not", () => {
+  const post =
+    "mutation($p: String!, $b: String!) { projectUpdateCreate(input: {projectId: $p, body: $b, health: onTrack}) { success } }";
+
+  test("posting a project or initiative update is not destructive", () => {
+    const c = classify(post, undefined, { p: "project-id", b: "Status text" });
+    expect(c.destructive).toEqual([]);
+    expect(c.destructiveArgs).toEqual([]);
+    const whole = classify("mutation M($i: ProjectUpdateCreateInput!) { projectUpdateCreate(input: $i) { success } }", undefined, {
+      i: { id: "u", projectId: "p", body: "b", health: "atRisk" },
+    });
+    expect(whole.destructive).toEqual([]);
+    expect(classify('mutation { initiativeUpdateCreate(input: {initiativeId: "i", body: "b", health: offTrack}) { success } }').destructive).toEqual([]);
+  });
+
+  test("hiding the diff, or an unknown argument, is still caught", () => {
+    for (const f of ["projectUpdateCreate", "initiativeUpdateCreate"]) {
+      const target = f === "projectUpdateCreate" ? "projectId" : "initiativeId";
+      const c = classify(`mutation { ${f}(input: {${target}: "x", body: "b", isDiffHidden: true}) { success } }`);
+      expect(c.destructive).toEqual([f]);
+      expect(c.destructiveArgs).toEqual([`${f}: input.isDiffHidden`]);
+    }
+    const v = classify("mutation M($i: ProjectUpdateCreateInput!) { projectUpdateCreate(input: $i) { success } }", undefined, {
+      i: { projectId: "p", body: "b", isDiffHidden: false },
+    });
+    expect(v.destructiveArgs).toEqual(["projectUpdateCreate: input.isDiffHidden"]);
+    const u = classify("mutation M($i: ProjectUpdateCreateInput!) { projectUpdateCreate(input: $i) { success } }", undefined, {
+      i: { projectId: "p", body: "b", createAsUser: "Someone" },
+    });
+    expect(u.destructiveArgs).toEqual(["projectUpdateCreate: input.createAsUser (not on the reviewed list)"]);
+  });
+
+  test("editing, deleting and archiving updates stay destructive", () => {
+    for (const f of [
+      "projectUpdateUpdate", "projectUpdateDelete", "projectUpdateArchive", "initiativeUpdateUpdate", "initiativeUpdateArchive",
+    ]) {
+      expect(classify(`mutation { ${f}(id: "u", input: {body: "b"}) { success } }`).destructive).toEqual([f]);
+    }
+    expect(classify('mutation { projectUpdateDelete(id: "u") { success } }').destructive).toEqual(["projectUpdateDelete"]);
   });
 });
 
