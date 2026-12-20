@@ -80,6 +80,7 @@ in `scripts/gen-policy.ts`):
 | `commentCreate` | `createAsUser`, `displayIconUrl`, `createOnSyncedSlackThread` |
 | `issueSubscribe` | `userId`, `userEmail` (subscribing someone else) |
 | `attachmentLinkURL`, `attachmentLinkGitHubPR` | `createAsUser`, `displayIconUrl` |
+| `projectUpdateCreate`, `initiativeUpdateCreate` (post a status update) | `isDiffHidden` |
 | `issueAddLabel`, `issueRelationCreate`, `commentResolve`, `commentUnresolve`, `reactionCreate` | nothing |
 
 Arguments are checked in the literal document and in the variables that will be sent; an argument the review

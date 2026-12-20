@@ -107,6 +107,19 @@ export const ALLOW: Record<string, Review> = {
     ok: ["input", "input.id", "input.emoji", "input.commentId", "input.projectUpdateId", "input.initiativeUpdateId", "input.issueId"],
     destructive: {},
   },
+  // Status updates: posts a new update as the caller; editing, deleting and archiving updates stay guarded.
+  // Publishing refreshes the project's (or initiative's) health even when `health` is omitted, so `health` adds
+  // nothing to guard; the post can be edited or deleted afterwards.
+  projectUpdateCreate: {
+    why: "posts a status update on a project",
+    ok: ["input", "input.id", "input.body", "input.projectId", "input.health"],
+    destructive: { "input.isDiffHidden": "hides the progress changes Linear shows readers with the update" },
+  },
+  initiativeUpdateCreate: {
+    why: "posts a status update on an initiative",
+    ok: ["input", "input.id", "input.body", "input.initiativeId", "input.health"],
+    destructive: { "input.isDiffHidden": "hides the progress changes Linear shows readers with the update" },
+  },
   attachmentLinkURL: {
     why: "adds a link attachment",
     ok: ["id", "title", "skipLinkback", "url", "issueId"],
