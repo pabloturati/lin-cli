@@ -209,7 +209,6 @@
         "blocks",
         "blockedBy",
         "related",
-        "similar",
         "duplicateOf",
         "duplicatedBy"
       ],
@@ -251,7 +250,8 @@
             "$ref": "#/$defs/relatedIssue"
           }
         }
-      }
+      },
+      "description": "Five lists by default. similar is there only with --include-similar (issue view, issue list): Linear marks that type deprecated, and it never affects blocked."
     },
     "blocked": {
       "type": [
@@ -259,6 +259,10 @@
         "null"
       ],
       "description": "true if a blockedBy issue is still open; null if the relations could not be read in full."
+    },
+    "relationsIncludeArchived": {
+      "type": "boolean",
+      "description": "Printed whenever relations or blocked is. true only if lin asked Linear for archived relations in that read (--include-archived on issue view or issue list). With false, an archived blocker may be missing."
     },
     "url": {
       "type": "string"

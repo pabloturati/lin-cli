@@ -128,6 +128,11 @@ cut short silently:
   `incomplete_collection` warning. `blocked` is then `null`.
 - `incomplete` is printed whenever it is non-empty, even with `--fields`. **A program that schedules work
   from these fields should not act on an item that has `incomplete`, or whose `blocked` is `null`.**
+- Whenever an issue object prints `relations` or `blocked` it also prints `relationsIncludeArchived`
+  (`true` or `false`, even with `--fields`): whether lin asked Linear for archived relations in that read, in
+  the main request and in the follow-up pages. Treat `blocked: false` as "not blocked" only when `incomplete`
+  is absent. With `relationsIncludeArchived: false`, a blocker that is archived may be missing from the list
+  (see §7).
 
 **Bounded on purpose:** `comments` on `issue view` are the newest N (`--comments-limit`, default 20).
 `team KEY` lists at most 50 states, labels and members; `"incomplete": ["labels"]` (and so on, using the
@@ -142,10 +147,10 @@ complete.
 Field names follow Linear's API. Which keys appear depends on the command's default set and on
 `--fields a,b,c`, which selects keys and also makes Linear resolve only those (it is cheaper).
 
-**Default sets** (unchanged from contract 1, apart from `relations`, `delegate` and `blocked` on view):
+**Default sets** (unchanged from contract 1, apart from `relations`, `blocked`, `relationsIncludeArchived` and `delegate` on view):
 
 - `issue list`: `identifier id title state stateType priority priorityLabel assignee team labels estimate dueDate url branchName createdAt updatedAt`
-- `issue view`: the list set plus `project milestone cycle parent relations blocked delegate description`
+- `issue view`: the list set plus `project milestone cycle parent relations blocked relationsIncludeArchived delegate description`
 - `issue create`, `update`, `start`: the list set plus `project milestone cycle parent`
 
 **Opt-in fields** (only with `--fields`):
@@ -155,19 +160,18 @@ Field names follow Linear's API. Which keys appear depends on the command's defa
 | Stable ids (`--fields ids` selects all of them, plus `id`) | `teamId stateId assigneeId delegateId projectId milestoneId cycleId parentId labelIds creatorId` |
 | Delegation | `delegate` (display name or null), `delegateId` |
 | Identity and lifecycle | `number previousIdentifiers creator startedAt completedAt canceledAt archivedAt triagedAt` |
-| Scheduling | `blocked`, `relations` |
+| Scheduling | `blocked`, `relations` (each also prints `relationsIncludeArchived`, §5) |
 
 Ids are Linear's UUIDs. They stay the same when an issue moves team or a name changes; identifiers such as
 `ENG-12` and names do not. Readable values (`state`, `team`, `assignee`, …) stay alongside them.
 
-**`relations`** (contract 2 shape): six lists, each entry the other issue with its current state type.
+**`relations`** (contract 2 shape): five lists, each entry the other issue with its current state type.
 
 ```json
 "relations": {
   "blocks":       [{"relationId": "…", "issueId": "…", "identifier": "ENG-7", "stateType": "started"}],
   "blockedBy":    [{"relationId": "…", "issueId": "…", "identifier": "ENG-3", "stateType": "completed"}],
   "related":      [],
-  "similar":      [],
   "duplicateOf":  [],
   "duplicatedBy": []
 }
@@ -175,12 +179,23 @@ Ids are Linear's UUIDs. They stay the same when an issue moves team or a name ch
 
 `blockedBy` lists the issues that block this one. Linear stores "A blocked by B" as "B blocks A".
 
-`related` and `similar` are symmetric in use: an entry appears once even if Linear holds the relation in both
-directions. Linear's schema marks the `similar` type as deprecated, but it still exists, so lin lists it rather than
-hiding it. Neither type affects `blocked`.
+`related` is symmetric in use: an entry appears once even if Linear holds the relation in both directions.
+
+**`similar`.** Linear marks the `similar` relation type as deprecated. So `relations` has no `similar` key by
+default, and text output does not print it. With `--include-similar` (on `issue view` and `issue list`) the
+object gains `relations.similar`, with the same entry shape and the same once-only rule as `related`. Only
+entries of type `similar` are ever left out; a `blocks` relation is never dropped. `similar` never affects
+`blocked`, whether it is shown or not.
+
 **`blocked`**: `true` if at least one `blockedBy` issue is still open (its `stateType` is not `completed`,
 `canceled` or `duplicate`), `false` if none is, `null` if the relations could not be read in full. It describes the
 blockers only; it does not look at the issue's own state.
+
+Unknown or incomplete evidence is never "not blocked": a blocker whose state is missing (`stateType: "unknown"`) or
+has a state type lin does not know counts as open, and relations that were not read in full give `blocked: null`.
+
+**Provisional:** `duplicate` counts as closed here, and in `--state closed` (§7). Linear's semantics for
+`duplicate`-type states are not verified. If they differ, lin will be corrected in a later release.
 
 ## 7. Filters for scheduling (`issue list`)
 
@@ -189,13 +204,17 @@ blockers only; it does not look at the issue's own state.
 | `--blocked` / `--not-blocked` | `hasBlockedByRelations: {eq: true \| false}`. Linear counts a blocker only while both issues are open |
 | `--blocking` | `hasBlockingRelations: {eq: true}` |
 | `--delegate me\|none\|<agent>\|<uuid>` | `delegate` (the agent the issue is delegated to). `me` is the authenticated user (Linear's `isMe`) |
+| `--state closed` | State types `completed`, `canceled` and `duplicate`. **Provisional** for `duplicate`, as for `blocked` (§6): Linear's semantics for `duplicate`-type states are not verified, and lin will be corrected in a later release if they differ |
 | `--include-archived` | `includeArchived: true` on the list, and on the `relations` and `inverseRelations` of each issue, in the main request and in the follow-up pages (archived issues are left out otherwise) |
+| `--include-similar` | Adds `relations.similar` to each item that prints `relations` (§6) |
 
 The server-side filter and the `blocked` field can disagree for a short time, and on edge cases Linear
 does not document (an archived blocker, for example). A scheduler should use `--not-blocked` to narrow the
 list and then check `blocked == false` on the item it picks.
 
-**Archived issues and relations.** Without `includeArchived` on the relation connections, Linear may hide the relations of an archived issue, and `blocked` would read `false` for it. So `--include-archived` is passed to them too. Linear does not document exactly what `includeArchived` does on `relations` and `inverseRelations`: the schema says only "Includes archived resources alongside active ones". Treat `blocked` on an archived issue with care. `issue view` and the write commands do not set it.
+**Archived issues and relations.** Without `includeArchived` on the relation connections, Linear may hide the relations of an archived issue, and `blocked` would read `false` for it. So `--include-archived` is passed to them too, on `issue list` and on `issue view` (`lin issue view REF --include-archived`: the main request and the follow-up pages, as on the list). Linear does not document exactly what `includeArchived` does on `relations` and `inverseRelations`: the schema says only "Includes archived resources alongside active ones". This is not verified.
+
+Evidence: `relationsIncludeArchived` (§5) says whether lin asked for archived relations in that read. It is `true` only with `--include-archived` (on `issue view` or `issue list`) and `false` on `issue create`, `update` and `start`. It does not change `blocked` itself. **Rule for a scheduler:** treat `blocked: false` as "not blocked" only when `incomplete` is absent; and with `relationsIncludeArchived: false`, an archived blocker may be missing from the list. Read the issue again with `--include-archived` when that matters.
 
 `--blocked` and `--not-blocked` together are exit 2 (`usage`).
 

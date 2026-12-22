@@ -108,8 +108,8 @@ describe("schemas", () => {
 
   test("issue objects from the fake server validate; vocabulary matches fields.ts", async () => {
     const schema = load("issue.schema.json");
-    // The vocabulary of --fields, plus the keys a command adds on its own (comments, incomplete, checkout, relationsCreated).
-    expect(Object.keys(schema.properties).sort()).toEqual([...Object.keys(FIELDS), "checkout", "comments", "incomplete", "relationsCreated"].sort());
+    // The vocabulary of --fields, plus the keys a command adds on its own (comments, incomplete, checkout, relationsCreated, relationsIncludeArchived).
+    expect(Object.keys(schema.properties).sort()).toEqual([...Object.keys(FIELDS), "checkout", "comments", "incomplete", "relationsCreated", "relationsIncludeArchived"].sort());
     const validate = ajv.compile(schema);
     const validateList = ajv.compile(load("issue-list.schema.json"));
     const r = await lin(["issue", "list", "--assignee", "me", "--json"]);

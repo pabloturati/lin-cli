@@ -80,6 +80,7 @@ export const issueList: Command = {
     "not-blocked": { type: "boolean" },
     blocking: { type: "boolean" },
     "include-archived": { type: "boolean" },
+    "include-similar": { type: "boolean" },
     state: { type: "string" },
     team: { type: "string" },
     label: { type: "string", multiple: true },
@@ -110,7 +111,8 @@ Flags:
   --due-before / --due-after  YYYY-MM-DD, today, 7d, 2w (exclusive: the day itself is left out)
   --updated-since  24h, 7d, 2w, YYYY-MM-DD or ISO timestamp
   --search <text>  text + semantic search (Linear allows 30 per minute)
-  --include-archived  also archived issues
+  --include-archived  also archived issues, and archived relations (JSON: relationsIncludeArchived says so)
+  --include-similar   also relations.similar (a deprecated Linear type; never affects blocked)
   --limit 1-${MAX_LIMIT} (default 25)    --after <cursor> (pageInfo.endCursor)
   --json  {items, pageInfo}    --ndjson  one issue per line (more: has_next_page warning)
   --fields a,b,c  only these JSON fields (ids = every id)
@@ -124,7 +126,13 @@ export const issueView: Command = {
   id: "issue.view",
   path: ["issue", "view"],
   summary: "Show one issue: description, relations, project, cycle",
-  options: { ...FIELDS_OPTION, comments: { type: "boolean" }, "comments-limit": { type: "string" } },
+  options: {
+    ...FIELDS_OPTION,
+    comments: { type: "boolean" },
+    "comments-limit": { type: "string" },
+    "include-archived": { type: "boolean" },
+    "include-similar": { type: "boolean" },
+  },
   help: `Examples:
   lin issue view ENG-123
   lin issue view @branch                    the issue of the current git branch
@@ -134,6 +142,8 @@ export const issueView: Command = {
 Flags:
   --comments          include comments (newest 20)
   --comments-limit N  how many comments
+  --include-archived  ask Linear for archived relations too (JSON: relationsIncludeArchived says so)
+  --include-similar   also relations.similar (a deprecated Linear type; never affects blocked)
   --json              one JSON object
   --fields a,b,c      only these JSON fields (also: comments, ids)`,
   run: lazy(load.issue, (m) => m.runView),

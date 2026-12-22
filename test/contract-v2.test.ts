@@ -12,7 +12,7 @@ import { completeIssues } from "../src/collections.ts";
 import { ISSUE_FIELDS, type IssueNode } from "../src/api/queries.ts";
 import { jsonMode, warningLine } from "../src/context.ts";
 import { pick } from "../src/fields.ts";
-import { issueJson } from "../src/format.ts";
+import { blockedOf, issueJson, relationsOf } from "../src/format.ts";
 import { startMockLinear } from "./mock-linear.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
@@ -230,8 +230,8 @@ describe("the default sets did not change; opt-in fields appear only when asked"
     const d = issueDoc((await lin(["issue", "view", "ENG-1", "--json"])).stdout);
     expect(Object.keys(d)).toEqual([
       "identifier", "id", "title", "state", "stateType", "priority", "priorityLabel", "assignee", "delegate", "team", "labels",
-      "project", "milestone", "cycle", "estimate", "dueDate", "parent", "relations", "blocked", "url", "branchName", "createdAt",
-      "updatedAt", "description",
+      "project", "milestone", "cycle", "estimate", "dueDate", "parent", "relations", "blocked", "relationsIncludeArchived", "url",
+      "branchName", "createdAt", "updatedAt", "description",
     ]);
   });
 
@@ -324,7 +324,7 @@ describe("collections are complete (CONTRACT §5)", () => {
     expect(ofOp("IssueCollections")).toHaveLength(1);
     mock.requests.length = 0;
     const r = listDoc((await lin(["issue", "list", "--fields", "identifier,blocked", "--limit", "250"])).stdout);
-    expect(r.items.find((x: { identifier: string }) => x.identifier === t)).toEqual({ identifier: t, blocked: true });
+    expect(r.items.find((x: { identifier: string }) => x.identifier === t)).toEqual({ identifier: t, blocked: true, relationsIncludeArchived: false });
   });
 
   test("25 labels: 25 in labels and in labelIds", async () => {
@@ -378,18 +378,58 @@ describe("collections are complete (CONTRACT §5)", () => {
     expect(d.relations.duplicatedBy).toEqual([]);
   });
 
-  test("similar relations are listed, in both directions and without duplicates, and do not block", async () => {
+  test("similar is out of the default output, in JSON and in text; it never blocks", async () => {
+    const [a, b, c] = mock.seed("ENG", 3) as [string, string, string];
+    mock.addRelation("similar", a, b);
+    mock.addRelation("similar", c, a);
+    const json = issueDoc((await lin(["issue", "view", a, "--json"])).stdout);
+    expect(Object.keys(json.relations)).toEqual(["blocks", "blockedBy", "related", "duplicateOf", "duplicatedBy"]);
+    expect(json.blocked).toBe(false);
+    expect((await lin(["issue", "view", a])).stdout).not.toContain("similar");
+    const withFields = oneDocument((await lin(["issue", "view", a, "--fields", "relations"])).stdout);
+    expect(withFields.relations).not.toHaveProperty("similar");
+  });
+
+  test("--include-similar adds relations.similar: both directions, once each, and it still does not block", async () => {
     const [a, b, c, d2] = mock.seed("ENG", 4) as [string, string, string, string];
     mock.addRelation("similar", a, b);
     mock.addRelation("similar", c, a);
     mock.addRelation("similar", a, d2);
     mock.addRelation("similar", d2, a); // the same pair the other way round
-    const json = issueDoc((await lin(["issue", "view", a, "--json"])).stdout);
+    const json = issueDoc((await lin(["issue", "view", a, "--include-similar", "--json"])).stdout);
+    expect(Object.keys(json.relations)).toEqual(["blocks", "blockedBy", "related", "duplicateOf", "duplicatedBy", "similar"]);
     expect(json.relations.similar.map((x: { identifier: string }) => x.identifier).sort()).toEqual([b, c, d2].sort());
     expect(json.relations.related).toEqual([]);
     expect(json.relations.blockedBy).toEqual([]);
     expect(json.blocked).toBe(false);
-    expect((await lin(["issue", "view", a])).stdout).toMatch(new RegExp(`similar: .*${b} \\(unstarted\\)`));
+    expect((await lin(["issue", "view", a, "--include-similar"])).stdout).toMatch(new RegExp(`similar: .*${b} \\(unstarted\\)`));
+    // On a list too.
+    const list = listDoc((await lin(["issue", "list", "--include-similar", "--fields", "identifier,relations", "--limit", "250"])).stdout);
+    expect(list.items.find((x: { identifier: string }) => x.identifier === a).relations.similar).toHaveLength(3);
+    const plain = listDoc((await lin(["issue", "list", "--fields", "identifier,relations", "--limit", "250"])).stdout);
+    expect(plain.items.every((x: { relations: object }) => !("similar" in x.relations))).toBe(true);
+  });
+
+  test("leaving similar out drops only entries of type similar: a blocks relation is never lost, blocked is the same", async () => {
+    const [a, b, c, d2] = mock.seed("ENG", 4) as [string, string, string, string];
+    mock.addRelation("similar", b, a); // a similar entry from an open issue
+    mock.addRelation("blocks", c, a); // a real blocker, open
+    mock.addRelation("blocks", a, d2);
+    for (const flags of [[], ["--include-similar"]]) {
+      const json = issueDoc((await lin(["issue", "view", a, "--json", ...flags])).stdout);
+      expect(json.relations.blockedBy.map((x: { identifier: string }) => x.identifier)).toEqual([c]);
+      expect(json.relations.blocks.map((x: { identifier: string }) => x.identifier)).toEqual([d2]);
+      expect(json.blocked).toBe(true);
+    }
+    // Same through the unit functions, with a relation list that holds both types.
+    const node = {
+      identifier: "ENG-1",
+      relations: { nodes: [{ id: "r1", type: "similar", relatedIssue: { id: "i2", identifier: "ENG-2", state: { type: "started" } } }], pageInfo: { hasNextPage: false } },
+      inverseRelations: { nodes: [{ id: "r2", type: "blocks", issue: { id: "i3", identifier: "ENG-3", state: { type: "started" } } }], pageInfo: { hasNextPage: false } },
+    } as unknown as IssueNode;
+    expect(relationsOf(node)!.blockedBy.map((x) => x.identifier)).toEqual(["ENG-3"]);
+    expect(blockedOf(node)).toBe(true);
+    expect(relationsOf(node, { includeSimilar: true })!.similar!.map((x) => x.identifier)).toEqual(["ENG-2"]);
   });
 
   test("writes complete too: issue update prints all 30 relations when asked for them", async () => {
@@ -478,7 +518,7 @@ describe("the cap (unit)", () => {
     expect(n.incomplete).toEqual(["relations"]);
     expect(warnings).toEqual([{ code: "incomplete_collection", extra: { identifier: "ENG-1", collections: ["relations"] } }]);
     const json = pick(issueJson(n), ["identifier", "blocked"]);
-    expect(json).toEqual({ identifier: "ENG-1", blocked: null, incomplete: ["relations"] });
+    expect(json).toEqual({ identifier: "ENG-1", blocked: null, relationsIncludeArchived: false, incomplete: ["relations"] });
     // Even a complete-looking blocker list can't say "not blocked": every one here is open, but an unread one could not be.
     expect(issueJson(n).blocked).toBeNull();
   });
@@ -835,7 +875,7 @@ describe("completeness, end to end (the follow-up page stops early)", () => {
     const { t } = stopped();
     const r = await lin(["issue", "list", "--fields", "identifier,blocked", "--limit", "250"]);
     const row = listDoc(r.stdout).items.find((x: { identifier: string }) => x.identifier === t);
-    expect(row).toEqual({ identifier: t, blocked: null, incomplete: ["relations"] });
+    expect(row).toEqual({ identifier: t, blocked: null, relationsIncludeArchived: false, incomplete: ["relations"] });
     expect(incompleteWarning(r.stderr)).toHaveLength(1);
   });
 
@@ -843,7 +883,7 @@ describe("completeness, end to end (the follow-up page stops early)", () => {
     const { t } = stopped();
     const r = await lin(["issue", "list", "--ndjson", "--fields", "identifier,blocked", "--limit", "250"]);
     const rows = r.stdout.trimEnd().split("\n").map((x) => JSON.parse(x));
-    expect(rows.find((x: { identifier: string }) => x.identifier === t)).toEqual({ identifier: t, blocked: null, incomplete: ["relations"] });
+    expect(rows.find((x: { identifier: string }) => x.identifier === t)).toEqual({ identifier: t, blocked: null, relationsIncludeArchived: false, incomplete: ["relations"] });
     // Every other row is complete, and the stream has no envelope.
     expect(rows.filter((x: { incomplete?: unknown }) => x.incomplete !== undefined)).toHaveLength(1);
     expect(rows.every((x: { items?: unknown }) => x.items === undefined)).toBe(true);
@@ -904,7 +944,7 @@ describe("--include-archived reaches the relations", () => {
     mock.addBlockers(t, 1);
     const r = await lin(["issue", "list", "--include-archived", "--fields", "identifier,blocked", "--limit", "250"]);
     const row = listDoc(r.stdout).items.find((x: { identifier: string }) => x.identifier === t);
-    expect(row).toEqual({ identifier: t, blocked: true });
+    expect(row).toEqual({ identifier: t, blocked: true, relationsIncludeArchived: true });
     expect(ofOp("IssueList").at(-1)!.variables.includeArchived).toBe(true);
     // The document passes the variable to both relation connections.
     expect(ofOp("IssueList").at(-1)!.query).toMatch(/relations\(first: 25, includeArchived: \$includeArchived\)/);

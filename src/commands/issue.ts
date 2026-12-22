@@ -18,7 +18,7 @@ import { completeIssues, type Requester } from "../collections.ts";
 import { one, required, str, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage, type ExitCode } from "../errors.ts";
 import { pick, selectFields, type FieldSelection } from "../fields.ts";
-import { issueBlock, issueJson, issueLine } from "../format.ts";
+import { issueBlock, issueJson, issueLine, type ViewOptions } from "../format.ts";
 import type { IssueCreateInput, IssueFilter, IssueRelationCreateInput, IssueUpdateInput } from "../gql/graphql.ts";
 import { calendarDate, isUuid, priorities, priority, since, teamKeyOf } from "../refs.ts";
 import { ListNames } from "../list-names.ts";
@@ -44,18 +44,22 @@ function fieldsOf(ctx: Context, args: Parsed, extra: string[] = []): FieldSelect
 const complete = (ctx: Context, nodes: IssueNode[], soft = false, includeArchived = false) =>
   completeIssues(ctx.client as unknown as Requester, nodes, { warn: (c, m, e) => ctx.warn(c, m, e), soft, includeArchived });
 
-const issueOut = (issue: IssueNode, sel: { fields?: string[] }) => pick(issueJson(issue), sel.fields);
+/** What the output functions need: the fields, the mode, and what the read asked for (src/format.ts ViewOptions). */
+type OutSel = { json: boolean; fields?: string[] } & ViewOptions;
 
-function printIssue(ctx: Context, issue: IssueNode, sel: { json: boolean; fields?: string[] }) {
+const issueOut = (issue: IssueNode, sel: { fields?: string[] } & ViewOptions) =>
+  pick(issueJson(issue, { includeSimilar: sel.includeSimilar, includeArchived: sel.includeArchived }), sel.fields);
+
+function printIssue(ctx: Context, issue: IssueNode, sel: OutSel) {
   if (sel.json) ctx.out.json(issueOut(issue, sel));
-  else ctx.out.line(issueBlock(issue));
+  else ctx.out.line(issueBlock(issue, sel));
 }
 
 /**
  * What `issue update` prints, for one ref or many (review v1 L14): the list envelope in JSON, one compact
  * line per issue as text, the same shape whatever the number of refs. `issue view` has the block.
  */
-function printUpdated(ctx: Context, issues: IssueNode[], sel: { json: boolean; fields?: string[] }, extra: Record<string, unknown> = {}) {
+function printUpdated(ctx: Context, issues: IssueNode[], sel: OutSel, extra: Record<string, unknown> = {}) {
   if (sel.json) ctx.out.list(issues.map((i) => issueOut(i, sel)), undefined, extra);
   else for (const i of issues) ctx.out.line(issueLine(i));
 }
@@ -65,7 +69,8 @@ function printUpdated(ctx: Context, issues: IssueNode[], sel: { json: boolean; f
 
 /** `lin issue list`: flags and help are in src/commands/index.ts (issueList). */
 export async function runList(ctx: Context, args: Parsed): Promise<void> {
-  const sel = fieldsOf(ctx, args);
+  const base = fieldsOf(ctx, args);
+  const sel = { ...base, includeSimilar: Boolean(args.values["include-similar"]), includeArchived: Boolean(args.values["include-archived"]) };
   const v = (k: string) => str(args.values[k]);
   const filter: IssueFilter = {};
   const and: IssueFilter[] = [];
@@ -211,17 +216,26 @@ function cycleFilter(raw: string, team: string | undefined): IssueFilter["cycle"
 
 /** `lin issue view`: flags and help are in src/commands/index.ts (issueView). */
 export async function runView(ctx: Context, args: Parsed): Promise<void> {
-  const sel = fieldsOf(ctx, args, ["comments"]);
+  const base = fieldsOf(ctx, args, ["comments"]);
+  const includeArchived = Boolean(args.values["include-archived"]);
+  const sel = { ...base, includeSimilar: Boolean(args.values["include-similar"]), includeArchived };
   const id = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
   const limit = Number(str(args.values["comments-limit"]) ?? 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw usage(`--comments-limit must be 1-${MAX_LIMIT}`);
   let fields = sel.fields;
   const withComments = Boolean(args.values.comments || args.values["comments-limit"] || fields?.includes("comments"));
   if (withComments && fields && !fields.includes("comments")) fields = [...fields, "comments"];
-  const data = await ctx.client.request(ISSUE_VIEW, { id, withComments, commentsFirst: limit, ...sel.vars });
+  // Like `issue list --include-archived`: Linear gets it on the main request and on every follow-up page.
+  const data = await ctx.client.request(ISSUE_VIEW, {
+    id,
+    withComments,
+    commentsFirst: limit,
+    ...(includeArchived ? { includeArchived: true } : {}),
+    ...sel.vars,
+  });
   if (!data.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${id}`);
-  await complete(ctx, [data.issue]);
-  printIssue(ctx, data.issue, { json: sel.json, fields });
+  await complete(ctx, [data.issue], false, includeArchived);
+  printIssue(ctx, data.issue, { ...sel, fields });
 }
 
 // ---------------------------------------------------------------------------------------------------------

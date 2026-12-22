@@ -365,6 +365,10 @@
           "type": "boolean"
         },
         {
+          "name": "include-similar",
+          "type": "boolean"
+        },
+        {
           "name": "label",
           "type": "string",
           "multiple": true
@@ -552,6 +556,14 @@
         {
           "name": "fields",
           "type": "string"
+        },
+        {
+          "name": "include-archived",
+          "type": "boolean"
+        },
+        {
+          "name": "include-similar",
+          "type": "boolean"
         }
       ]
     },

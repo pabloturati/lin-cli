@@ -91,9 +91,13 @@ export function selectFields(raw: string | undefined, extra: string[] = []): Fie
 /**
  * Keeps only the asked fields, in the asked order (without `--fields`: the default set, so no opt-in
  * keys). `incomplete` is added whenever it is non-empty: a caller must always see it (CONTRACT §5).
+ * `relationsIncludeArchived` is added whenever `relations` or `blocked` is printed: it says what they were read with.
  */
 export function pick(obj: Record<string, unknown>, fields: string[] | undefined): Record<string, unknown> {
   const incomplete = Array.isArray(obj.incomplete) && obj.incomplete.length ? { incomplete: obj.incomplete } : {};
   if (!fields) return { ...Object.fromEntries(Object.entries(obj).filter(([k]) => !OPT_IN.has(k) && k !== "incomplete")), ...incomplete };
-  return { ...Object.fromEntries(fields.map((f) => [f, obj[f] ?? null])), ...incomplete };
+  const evidence = (fields.includes("relations") || fields.includes("blocked")) && typeof obj.relationsIncludeArchived === "boolean"
+    ? { relationsIncludeArchived: obj.relationsIncludeArchived }
+    : {};
+  return { ...Object.fromEntries(fields.map((f) => [f, obj[f] ?? null])), ...evidence, ...incomplete };
 }

@@ -164,7 +164,8 @@ describe("--fields", () => {
 
   test("view --fields relations,comments", async () => {
     const r = await lin(["issue", "view", "ENG-1", "--fields", "relations,comments"]);
-    expect(Object.keys(JSON.parse(r.stdout))).toEqual(["relations", "comments"]);
+    // relationsIncludeArchived rides with relations (CONTRACT §5).
+    expect(Object.keys(JSON.parse(r.stdout))).toEqual(["relations", "comments", "relationsIncludeArchived"]);
     expect(last().variables).toMatchObject({ withRelations: true, withComments: true, withDescription: false });
   });
 });
@@ -190,14 +191,16 @@ describe("issue view", () => {
         blocks: [{ relationId: expect.any(String), issueId: mock.issue("ENG-3")!.id, identifier: "ENG-3", stateType: "completed" }],
         blockedBy: [{ relationId: expect.any(String), issueId: mock.issue("ENG-1")!.id, identifier: "ENG-1", stateType: "started" }],
         related: [{ relationId: expect.any(String), issueId: mock.issue("OPS-4")!.id, identifier: "OPS-4", stateType: "unstarted" }],
-        similar: [],
         duplicateOf: [],
         duplicatedBy: [],
       },
       // ENG-1 is still open, so it blocks ENG-2.
       blocked: true,
+      relationsIncludeArchived: false,
       delegate: null,
     });
+    // The deprecated `similar` type is not in the default output.
+    expect(JSON.parse(r.stdout).relations).not.toHaveProperty("similar");
     const text = await lin(["issue", "view", "ENG-2"]);
     expect(text.stdout).toContain("project: Mobile App   milestone: GA   cycle: 7 (Sprint 7)   estimate: 3   due: 2027-02-01");
     expect(text.stdout).toContain("blocks: ENG-3 (completed)   blocked by: ENG-1 (started)   related: OPS-4 (unstarted)");

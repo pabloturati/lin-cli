@@ -14,18 +14,29 @@ export interface Relations {
   blocks: RelatedIssue[];
   blockedBy: RelatedIssue[];
   related: RelatedIssue[];
-  similar: RelatedIssue[];
   duplicateOf: RelatedIssue[];
   duplicatedBy: RelatedIssue[];
+  /** Only with `--include-similar`: Linear marks the type deprecated (CONTRACT §6). It never affects `blocked`. */
+  similar?: RelatedIssue[];
+}
+
+/** What a read asked for, beyond the fields: it decides which relation lists and evidence keys are printed. */
+export interface ViewOptions {
+  /** `--include-similar` (issue view, issue list). */
+  includeSimilar?: boolean;
+  /** `--include-archived`: lin asked Linear for archived relations in this read (main request and follow-ups). */
+  includeArchived?: boolean;
 }
 
 /**
  * Both directions, from Linear's two lists: `relations` (this issue is the source) and `inverseRelations`
  * (this issue is the target). There is no blocked-by type: "A blocked by B" is B --blocks--> A.
  */
-export function relationsOf(i: IssueNode): Relations | undefined {
+export function relationsOf(i: IssueNode, opts: ViewOptions = {}): Relations | undefined {
   if (!i.relations && !i.inverseRelations) return undefined;
-  const r: Relations = { blocks: [], blockedBy: [], related: [], similar: [], duplicateOf: [], duplicatedBy: [] };
+  const r: Relations = { blocks: [], blockedBy: [], related: [], duplicateOf: [], duplicatedBy: [] };
+  // Only entries of the type `similar` are ever left out, and only when it was not asked for.
+  const similar: RelatedIssue[] | undefined = opts.includeSimilar ? (r.similar = []) : undefined;
   const entry = (relationId: string, o: { id: string; identifier: string; state?: { type: string } | null }): RelatedIssue => ({
     relationId,
     issueId: o.id,
@@ -36,20 +47,24 @@ export function relationsOf(i: IssueNode): Relations | undefined {
     const e = entry(n.id, n.relatedIssue);
     if (n.type === "blocks") r.blocks.push(e);
     else if (n.type === "related") r.related.push(e);
-    else if (n.type === "similar") r.similar.push(e);
+    else if (n.type === "similar") similar?.push(e);
     else if (n.type === "duplicate") r.duplicateOf.push(e);
   }
   for (const n of i.inverseRelations?.nodes ?? []) {
     const e = entry(n.id, n.issue);
     if (n.type === "blocks") r.blockedBy.push(e);
     else if (n.type === "related" && !r.related.some((x) => x.issueId === e.issueId)) r.related.push(e);
-    else if (n.type === "similar" && !r.similar.some((x) => x.issueId === e.issueId)) r.similar.push(e);
+    else if (n.type === "similar" && similar && !similar.some((x) => x.issueId === e.issueId)) similar.push(e);
     else if (n.type === "duplicate") r.duplicatedBy.push(e);
   }
   return r;
 }
 
-/** A blocker that is completed, canceled or a duplicate no longer blocks. */
+/**
+ * A blocker that is completed, canceled or a duplicate no longer blocks. PROVISIONAL for `duplicate`: Linear's
+ * semantics for duplicate-type states are not verified (CONTRACT §6). Anything else, including a missing state
+ * ("unknown") and a type lin does not know, counts as open: unknown evidence is never "not blocked".
+ */
 const CLOSED_TYPES = new Set(["completed", "canceled", "duplicate"]);
 export const isOpen = (stateType: string) => !CLOSED_TYPES.has(stateType);
 
@@ -74,7 +89,7 @@ export function issueLine(i: IssueNode): string {
     .join("  ");
 }
 
-export function issueBlock(i: IssueNode): string {
+export function issueBlock(i: IssueNode, opts: ViewOptions = {}): string {
   const parts = (xs: (string | false | undefined | null)[]) => xs.filter(Boolean).join("   ");
   const lines = [
     `${i.identifier}  ${i.title}`,
@@ -97,7 +112,7 @@ export function issueBlock(i: IssueNode): string {
       i.dueDate && `due: ${i.dueDate}`,
     ]),
   ];
-  const r = relationsOf(i);
+  const r = relationsOf(i, opts);
   if (r) {
     const names = (xs: RelatedIssue[]) => xs.map((x) => `${x.identifier} (${x.stateType})`).join(", ");
     lines.push(
@@ -105,7 +120,7 @@ export function issueBlock(i: IssueNode): string {
         r.blocks.length > 0 && `blocks: ${names(r.blocks)}`,
         r.blockedBy.length > 0 && `blocked by: ${names(r.blockedBy)}`,
         r.related.length > 0 && `related: ${names(r.related)}`,
-        r.similar.length > 0 && `similar: ${names(r.similar)}`,
+        (r.similar?.length ?? 0) > 0 && `similar: ${names(r.similar!)}`,
         r.duplicateOf.length > 0 && `duplicate of: ${names(r.duplicateOf)}`,
         r.duplicatedBy.length > 0 && `duplicated by: ${names(r.duplicatedBy)}`,
       ]),
@@ -128,7 +143,7 @@ export function issueBlock(i: IssueNode): string {
  * built from what was fetched is here, opt-in ones included; `pick` (src/fields.ts) then keeps the default
  * set or the asked fields, so the default output of each command stays the same.
  */
-export function issueJson(i: IssueNode): Record<string, unknown> {
+export function issueJson(i: IssueNode, opts: ViewOptions = {}): Record<string, unknown> {
   const o: Record<string, unknown> = { identifier: i.identifier, id: i.id, title: i.title };
   o.number = i.number;
   o.previousIdentifiers = i.previousIdentifiers;
@@ -175,10 +190,12 @@ export function issueJson(i: IssueNode): Record<string, unknown> {
     o.parent = i.parent?.identifier ?? null;
     o.parentId = i.parent?.id ?? null;
   }
-  const r = relationsOf(i);
+  const r = relationsOf(i, opts);
   if (r) {
     o.relations = r;
     o.blocked = blockedOf(i);
+    // Evidence for `blocked` and `relations` (CONTRACT §5): whether lin asked Linear for archived relations in this read.
+    o.relationsIncludeArchived = opts.includeArchived === true;
   }
   o.url = i.url;
   o.branchName = i.branchName;
