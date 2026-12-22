@@ -198,6 +198,8 @@ or set `LIN_OAUTH_CLIENT_ID` at run time; without one, use an API key. See [docs
 | [docs/USAGE.md](docs/USAGE.md) | Every command, name rules, retries, exit codes, agent hooks, trace, JSON schemas |
 | [docs/CONTRACT.md](docs/CONTRACT.md) | The JSON contract for programs that call `lin`: envelopes, stderr lines, errors, pagination, ids |
 | [docs/MIGRATING-TO-CONTRACT-2.md](docs/MIGRATING-TO-CONTRACT-2.md) | What changed for callers in 0.3.0, before and after |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release from 0.3.0 on |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What is planned after 0.3.0, and what is not yet checked against Linear |
 | [docs/AUTH.md](docs/AUTH.md) | Logging in, tokens, logout, the OAuth app, keychain and safety, the `lin api` guard |
 | [docs/CONFIG.md](docs/CONFIG.md) | Where `lin` keeps things: keychain, state, cache, installed skills, env vars |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Design and publishing decisions |

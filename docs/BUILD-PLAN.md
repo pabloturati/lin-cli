@@ -28,6 +28,8 @@ Native agent sessions (mode A) stay out until there is a registered agent app an
 
 Commit hashes were rewritten on 2026-12-15 (see P2); the ones above are the current ones, found by commit subject.
 
+What comes after 0.3.0 is in [ROADMAP.md](ROADMAP.md).
+
 ## Post-v1 (2026-12-15)
 
 | # | Milestone | Status |

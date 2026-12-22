@@ -1,0 +1,46 @@
+# Changelog
+
+Versions follow the JSON contract number (see [docs/CONTRACT.md](docs/CONTRACT.md)): a new contract number means
+breaking changes for programs that read `--json`. Text output is for people and may change in any release. What is
+planned next is in [docs/ROADMAP.md](docs/ROADMAP.md). Releases before 0.3.0 have their notes on the GitHub releases
+page only.
+
+## 0.3.0: JSON contract 2
+
+**`--json` lists now return `{items, pageInfo}`; use `--ndjson` for the old stream.** Programs that read `--json`
+must change. Step by step: [docs/MIGRATING-TO-CONTRACT-2.md](docs/MIGRATING-TO-CONTRACT-2.md). Tests run against a
+fake Linear server; the open questions about Linear's own behaviour are listed in the roadmap.
+
+### Breaking changes
+
+1. Every `--json` command prints one JSON document. Lists are `{items, pageInfo}`; `issue list --ndjson` streams.
+2. In JSON mode stderr is JSON lines only: `{"warning": …}` and at most one `{"error": …}`, last.
+3. `issue update --json` is always a list envelope, for one ref or many; exit 8 has one shape on every path.
+4. `team --json` is an envelope; teams, labels and members carry ids; a list cut short says so.
+5. `relations` entries are objects with the relation id, the other issue's id and identifier, and its state type;
+   `duplicateOf` is an array.
+6. `relationsCreated` has ids and is always printed when relation flags ran.
+7. `skill install` and `skill uninstall` print one envelope; a refusal is only in the error.
+8. `--version --json` has `contract: 2`; new command `lin contract`.
+9. Schemas moved to `schemas/v2/`, with new schemas for lists, teams, warnings and the contract.
+10. `--delegate NAME` matches agents (app users) only and fails closed on any doubt; a UUID is sent as given.
+11. `--state closed` and `blocked` treat `duplicate`-type states as closed (provisional, not yet checked against
+    Linear).
+
+### Added
+
+- `issue list --blocked`, `--not-blocked`, `--blocking`, `--delegate`, `--include-archived`.
+- `issue view --include-archived`, and `relationsIncludeArchived` on issues that print relations or `blocked`.
+- `--include-similar` on `issue view` and `issue list` (Linear's deprecated `similar` relations stay out by default).
+- `blocked`: `true` if an open issue blocks this one, `null` when the relations could not be read in full. A blocker
+  with no state or an unknown state type counts as open.
+- Stable ids, creator and timestamps on issues, opt-in with `--fields`.
+- Labels and relations are read in full (up to 2,000 per collection); an item that could not be has `incomplete`.
+- `issue comment --body-file PATH` and `issue create|update --description-file PATH` (`-` is stdin), so the text
+  does not appear in the process list.
+- Exit 8 (partly applied) prints what landed on stdout and one `{step, status}` per step in `error.results`; nothing
+  is ever reported as undone.
+
+### Not measured
+
+The benchmark figures in the README are from 0.2.0 and are labelled so. Contract 2 has not been benchmarked.
