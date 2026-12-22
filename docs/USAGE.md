@@ -130,7 +130,7 @@ stdin, and refuses a terminal or empty input (exit 2).
 | 5 | rate-limited (`retry_after_s` when Linear sent it) |
 | 6 | rejected by Linear (`stale_reference` when a cached id is rejected twice) |
 | 7 | network or transient: timeout, 5xx, lin's state lock held by another lin. Retryable unless a write may have landed |
-| 8 | partly applied: `partial_failure` with per-group `results`; or, for example, logged out here but Linear did not confirm the revoke. A several-ref `issue update` also prints the issues that did change (`--json`: the list envelope) |
+| 8 | partly applied: `partial_failure` with one `results` entry per step (`ok`, `failed`, `not_applied` or `unknown`); or logged out here but Linear did not confirm the revoke. stdout still has the normal output for what landed. Nothing is undone: an issue that `issue start --checkout` started stays started when the checkout fails ([CONTRACT.md](CONTRACT.md) §4.1) |
 
 Linear applies a request with several mutations all or nothing when one of them is invalid (checked live, D4), so
 `partial_failure` is rare: it means Linear accepted one group and answered `success: false` for another. With

@@ -107,7 +107,7 @@
         },
         "results": {
           "type": "array",
-          "description": "Exit 8 (and install_refused): what landed or was refused, per step or file."
+          "description": "Exit 8: one {step, status, ...} per step in request order; status is ok, failed, not_applied or unknown (docs/CONTRACT.md \u00a74.1). install_refused: the refused files."
         },
         "missing": {
           "type": "array",

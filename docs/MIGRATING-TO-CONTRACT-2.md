@@ -72,8 +72,8 @@ Before: one ref printed one object; several refs printed one object per line; a 
 `{"relationsCreated": […]}`.
 
 After: always `{"items": [...], "pageInfo": …}`, for one ref or many. A relations-only update has `"items": []`.
-When some of several refs failed (exit 8), the envelope of the issues that did change is still printed on
-stdout before the error.
+On exit 8 (partly applied) the envelope of what landed is still printed on stdout before the error, for one
+ref or many; see the exit 8 section below.
 
 ```console
 $ lin issue update ENG-1 --state "In Progress" --json
@@ -114,13 +114,15 @@ Before: `relations` held identifiers; `duplicateOf` was one identifier or `null`
 ```
 
 After: every entry is an object with the relation id, the other issue's id and identifier, and its current state
-type. All six are arrays (`similar` is new in contract 2: contract 1 dropped Linear's `similar` relations silently).
+type. All five are arrays. Linear's deprecated `similar` relations are left out, as in contract 1; `--include-similar`
+(`issue view`, `issue list`) adds a sixth array, `similar`. It never changes `blocked`. An issue object that prints
+`relations` or `blocked` also prints `relationsIncludeArchived` (whether archived related issues were asked for).
 
 ```json
 "relations": {
   "blocks": [{"relationId":"…","issueId":"…","identifier":"ENG-7","stateType":"started"}],
   "blockedBy": [{"relationId":"…","issueId":"…","identifier":"ENG-3","stateType":"completed"}],
-  "related": [], "similar": [], "duplicateOf": [], "duplicatedBy": []
+  "related": [], "duplicateOf": [], "duplicatedBy": []
 }
 ```
 
@@ -168,6 +170,25 @@ any of them, so a program need not carry copies.
 `lin contract` (text), `lin contract --json` (`{contract, version, schemas, globalFlags, commands}`), and
 `lin contract --schema NAME` (one schema). Not a break, but a caller should use it instead of hard-coding.
 
+### 12. Exit 8 has one shape on every path
+
+Before: `results` differed by command (per team for a several-ref update, internal step names for a write with
+relations, `{step, status}` for `issue start --checkout`), and only a several-ref update printed what landed.
+
+After: for `issue update` (one ref or many), `issue create` with relations and `issue start --checkout`, stdout holds
+the normal output with only what landed, and `error.results` has one `{step, status, ...}` per step: `status` is
+`ok`, `failed`, `not_applied` or `unknown`. Nothing is undone; a started issue stays started when the checkout fails.
+When nothing landed, stdout is empty and the exit is the failing step's own. [CONTRACT.md](CONTRACT.md) §4.1.
+
+Change: on exit 8, read stdout for what landed, and redo only the `failed` steps; read the issue first for an
+`unknown` one.
+
+### 13. `--delegate NAME` fails closed
+
+A name matches app users (agents) only. Two exact matches, or several prefix matches, are exit 2 `ambiguous` with
+`candidates`; a person's name is `unknown_user`. If lin could not load the whole agent list, any name is refused as
+ambiguous. A UUID is sent as given. Change: pass the agent's UUID when you have it.
+
 ## Additions (no change needed)
 
 These keep the contract number. Existing keys keep their names, types and meaning, except as listed above.
@@ -182,6 +203,12 @@ These keep the contract number. Existing keys keep their names, types and meanin
 - **`blocked`:** `true` if an open issue still blocks this one (a blocker that is completed, canceled or a duplicate does not), `false` if not, `null` if the relations could not be
   read in full. In the `issue view` default set; opt-in elsewhere (`--fields blocked`).
 - **Filters:** `issue list --blocked`, `--not-blocked` (together: exit 2), `--blocking`, `--include-archived`.
+- **Archived:** `issue view --include-archived` asks for archived issues in its relations too; `relationsIncludeArchived`
+  says which kind of read it was. A blocker with no state, or a state type lin does not know, counts as open.
+- **Duplicates are closed (provisional):** `--state closed` and `blocked` treat `duplicate`-type states like completed
+  and canceled. This is not yet checked against Linear and may be corrected in a minor release.
+- **Text from stdin or a file:** `issue comment --body-file PATH`, `issue create|update --description-file PATH`
+  (`-` is stdin). Use them so the text is not in the process list. With `--body` (or `--description`): exit 2.
 - **Completeness:** labels and relations are no longer cut at the first page. lin reads the rest (up to 2,000 per
   collection). If it cannot, the item has `"incomplete": ["relations"]`, `blocked` is `null`, and an
   `incomplete_collection` warning is written. **A program that schedules work should not act on an item with
@@ -199,4 +226,5 @@ These keep the contract number. Existing keys keep their names, types and meanin
 4. stderr: parse each line as JSON; `warning` lines are advice, an `error` line (last) is the failure.
 5. `relations`, `relationsCreated`, `team KEY` labels and members: read the new object shapes.
 6. Never act on an item with `incomplete` or `blocked: null`.
-7. `skill install --json`: success is an envelope; a refusal is exit 2 with `error.results` and empty stdout.
+7. Exit 8: what landed is on stdout; redo only `failed` steps from `error.results`.
+8. `skill install --json`: success is an envelope; a refusal is exit 2 with `error.results` and empty stdout.

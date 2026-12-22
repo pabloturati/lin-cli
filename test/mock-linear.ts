@@ -322,6 +322,8 @@ export function startMockLinear() {
   const moreTeams: { id: string; key: string; name: string }[] = [];
   /** Issue ids whose batch returns `success: false` (Linear's only partial outcome). */
   const softFail = new Set<string>();
+  /** Issue ids: a relation to or from one of them comes back `success: false` (exit 8 tests). */
+  const relationSoftFail = new Set<string>();
   /** Set to make the next searchIssues answer 429. */
   const flags = { searchRateLimited: false, agentsTruncated: false };
   /** More agents (app users) than the built-in one: tests add them to make names ambiguous. */
@@ -484,6 +486,11 @@ export function startMockLinear() {
       const a = must(input.issueId);
       const b = must(input.relatedIssueId);
       if (a.id === b.id) throw new Error("Argument Validation Error");
+      // The schema's issueRelation is non-null, so a refused one still names the pair; nothing is stored.
+      if (relationSoftFail.has(a.id) || relationSoftFail.has(b.id)) {
+        const pair = { id: input.id ?? crypto.randomUUID(), type: input.type, issue: { id: a.id, identifier: a.identifier }, relatedIssue: { id: b.id, identifier: b.identifier } };
+        return { success: false, lastSyncId: 1, issueRelation: pair };
+      }
       const r = { id: input.id ?? crypto.randomUUID(), type: input.type, issueId: a.id, relatedIssueId: b.id };
       relations = relations.filter((x) => !(x.issueId === a.id && x.relatedIssueId === b.id));
       relations.push(r);
@@ -837,6 +844,7 @@ export function startMockLinear() {
     oauth,
     comments,
     softFail,
+    relationSoftFail,
     flags,
     /** Adds an agent (an app user); returns it. `flags.agentsTruncated` makes the agent list say there are more. */
     addAgent: (displayName: string, name = displayName, email = `${displayName.toLowerCase().replace(/\W+/g, "-")}@example.com`): User => {

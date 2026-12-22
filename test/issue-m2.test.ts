@@ -385,8 +385,8 @@ describe("multi-ref update", () => {
     const e = errorOf(r.stderr);
     expect(e.code).toBe("partial_failure");
     expect(e.results).toEqual([
-      { team: "ENG", issues: ["ENG-1"], status: "ok" },
-      { team: "OPS", issues: ["OPS-4"], status: "failed", error: "Linear did not accept the change" },
+      { step: "batch_update", team: "ENG", issues: ["ENG-1"], status: "ok" },
+      { step: "batch_update", team: "OPS", issues: ["OPS-4"], status: "failed", error: "Linear did not accept the change" },
     ]);
     // What landed is printed in the list envelope before the error.
     expect(JSON.parse(r.stdout).items.map((x: { identifier: string }) => x.identifier)).toEqual(["ENG-1"]);

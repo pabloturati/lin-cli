@@ -57,7 +57,7 @@ lin open ENG-123 [--web|--print]           # app or browser; with no TTY it prin
 | 5 | rate-limited | Back off, then retry. Text search is limited to 30 per minute. |
 | 6 | rejected by Linear | Read the message and change the request. On `stale_reference`, rerun with `--fresh`. |
 | 7 | network or transient | Retry with backoff. For a create or comment, rerun with the `--id` from the error's hint so nothing posts twice. |
-| 8 | partly applied | Some changes landed. Read the per-group `results` (with `--json`) and redo only what failed. |
+| 8 | partly applied | Some changes landed and stay applied. stdout shows what landed; `results` (with `--json`) has one entry per step. Redo only what is `failed`; read the issue before redoing an `unknown` one. |
 
 With `--json`, stderr carries only JSON lines: warnings as `{"warning":{"code","message",...}}` and, on failure, one `{"error":{"code","exit","message","hint","retryable",...}}`. The contract: `lin contract --json`.
 

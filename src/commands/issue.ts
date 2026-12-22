@@ -436,7 +436,8 @@ function accepted(p: { success: boolean; issue?: IssueNode | null }): IssueNode 
 
 /**
  * An issue write plus its relations in one request (the composer aliases them). Linear applies all of it
- * or none; a `success: false` payload next to a successful one is reported as exit 8.
+ * or none; a `success: false` payload next to a successful one is exit 8 (CONTRACT §4.1): the normal
+ * output with only what landed, then the error with one result per step.
  */
 async function writeWithRelations(
   ctx: Context,
@@ -446,6 +447,7 @@ async function writeWithRelations(
   relations: IssueRelationCreateInput[],
   name: string,
   kind: "create" | "update",
+  ref: string,
   opts: RequestOptions = {},
 ) {
   const c = new Composer(name);
@@ -453,23 +455,48 @@ async function writeWithRelations(
   relations.forEach((r, i) => c.relation(`r${i}`, r));
   if (args.values["dry-run"]) return dryRun(ctx, name, c.build(sel.vars).variables);
   const { data, results } = await runComposed(ctx.client, c, sel.vars, opts);
-  const created = relations.map((_, i) => data?.[`r${i}`] as RelationPayload | undefined);
-  if (!results.every((r) => r.status === "ok")) throw failure(results, results);
-  const issue = issueStep ? accepted(data!.issue as IssuePayload) : undefined;
+  const okAlias = new Set(results.filter((r) => r.status === "ok").map((r) => r.alias));
+  const allOk = okAlias.size === results.length;
+  // Nothing landed: the failing step's own error and an empty stdout.
+  if (!okAlias.size) throw failure(results, stepResults(results, ref, relations));
+  // Only what landed is printed.
+  const created = relations.flatMap((_, i) => (okAlias.has(`r${i}`) ? [data?.[`r${i}`] as RelationPayload] : []));
+  const issue = issueStep && okAlias.has("issue") ? accepted(data!.issue as IssuePayload) : undefined;
   if (issue) await complete(ctx, [issue], true);
   if (sel.json) {
     const rel = created.map(relationJson);
     // `issue update` is a list (a relations-only update has no issue to show); `issue create` is one object.
     if (kind === "update") printUpdated(ctx, issue ? [issue] : [], sel, { relationsCreated: rel });
-    else ctx.out.json({ ...issueOut(issue!, sel), relationsCreated: rel });
-    return;
+    else if (issue) ctx.out.json({ ...issueOut(issue, sel), relationsCreated: rel });
+  } else {
+    if (issue) {
+      if (kind === "update") printUpdated(ctx, [issue], sel);
+      else printIssue(ctx, issue, sel);
+    }
+    for (const r of created) ctx.out.line(relationText(r));
   }
-  if (issue) {
-    if (kind === "update") printUpdated(ctx, [issue], sel);
-    else printIssue(ctx, issue, sel);
-  }
-  for (const r of created) ctx.out.line(relationText(r!));
+  if (!allOk) throw failure(results, stepResults(results, ref, relations));
 }
+
+/** One entry per step of a write with relations, in request order (CONTRACT §4.1). */
+function stepResults(results: StepResult[], ref: string, relations: IssueRelationCreateInput[]) {
+  return results.map((r) => {
+    const base =
+      r.kind === "relation"
+        ? (() => {
+            const input = relations[Number(r.alias.slice(1))]!;
+            return { step: "relation_create", type: input.type, issue: input.issueId, relatedIssue: input.relatedIssueId };
+          })()
+        : { step: r.kind === "create" ? "issue_create" : "issue_update", issue: ref };
+    return { ...base, ...stepOutcome(r) };
+  });
+}
+
+const stepOutcome = (r: StepResult) => ({
+  status: r.status,
+  ...(r.error !== undefined ? { error: r.error } : {}),
+  ...(r.error_code !== undefined ? { error_code: r.error_code } : {}),
+});
 
 const relationJson = (r: RelationPayload | undefined) =>
   r?.issueRelation
@@ -486,24 +513,42 @@ const relationText = (r: RelationPayload) => {
   return j ? `relation: ${j.issue.identifier} ${j.type === "blocks" ? "blocks" : "related to"} ${j.relatedIssue.identifier}` : "relation: not created";
 };
 
-/** Exit 8 when something landed and something didn't; otherwise the failing step's own error. */
+/**
+ * Exit 8 when something landed and something did not (or its outcome is unknown); otherwise the failing
+ * step's own error. lin never undoes a step that landed, and never says it did.
+ */
 function failure(results: StepResult[], detail: unknown[]): LinError {
   const ok = results.filter((r) => r.status === "ok").length;
   const failed = results.filter((r) => r.status === "failed");
+  const unknown = results.filter((r) => r.status === "unknown").length;
   const first = failed[0];
   if (ok > 0) {
-    return new LinError(
-      "partial_failure",
-      EXIT.partial,
-      `${ok} of ${results.length} changes applied; ${failed.length} failed: ${first?.error ?? "unknown error"}`,
-      "the results list what landed; retry only the failed part",
-      { results: detail },
+    const parts = [`${failed.length} failed`, ...(unknown ? [`${unknown} unknown`] : [])].join(", ");
+    return partial(
+      `${ok} of ${results.length} changes applied; ${parts}: ${first?.error ?? "Linear did not say whether it landed"}`,
+      `what landed stays applied (nothing is undone); retry only the failed part${unknown ? ", and read the issue before retrying an unknown one" : ""}`,
+      detail,
     );
   }
-  const exit = (first?.exit ?? EXIT.rejected) as ExitCode;
-  return new LinError(first?.error_code ?? "invalid_input", exit, first?.error ?? "Linear rejected the change", "nothing was applied", {
+  if (!first) {
+    // Nothing reported as landed or failed: lin cannot tell, like a write that failed in flight.
+    const e = new LinError("network", EXIT.network, "Linear's answer did not say whether the change landed", "read the issue before retrying", {
+      results: detail,
+    });
+    e.retry = false;
+    return e;
+  }
+  const exit = (first.exit ?? EXIT.rejected) as ExitCode;
+  return new LinError(first.error_code ?? "invalid_input", exit, first.error ?? "Linear rejected the change", "nothing was applied", {
     results: detail,
   });
+}
+
+/** Exit 8 (CONTRACT §4.1). Never retryable as is: part of it landed. */
+function partial(message: string, hint: string, results: unknown[]): LinError {
+  const e = new LinError("partial_failure", EXIT.partial, message, hint, { results });
+  e.retry = false;
+  return e;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -547,7 +592,7 @@ export async function runCreate(ctx: Context, args: Parsed): Promise<void> {
       }
       return;
     }
-    await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", "create", opts);
+    await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", "create", id, opts);
   });
 }
 
@@ -622,7 +667,7 @@ export async function runUpdate(ctx: Context, args: Parsed): Promise<void> {
       }
       return;
     }
-    await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations", "update");
+    await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations", "update", ref);
   });
 }
 
@@ -726,15 +771,15 @@ async function writeGroups(
   if (args.values["dry-run"]) return dryRun(ctx, "IssueBatchUpdate", c.build(sel.vars).variables);
 
   const { data, results } = await runComposed(ctx.client, c, sel.vars, { idempotent: true });
-  // What landed is printed even when the command then fails with exit 8 (CONTRACT §4).
+  const detail = () => results.map((r) => ({ step: "batch_update", ...meta.get(r.alias), ...stepOutcome(r) }));
   const landed = results.flatMap((r) => (r.status === "ok" ? (data?.[r.alias] as BatchPayload).issues : []));
+  // Nothing landed: the error alone, stdout empty.
+  if (!results.some((r) => r.status === "ok")) throw failure(results, detail());
+  // What landed is printed even when the command then fails with exit 8 (CONTRACT §4.1).
   await complete(ctx, landed, true);
   printUpdated(ctx, landed, sel);
   if (results.every((r) => r.status === "ok")) return;
-  throw failure(
-    results,
-    results.map((r) => ({ ...meta.get(r.alias), status: r.status, error: r.error, error_code: r.error_code })),
-  );
+  throw failure(results, detail());
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -764,28 +809,33 @@ export async function runStart(ctx: Context, args: Parsed): Promise<void> {
   const issue = accepted(d.issueUpdate);
   await complete(ctx, [issue], true);
   let checkedOut: { created: boolean } | undefined;
+  let checkoutError: LinError | undefined;
   if (args.values.checkout) {
     try {
       checkedOut = checkout(issue.branchName);
     } catch (e) {
-      throw new LinError(
-        "partial_failure",
-        EXIT.partial,
-        `${issue.identifier} was started, but the checkout failed: ${(e as Error).message}`,
-        switchHint(issue.branchName),
-        { results: [{ step: "start", status: "ok" }, { step: "checkout", status: "failed" }] },
+      const err = e instanceof LinError ? e : new LinError("git_failed", EXIT.internal, (e as Error).message);
+      checkoutError = partial(
+        `${issue.identifier} was started (that stays applied), but the checkout failed: ${err.message}`,
+        `nothing is undone; ${switchHint(issue.branchName)}`,
+        [
+          { step: "start", issue: issue.identifier, status: "ok" },
+          { step: "checkout", branch: issue.branchName, status: "failed", error: err.message, error_code: err.code },
+        ],
       );
     }
   }
+  // Exit 8 prints the started issue too, without `checkout` (CONTRACT §4.1).
   if (sel.json) {
     ctx.out.json({
       ...issueOut(issue, sel),
       ...(checkedOut ? { checkout: { branch: issue.branchName, created: checkedOut.created } } : {}),
     });
-    return;
+  } else {
+    process.stderr.write(stripControls(`${issue.identifier} → ${issue.state?.name ?? "started"}, assigned to you`) + "\n");
+    ctx.out.line(issue.branchName);
   }
-  process.stderr.write(stripControls(`${issue.identifier} → ${issue.state?.name ?? "started"}, assigned to you`) + "\n");
-  ctx.out.line(issue.branchName);
+  if (checkoutError) throw checkoutError;
 }
 
 // ---------------------------------------------------------------------------------------------------------

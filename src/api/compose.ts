@@ -108,7 +108,8 @@ export class Composer {
   }
 }
 
-export type StepStatus = "ok" | "failed" | "not_applied";
+/** `unknown`: Linear answered, but neither a payload nor an error for this step, so lin cannot tell if it landed. */
+export type StepStatus = "ok" | "failed" | "not_applied" | "unknown";
 
 export interface StepResult {
   alias: string;
@@ -141,7 +142,8 @@ export async function runComposed(
     // data: null means Linear applied none of the request (see the note at the top).
     if (!data) return { alias, kind, status: "not_applied" };
     const payload = data[alias] as { success?: boolean } | null | undefined;
-    if (!payload?.success) return { alias, kind, status: "failed", error: "Linear did not accept the change" };
+    if (payload === null || payload === undefined) return { alias, kind, status: "unknown" };
+    if (!payload.success) return { alias, kind, status: "failed", error: "Linear did not accept the change" };
     return { alias, kind, status: "ok" };
   });
   return { data, results, errors };

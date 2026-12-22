@@ -26,10 +26,8 @@ The schemas also live in the repository under `schemas/v2/`. Their `$id`s are
 With `--json` (or `--fields`, which implies it), **every command prints exactly one JSON document on
 stdout**, followed by a newline. On failure stdout is empty, with these exceptions:
 
-- `issue update` with several refs, when it sent the writes and at least one batch failed (exit 8 if some
-  landed): it prints the list envelope of the issues that did change (`items` may be empty) and then fails
-  with the error on stderr. `results` in the error says what landed. A single-ref `issue update` that fails
-  prints nothing.
+- **Exit 8** (partly applied, §4.1): stdout holds the command's normal document with only what landed, then
+  the error goes to stderr.
 - `auth status` when nobody is logged in: it prints `{"loggedIn": false, "endpoint": "…", "reason": "…"}`,
   exits 4, and writes **no** `error` line to stderr.
 
@@ -45,8 +43,10 @@ Text-only: `lin skill` (the primer and `--topic`), `--help` and bare `lin` print
 - Every list has both `items` and `pageInfo`, even when the list cannot have more pages (then
   `{"hasNextPage": false, "endCursor": null}`). A command may add documented keys next to them
   (`issue update` adds `relationsCreated` when it ran relation flags). A relations-only `issue update`
-  (for example `--blocks ENG-7` and no field flag) has no issue to show: `items` is `[]` and
-  `relationsCreated` lists the relations.
+  (for example `--blocks ENG-7` and no field flag) changes no issue field: `items` is `[]` and
+  `relationsCreated` lists every relation that was applied, with its id and both issues' ids and
+  identifiers (§8). lin does not read the issue back after a write; to see its relations, run
+  `lin issue view ENG-1 --with relations --json`.
 - `issue list --ndjson` is the streaming form: one issue object per line, no envelope. If more issues
   match, a `has_next_page` warning on stderr carries the `endCursor`. Use `--json` when you page.
   `--ndjson` and `--json` together are exit 2 (`usage`). `--fields` works with either.
@@ -107,8 +107,38 @@ On failure, lin exits non-zero and writes one line to stderr:
 | 7 | transient: network, timeout, Linear 5xx, a local lock |
 | 8 | partly applied: `results` lists what landed |
 
-Exit 8 from a several-ref `issue update` also prints the list envelope of the issues that were updated on
-stdout (§2). The `auth status` case in §2 is the one failure with no `error` line.
+The `auth status` case in §2 is the one failure with no `error` line.
+
+### 4.1 Partial success (exit 8)
+
+Exit 8 means at least one change landed and at least one did not, or its outcome is unknown. It is the
+same on every path that can half-land:
+
+| Command | Steps |
+|---|---|
+| `issue update` with one ref and relation flags | `issue_update` (if a field flag was given), then one `relation_create` per relation |
+| `issue update` with several refs | one `batch_update` per team and batch of 50 |
+| `issue create` with relation flags | `issue_create`, then one `relation_create` per relation |
+| `issue start --checkout` | `start` (the write to Linear), then `checkout` (local git) |
+| `auth logout` | the token was deleted locally, but revoking it failed (`revoke_failed`, `revoked: false` on stdout) |
+
+- **stdout** holds the command's normal document (§2) with only what landed: the issues that were updated,
+  the issue that was created or started, and in `relationsCreated` only the relations that were created.
+  `issue start` leaves out `checkout` when the checkout failed. Text mode prints the same lines it prints on
+  success, for what landed.
+- **stderr** ends with `{"error": {"code": "partial_failure", "exit": 8, "retryable": false, "results": [...]}}`.
+  `results` has one entry per step, in request order: `{"step": "...", "status": "...", ...}`.
+  - `status` is `ok` (landed), `failed` (did not land; `error` and, when known, `error_code` say why),
+    `not_applied` (Linear applied none of the request) or `unknown` (Linear's answer did not say; read the
+    issue before you retry it).
+  - Other keys name what the step touched: `issue` (`issue_update`, `issue_create`, `start`; `issue_create`
+    gives the client-chosen id), `team` and `issues` (`batch_update`), `type`, `issue` and `relatedIssue`
+    as sent (`relation_create`; `--blocked-by X` is sent as "X blocks this issue"), `branch` (`checkout`).
+- **Nothing is undone.** lin never rolls back a step that landed, and never says it did: an issue that was
+  started stays started when the checkout fails. Retry only the steps that did not land.
+- When nothing landed, the exit is the failing step's own (for example 6) and stdout is empty. If Linear's
+  answer says nothing about any step, it is exit 7 (`network`) with `retryable: false`, like a write that
+  failed in flight.
 
 ## 5. Pagination and completeness
 
