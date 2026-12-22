@@ -138,9 +138,12 @@ same on every path that can half-land:
     as sent (`relation_create`; `--blocked-by X` is sent as "X blocks this issue"), `branch` (`checkout`).
 - **Nothing is undone.** lin never rolls back a step that landed, and never says it did: an issue that was
   started stays started when the checkout fails. Retry only the steps that did not land.
-- When nothing landed, the exit is the failing step's own (for example 6) and stdout is empty. If Linear's
-  answer says nothing about any step, it is exit 7 (`network`) with `retryable: false`, like a write that
-  failed in flight.
+- When nothing landed, the exit is the failing step's own (for example 6) and stdout is empty. When nothing is
+  known to have landed but some step is `unknown` (or Linear's answer says nothing about any step), it is exit 7
+  (`network`) with `retryable: false` and `results`, like a write that failed in flight: read the issue first.
+- A step whose payload says `success: true` is `ok` even if Linear also reported an error inside it (a nested
+  read): the write landed.
+- `issue create` prints its object only when the issue itself was created.
 
 ## 5. Pagination and completeness
 

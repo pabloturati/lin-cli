@@ -10,7 +10,8 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Composer, runComposed } from "../src/api/compose.ts";
+import { Composer, runComposed, type StepResult } from "../src/api/compose.ts";
+import { failure } from "../src/commands/issue.ts";
 import type { LinearClient } from "../src/api/client.ts";
 import { errorOf, runLin } from "./lin-run.ts";
 import { startMockLinear } from "./mock-linear.ts";
@@ -166,5 +167,48 @@ describe("runComposed: an answer with no payload and no error for a step is unkn
     const client = { requestPartial: async () => ({ data: { r0: { success: true } }, errors: [] }) } as unknown as LinearClient;
     const { results } = await runComposed(client, c, {});
     expect(results.map((r) => r.status)).toEqual(["ok", "unknown"]);
+  });
+});
+
+describe("unknown outcomes are never reported as nothing applied", () => {
+  const step = (status: StepResult["status"], extra: Partial<StepResult> = {}): StepResult => ({ alias: "r0", kind: "relation", status, ...extra });
+
+  test("one failed, one unknown, nothing landed: exit 7 network, not retryable, not 'nothing was applied'", () => {
+    const e = failure([step("failed", { error: "Linear did not accept the change", exit: 6 }), step("unknown")], []);
+    expect(e.exit).toBe(7);
+    expect(e.code).toBe("network");
+    expect(e.retryable).toBe(false);
+    expect(e.hint).not.toContain("nothing was applied");
+    expect(e.message).toContain("unknown outcome");
+  });
+
+  test("one landed, one unknown: exit 8 and the hint says to read the issue first", () => {
+    const e = failure([step("ok"), step("unknown")], []);
+    expect(e.exit).toBe(8);
+    expect(e.retryable).toBe(false);
+    expect(e.hint).toContain("read the issue");
+  });
+
+  test("only failures: the failing step's own error, nothing was applied", () => {
+    const e = failure([step("failed", { error: "bad", error_code: "invalid_input", exit: 6 }), step("not_applied")], []);
+    expect([e.exit, e.code, e.hint]).toEqual([6, "invalid_input", "nothing was applied"]);
+  });
+
+  test("runComposed: an error nested under a payload that says success is ok (the write landed)", async () => {
+    const c = new Composer("X");
+    c.relation("r0", { id: crypto.randomUUID(), type: "blocks" as never, issueId: "ENG-1", relatedIssueId: "ENG-2" });
+    c.relation("r1", { id: crypto.randomUUID(), type: "blocks" as never, issueId: "ENG-1", relatedIssueId: "ENG-3" });
+    const client = {
+      requestPartial: async () => ({
+        data: { r0: { success: true, issueRelation: null }, r1: null },
+        errors: [
+          { message: "nested read failed", path: ["r0", "issueRelation"] },
+          { message: "Entity not found", path: ["r1"] },
+        ],
+      }),
+      graphqlError: () => ({ message: "Entity not found", code: "not_found", exit: 3 }),
+    } as unknown as LinearClient;
+    const { results } = await runComposed(client, c, {});
+    expect(results.map((r) => r.status)).toEqual(["ok", "failed"]);
   });
 });

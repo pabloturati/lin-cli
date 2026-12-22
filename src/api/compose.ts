@@ -135,13 +135,15 @@ export async function runComposed(
   for (const e of errors) if (typeof e.path?.[0] === "string") failedAt.set(e.path[0], e);
   const results = c.steps.map(({ alias, kind }): StepResult => {
     const err = failedAt.get(alias);
+    const payload = data?.[alias] as { success?: boolean } | null | undefined;
+    // An error inside a payload that says success (a nested read failed): the write itself landed.
+    if (err && payload?.success === true) return { alias, kind, status: "ok" };
     if (err) {
       const mapped = client.graphqlError(200, [err]);
       return { alias, kind, status: "failed", error: mapped.message, error_code: mapped.code, exit: mapped.exit };
     }
     // data: null means Linear applied none of the request (see the note at the top).
     if (!data) return { alias, kind, status: "not_applied" };
-    const payload = data[alias] as { success?: boolean } | null | undefined;
     if (payload === null || payload === undefined) return { alias, kind, status: "unknown" };
     if (!payload.success) return { alias, kind, status: "failed", error: "Linear did not accept the change" };
     return { alias, kind, status: "ok" };

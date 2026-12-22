@@ -130,7 +130,7 @@ describe("F. issue view --include-archived, and relationsIncludeArchived", () =>
     expect(d.relations.blockedBy).toHaveLength(1);
   });
 
-  test("without the flag: nothing about archived is sent, the evidence says false, and an archived blocker may be missing", async () => {
+  test("without the flag: nothing about archived is sent, the evidence says false, and an archived issue's blockers may be missing", async () => {
     const t = mock.seed("ENG", 1)[0]!;
     mock.archive(t);
     mock.addBlockers(t, 1);

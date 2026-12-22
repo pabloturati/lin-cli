@@ -517,7 +517,7 @@ const relationText = (r: RelationPayload) => {
  * Exit 8 when something landed and something did not (or its outcome is unknown); otherwise the failing
  * step's own error. lin never undoes a step that landed, and never says it did.
  */
-function failure(results: StepResult[], detail: unknown[]): LinError {
+export function failure(results: StepResult[], detail: unknown[]): LinError {
   const ok = results.filter((r) => r.status === "ok").length;
   const failed = results.filter((r) => r.status === "failed");
   const unknown = results.filter((r) => r.status === "unknown").length;
@@ -530,11 +530,16 @@ function failure(results: StepResult[], detail: unknown[]): LinError {
       detail,
     );
   }
-  if (!first) {
-    // Nothing reported as landed or failed: lin cannot tell, like a write that failed in flight.
-    const e = new LinError("network", EXIT.network, "Linear's answer did not say whether the change landed", "read the issue before retrying", {
-      results: detail,
-    });
+  if (unknown > 0 || !first) {
+    // Nothing is known to have landed, but some of it may have: like a write that failed in flight.
+    const why = first ? `${failed.length} failed (${first.error ?? "unknown error"}), ` : "";
+    const e = new LinError(
+      "network",
+      EXIT.network,
+      `${why}${unknown} of ${results.length} changes have an unknown outcome: Linear's answer did not say whether they landed`,
+      "read the issue before retrying; the unknown steps may have landed",
+      { results: detail },
+    );
     e.retry = false;
     return e;
   }
