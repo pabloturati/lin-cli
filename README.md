@@ -71,8 +71,12 @@ lin api '{ viewer { name email } }'                      # raw GraphQL, read-onl
 - **References:** `ENG-123` (any case), a UUID, an issue URL, `@branch` or `@branch:<name>`.
 - **Names** (states, labels, users, projects, cycles) match exactly or by unique prefix, any case; an ambiguous or
   unknown name is exit 2 with the valid values, never a guess.
-- **Output:** compact text by default. `--json` for one JSON object (one per line for lists); `--fields a,b,c`
-  returns only those fields, and Linear only resolves what was asked.
+- **Output:** compact text by default. `--json` prints one JSON document: an object, or `{items, pageInfo}` for lists
+  (page with `--after`; `--ndjson` streams one issue per line). `--fields a,b,c` returns only those fields, and Linear
+  only resolves what was asked; `--fields ids` adds every stable id.
+- **For programs:** the JSON is a versioned contract ([docs/CONTRACT.md](docs/CONTRACT.md); `lin contract --json`).
+  Labels and relations are never cut short silently: an issue that could not be read in full says `incomplete`, and
+  `--not-blocked` and `blocked` help pick work that is free to start.
 - **Writes:** every write takes `--dry-run`; `-` reads `--description`, `--body` or `--summary` from stdin.
 - **Help:** every command takes `--help` (examples first). `lin skill` prints the short primer for agents.
 
@@ -89,7 +93,7 @@ lin api '{ viewer { name email } }'                      # raw GraphQL, read-onl
 | 7 | network or transient (retryable unless a write may have landed) |
 | 8 | partly applied |
 
-With `--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable",...}}`. The full
+With `--json`, stderr carries only JSON lines: warnings, and on failure `{"error":{"code","exit","message","hint","retryable",...}}`. The full
 command table, name rules, safe retries and the JSON schemas are in [docs/USAGE.md](docs/USAGE.md).
 
 ## Use with coding agents
@@ -191,6 +195,8 @@ or set `LIN_OAUTH_CLIENT_ID` at run time; without one, use an API key. See [docs
 |---|---|
 | [docs/experiments/lin-vs-mcp.md](docs/experiments/lin-vs-mcp.md) | The full `lin` vs MCP report: findings, methodology, charts, caveats, raw data |
 | [docs/USAGE.md](docs/USAGE.md) | Every command, name rules, retries, exit codes, agent hooks, trace, JSON schemas |
+| [docs/CONTRACT.md](docs/CONTRACT.md) | The JSON contract for programs that call `lin`: envelopes, stderr lines, errors, pagination, ids |
+| [docs/MIGRATING-TO-CONTRACT-2.md](docs/MIGRATING-TO-CONTRACT-2.md) | What changed for callers in 0.3.0, before and after |
 | [docs/AUTH.md](docs/AUTH.md) | Logging in, tokens, logout, the OAuth app, keychain and safety, the `lin api` guard |
 | [docs/CONFIG.md](docs/CONFIG.md) | Where `lin` keeps things: keychain, state, cache, installed skills, env vars |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Design and publishing decisions |

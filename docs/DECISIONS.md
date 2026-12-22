@@ -136,3 +136,13 @@ Fixes are listed per finding in [docs/review/v1/security-review.md](review/v1/se
 - So the macOS (real keychain) job no longer runs on plain pushes to main: it runs on tags, pull requests, a weekly schedule and by hand (`workflow_dispatch`). The Linux job still runs on every push.
 - Actions are pinned by commit SHA (proposal §4), with the version in a comment.
 
+
+## D21 (2026-12-22): JSON contract 2
+
+- **Why a breaking change.** Programs that call `lin` need a fixed shape they can validate and page: a list that is one JSON document with `pageInfo`, not a stream that ends in a cursor on stderr; a version number they can check; ids that survive renames and moves; and a way to tell "empty" from "not read in full". Contract 1 could not give these without changing what it already printed, so the contract number went from 1 to 2 and lin from 0.2.3 to 0.3.0.
+- **No v1 shims.** There are no known callers outside this repository's own benchmarks and tests, so lin keeps no flag that prints the old shape. The one exception is `issue list --ndjson`, because a stream is a real way to read a long list. [MIGRATING-TO-CONTRACT-2.md](MIGRATING-TO-CONTRACT-2.md) lists every change.
+- **One document per command.** With `--json`, stdout is exactly one JSON document on success and empty on failure (two documented exceptions in CONTRACT §2). Lists are `{items, pageInfo}`, also when they cannot have a next page, so the caller never branches on shape. stderr carries only JSON lines in JSON mode: `{"warning": …}` lines and at most one final `{"error": …}`.
+- **The completeness rule.** A collection inside an issue (labels, relations) is never cut short silently. lin reads the first page in the main request and follows up when Linear says there is more, up to 2,000 entries. If it still cannot read all of it, the issue says so (`incomplete`), `blocked` is `null` and a warning is written. A program that schedules work must not act on such an issue. Bounded lists (comments, a team's first 50 states, labels and members) say they are cut the same way.
+- **Ids are opt-in.** Every id is in the JSON that lin builds, but the default sets stay as small as in contract 1: a caller asks with `--fields ids` or names the ids it wants. That keeps the default output, which agents read in context, short.
+- **Discovery.** `lin contract` prints the contract number, the schemas (`schemas/v2/`, kept in step with the code by tests) and the commands and flags from the registry; `--version --json` carries the number. A caller checks it once at start-up.
+- **Not in scope:** text output stays free to change; `lin api` stays raw GraphQL, outside the contract's shapes.

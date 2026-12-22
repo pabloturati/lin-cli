@@ -4,7 +4,7 @@ Issues and pull requests are welcome.
 
 ```sh
 npm install
-npm run check    # codegen/policy/contract checks, typecheck and tests (what CI runs)
+npm run check    # codegen/policy/contract checks, fixture lint, typecheck and tests (what CI runs)
 npm run build    # single binary at bin/lin
 ```
 
@@ -14,7 +14,8 @@ Other commands:
 npm test                       # bun test: fake Linear server, no network
 LIN_TEST_KEYCHAIN=1 npm test   # also round-trips hostile values through the real keychain (throwaway accounts)
 npm run typecheck
-npm run gen:contract           # after adding or changing a command or flag: regenerate schemas/v1/commands.json
+npm run gen:contract           # after adding or changing a command or flag: regenerate schemas/v2/commands.json
+npm run lint:fixtures          # test data, docs and prompts hold only placeholders (no real emails, hosts, keys)
 npm run codegen                # after editing a graphql(`...`) document: validates it and regenerates src/gql/
 npm run gen:policy             # after updating schema/linear.graphql: regenerate the lin api allowlist
 npm run lin -- issue list      # run from source
@@ -27,5 +28,10 @@ The auth tests run `lin` as a *test build* (`bun --define LIN_TEST_BUILD:true sr
 - Tests run against a fake Linear server; they need no network or API key.
 - After adding or changing a command or flag, run `npm run gen:contract`; after editing a `graphql(...)` document,
   run `npm run codegen`. CI fails if generated files are stale.
-- Never commit real keys, tokens, workspace names or issue content. Use placeholders in tests and docs.
+- The JSON output is a contract: [docs/CONTRACT.md](docs/CONTRACT.md) and the schemas in `schemas/v2/`. A change that
+  breaks a caller raises the contract number (`CONTRACT` in `src/version.ts`) and needs a migration note.
+- Tests run with a 20 s timeout per test (`bunfig.toml`, `test/setup.ts`), because many start `lin` as a subprocess.
+- Never commit real keys, tokens, workspace names or issue content. Use placeholders in tests and docs
+  (`ENG`, `user@example.com`, the `acme` workspace). `npm run lint:fixtures` checks this for the test files, the skill,
+  the README and the contract docs.
 - Report security problems privately: see [SECURITY.md](SECURITY.md).

@@ -30,7 +30,8 @@ Anything else: lin api '<GraphQL>' [--var k=v]. Read-only; mutations need --allo
 
 Refs: ENG-123, a UUID, an issue URL, or @branch (current git branch).
 Names (state, label, project, user, ...): exact or unique prefix, any case, in lists too; ambiguous: exit 2.
-Output: compact text. --json for JSON (lists: one object per line); --fields a,b (issue commands).
+Output: compact text. --json: one document; lists are {items,pageInfo} (--after to page). --fields a,b|ids.
+Scheduling: issue list --not-blocked; do not act on an issue with "incomplete" or blocked:null (not fully read).
 --dry-run on every Linear write. Exit 7 on a create or comment: retry with the --id the error gives.
 Exit codes: 0 ok, 2 bad input (message says what is valid), 3 not found, 4 auth, 5 rate-limited, 6 rejected, 7 network/transient, 8 partly applied.
 Every command has --help with examples.

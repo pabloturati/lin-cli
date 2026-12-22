@@ -33,7 +33,7 @@ lin open ENG-123 [--web|--print]           # app or browser; with no TTY it prin
 
 - **Refs:** `ENG-123` (any case), a UUID, an issue URL, `@branch`.
 - **Names** (state, label, project, cycle...) match exact, then unique prefix, any case. Ambiguous is exit 2 with the candidates.
-- **Output:** compact text. `--json` for JSON (lists: one object per line). `--fields identifier,title,state` on issue commands implies `--json` and is cheaper for Linear too. `--fresh` bypasses the local cache. Also `--timeout`, `--debug`.
+- **Output:** compact text. `--json` for one JSON document (lists are `{items, pageInfo}`; page with `--after <endCursor>`; `--ndjson` streams one issue per line). `--fields identifier,title,state` on issue commands implies `--json` and is cheaper for Linear too; `--fields ids` adds every stable id. To pick work: `lin issue list --not-blocked --state open`, and skip any issue that has `incomplete` or `blocked: null`: it was not read in full. `--fresh` bypasses the local cache. Also `--timeout`, `--debug`.
 - **`--dry-run`** on every write previews it. A multi-ref `update` checks every name before writing.
 - **Raw GraphQL:** `lin api '<graphql>' [--var k=v] [--vars-json J] [--operation NAME]`. Queries run; mutations need `--allow-mutation`. Only a reviewed allowlist of non-destructive mutations (`issueCreate`, `issueUpdate`, `commentCreate`, `issueAddLabel`, `issueRelationCreate`, and a few more) runs without a person, and only when called without risky arguments. Everything else (deletes, archives, `trashed`, `issueBatchUpdate`, team or user-settings changes, notifying others) needs a human to confirm at a TTY; from an agent shell it exits 4 `confirmation_required`. Don't work around it (no `script`/`expect`): ask the user to run it.
 - **Show your run on the issue** (one live comment, edited in place):
@@ -59,7 +59,7 @@ lin open ENG-123 [--web|--print]           # app or browser; with no TTY it prin
 | 7 | network or transient | Retry with backoff. For a create or comment, rerun with the `--id` from the error's hint so nothing posts twice. |
 | 8 | partly applied | Some changes landed. Read the per-group `results` (with `--json`) and redo only what failed. |
 
-With `--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable",...}}`.
+With `--json`, stderr carries only JSON lines: warnings as `{"warning":{"code","message",...}}` and, on failure, one `{"error":{"code","exit","message","hint","retryable",...}}`. The contract: `lin contract --json`.
 
 ## `lin` auth
 

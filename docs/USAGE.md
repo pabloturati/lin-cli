@@ -45,20 +45,21 @@ reads and rewrites it.
 
 | Command | What it does | Requests warm / cold |
 |---|---|---|
-| `lin issue list` | `--assignee me\|none\|<user> --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> (a number needs --team) --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --limit N` | 1 / 1 (2 cold when names are used; see below) |
+| `lin issue list` | `--assignee me\|none\|<user> --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> (a number needs --team) --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --delegate me\|none\|<user>\|<uuid> --blocked\|--not-blocked --blocking --include-archived --limit N --after CURSOR --ndjson` | 1 / 1 (2 cold when names are used; see below) |
 | `lin issue list --search TEXT` | same filters, Linear's text + semantic search (30 per minute: exit 5 `search_rate_limited`) | 1 / 1 |
-| `lin issue view ENG-1` | description, relations (blocks, blocked by, related, duplicate), project, milestone, cycle, estimate, due, parent; `--comments` | 1 / 1 |
-| `lin issue create` | `--team --title [--id UUID] [--description md\|- --state --assignee me\|<user> --priority --label… --project --milestone --cycle --estimate --due --parent --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
-| `lin issue update ENG-1` | same field flags plus `--title --description --add-label --remove-label`; `none` clears (`--due none`); prints one line per issue (`lin issue view` for the full block) | 1 / 2 (1 when no names are involved) |
+| `lin issue view ENG-1` | description, relations (blocks, blocked by, related, duplicate of, duplicated by) and `blocked`, delegate, project, milestone, cycle, estimate, due, parent; `--comments` | 1 / 1 |
+| `lin issue create` | `--team --title [--id UUID] [--description md\|- --state --assignee me\|<user> --priority --label… --project --milestone --cycle --estimate --due --parent --delegate --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
+| `lin issue update ENG-1` | same field flags plus `--title --description --add-label --remove-label`; `none` clears (`--due none`); prints one line per issue (`lin issue view` for the full block); `--delegate none` clears the delegate | 1 / 2 (1 when no names are involved) |
 | `lin issue update ENG-1 ENG-2 OPS-3` | multi-ref, multi-team: one `issueBatchUpdate` per team, aliased into one request | 2 / 3 |
 | `lin issue start ENG-1` | assign me, move to the team's first started state, print the branch; `--checkout` | 1 / 2 |
 | `lin issue comment ENG-1` | `--body md\|- [--id UUID]` | 1 / 1 |
-| `lin team [KEY]` | teams; or one team's states, assignable labels (`Group/Label`) and members (first 50, marked when cut) | 1 |
+| `lin team [KEY]` | teams; or one team's states, assignable labels (`Group/Label`) and members (first 50, marked when cut); `--json` adds their ids | 1 |
 | `lin api '<graphql>'\|-` | raw GraphQL: `--var k=v`, `--vars-json`, `--operation`; read-only unless `--allow-mutation` | 1 |
 | `lin open ENG-1` | Linear desktop app (macOS), else browser; `--web`, `--print`; no TTY prints the URL | 0 warm, 1 cold |
 | `lin agent start ENG-1` | post the run comment (`--plan "a; b"`, `--agent`, `--dry-run`) | 2 |
 | `lin agent plan` | replace steps, `--done N`, `--active N`, `--note`, `--dry-run` | 1 |
 | `lin agent end` | `--summary md\|-` or `--error`, `--pr URL`, `--dry-run` | 1 |
+| `lin contract` | the JSON contract: number, schemas, commands and flags; `--schema NAME` prints one schema | 0 |
 | `lin skill` | the primer for agents (~450 tokens); `--topic agent\|permissions` | 0 |
 | `lin skill install <harness>` | skill (and hooks) for Claude Code, Codex or OpenCode; `uninstall` | 0 |
 | `lin auth login` | browser (OAuth PKCE), `--start`/`--complete`, `--with-token`, `--scopes` | 1 + token exchange |
@@ -95,14 +96,24 @@ plain retry is safe; an update that also adds relations is treated like a create
 
 ## Output: `--json`, `--fields`, `--dry-run`
 
+**`--json`** prints one JSON document on stdout, whatever the command: a list command prints `{"items": [...],
+"pageInfo": {"hasNextPage", "endCursor"}}` (`issue list`, `issue update`, `team`, `skill install`), the others one
+object. Page a list with `--after <endCursor>`. `issue list --ndjson` is the stream form: one issue per line, no
+envelope. With `--json`, `--fields` or `--ndjson`, stderr carries only JSON lines: `{"warning": …}` and, on failure,
+`{"error": …}`. The full promise is [CONTRACT.md](CONTRACT.md).
+
 **`--fields a,b,c`** (implies `--json`) on issue list/view/create/update/start (other commands refuse it): the fields
 switch `@include` variables, so Linear only resolves what was asked (a view drops from ~120 to ~4 complexity points
 for `--fields identifier,title`). Unknown names are exit 2 `unknown_field` with the valid list. Fields: `identifier id
 title state stateType priority priorityLabel assignee team labels project milestone cycle estimate dueDate parent
-relations url branchName description createdAt updatedAt` (and `comments` on view).
+relations blocked delegate url branchName description createdAt updatedAt` (and `comments` on view). Stable ids are
+opt-in: `teamId stateId assigneeId delegateId projectId milestoneId cycleId parentId labelIds creatorId`, or
+`--fields ids` for all of them and `id`. Also opt-in: `number previousIdentifiers creator startedAt completedAt
+canceledAt archivedAt triagedAt`. Labels and relations are read in full (up to 2,000 each): if one could not be,
+the issue has `"incomplete": ["relations"]` and `blocked` is `null`; do not act on such an issue.
 
 Every Linear write takes `--dry-run` (issue create/update/start/comment, agent start/plan/end, `lin api`).
-Every command takes `--json` (lists and `issue update`, one ref or several, are one object per line) and `--help`;
+Every command takes `--json` (lists, and `issue update` with one ref or several, are one `{items, pageInfo}` document) and `--help`;
 `lin skill` always prints the primer as text. Global flags (`--json`, `--debug`, `--fresh`, `--timeout`) go before or
 after the command. Bare `lin` with no TTY prints the primer. `-` for `--description`, `--body` or `--summary` reads
 stdin, and refuses a terminal or empty input (exit 2).
@@ -119,12 +130,12 @@ stdin, and refuses a terminal or empty input (exit 2).
 | 5 | rate-limited (`retry_after_s` when Linear sent it) |
 | 6 | rejected by Linear (`stale_reference` when a cached id is rejected twice) |
 | 7 | network or transient: timeout, 5xx, lin's state lock held by another lin. Retryable unless a write may have landed |
-| 8 | partly applied: `partial_failure` with per-group `results`; or, for example, logged out here but Linear did not confirm the revoke |
+| 8 | partly applied: `partial_failure` with per-group `results`; or, for example, logged out here but Linear did not confirm the revoke. A several-ref `issue update` also prints the issues that did change (`--json`: the list envelope) |
 
 Linear applies a request with several mutations all or nothing when one of them is invalid (checked live, D4), so
 `partial_failure` is rare: it means Linear accepted one group and answered `success: false` for another. With
-`--json`, errors go to stderr as `{"error":{"code","exit","message","hint","retryable",...}}`, with `requestId` when
-Linear sent one.
+`--json`, errors go to stderr as one line `{"error":{"code","exit","message","hint","retryable",...}}`, with `requestId` when
+Linear sent one. `lin auth status` when logged out prints `{"loggedIn": false, …}` on stdout, exits 4 and writes no error line.
 
 ## Use with coding agents
 
@@ -179,17 +190,24 @@ Nothing is ever sent anywhere else. The [benchmark](experiments/lin-vs-mcp.md) r
 
 ## Contract
 
-The machine-readable contract is in [`schemas/v1/`](../schemas/v1/) (JSON Schema, draft 2020-12):
+What a program may rely on is in [CONTRACT.md](CONTRACT.md): the envelopes, stderr lines, warning and error codes,
+pagination, completeness and the ids. This is JSON contract 2 (lin 0.3.0 and later); coming from 0.2.x, read
+[MIGRATING-TO-CONTRACT-2.md](MIGRATING-TO-CONTRACT-2.md). `lin --version --json` and `lin contract --json` print the
+contract number: check it at start-up. `lin contract --schema NAME` prints a schema.
 
-- `error.schema.json`: the `--json` error envelope on stderr.
+The machine-readable schemas are in [`schemas/v2/`](../schemas/v2/) (JSON Schema, draft 2020-12):
+
+- `error.schema.json`: the `{"error": …}` line on stderr. `warning.schema.json`: the `{"warning": …}` lines.
+- `issue.schema.json`, `issue-list.schema.json`: the issue object (the `--fields` vocabulary) and its list envelope.
+- `team.schema.json`, `team-list.schema.json`: `lin team KEY` and `lin team`.
+- `version.schema.json`: `lin --version --json`. `contract.schema.json`: `lin contract --json`.
 - `trace.schema.json`: one `LIN_TRACE_FILE` record per invocation.
-- `version.schema.json`: `lin --version --json`.
-- `issue.schema.json`: the issue JSON object (the `--fields` vocabulary).
 - `commands.json`: command IDs, paths and flags, generated from the `COMMANDS` registry by `npm run gen:contract`.
 
 Tests check that every command's `--help` is at most 40 lines and starts with `Examples`, that `commands.json` is
-current, and that real trace records, errors and issue output validate against the schemas. Text output is a stable
-shape, not contract. Additions come in minor versions; removals in majors.
+current, and that real trace records, errors, warnings and command output validate against the schemas. Text output
+is for people and may change; it is not contract. Additions come in minor versions; a breaking change raises the
+contract number.
 
 ## Scope
 
@@ -198,5 +216,5 @@ In: the commands above, comment-mode agent runs (by hand or through harness hook
 OAuth endpoints) and tests.
 
 Not yet (from [the proposal](proposal/01-cli-proposal.md)): named profiles beyond `LIN_PROFILE`, native Linear agent
-sessions (need a registered agent app), `--delegate`, `--duplicate-of`, signed and notarized releases (see
+sessions (need a registered agent app), `--duplicate-of`, signed and notarized releases (see
 [RELEASING.md](RELEASING.md)).
