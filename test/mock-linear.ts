@@ -323,7 +323,9 @@ export function startMockLinear() {
   /** Issue ids whose batch returns `success: false` (Linear's only partial outcome). */
   const softFail = new Set<string>();
   /** Set to make the next searchIssues answer 429. */
-  const flags = { searchRateLimited: false };
+  const flags = { searchRateLimited: false, agentsTruncated: false };
+  /** More agents (app users) than the built-in one: tests add them to make names ambiguous. */
+  const extraAgents: User[] = [];
   /** One-shot faults, taken by the first request whose operation matches (or any, without `operation`). */
   const faults: Fault[] = [];
   /**
@@ -391,7 +393,7 @@ export function startMockLinear() {
   /** ENG members past the first page (TeamFields lists 50): only TeamNameLookup or the workspace list finds them. */
   const hiddenMembers: User[] = [];
   const membersOf = (key: string) => [...(MEMBERS[key] ?? []), ...(key === "ENG" ? hiddenMembers : [])];
-  const userById = (id: string) => [...USERS, AGENT, ...hiddenMembers].find((u) => u.id === id) ?? ME;
+  const userById = (id: string) => [...USERS, AGENT, ...extraAgents, ...hiddenMembers].find((u) => u.id === id) ?? ME;
   const last = { hasNextPage: false };
 
   const teamFields = (t: (typeof TEAMS)[number]) => ({
@@ -422,7 +424,7 @@ export function startMockLinear() {
       i.assigneeId = input.assigneeId;
     }
     if ("delegateId" in input) {
-      known(input.delegateId === null || [...USERS, AGENT, ...hiddenMembers].some((u) => u.id === input.delegateId), "delegateId");
+      known(input.delegateId === null || [...USERS, AGENT, ...extraAgents, ...hiddenMembers].some((u) => u.id === input.delegateId), "delegateId");
       // The schema: "The UUID of an agent user". The wording of the refusal is the fake's own.
       if (input.delegateId !== null && !userById(input.delegateId).app) throw new Error("Argument Validation Error: delegateId must be the id of an agent (app user)");
       i.delegateId = input.delegateId;
@@ -591,7 +593,12 @@ export function startMockLinear() {
     AgentNames: (v) => {
       known(v.filter ?? {}, ["app"]);
       const want = v.filter?.app?.eq;
-      return { users: { nodes: [AGENT, ...USERS].filter((u) => want === undefined || Boolean(u.app) === want), pageInfo: { hasNextPage: false } } };
+      return {
+        users: {
+          nodes: [AGENT, ...extraAgents, ...USERS].filter((u) => want === undefined || Boolean(u.app) === want),
+          pageInfo: { hasNextPage: flags.agentsTruncated },
+        },
+      };
     },
     Teams: (v) => {
       const all = [...TEAMS, ...moreTeams].map(({ id, key, name }) => ({ id, key, name }));
@@ -831,6 +838,16 @@ export function startMockLinear() {
     comments,
     softFail,
     flags,
+    /** Adds an agent (an app user); returns it. `flags.agentsTruncated` makes the agent list say there are more. */
+    addAgent: (displayName: string, name = displayName, email = `${displayName.toLowerCase().replace(/\W+/g, "-")}@example.com`): User => {
+      const a: User = { id: `user-${100 + extraAgents.length}`, name, displayName, email, app: true };
+      extraAgents.push(a);
+      return a;
+    },
+    clearAgents: () => {
+      extraAgents.length = 0;
+      flags.agentsTruncated = false;
+    },
     faults,
     tamper,
     hiddenProjects,

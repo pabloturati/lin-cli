@@ -222,11 +222,24 @@ Evidence: `relationsIncludeArchived` (§5) says whether lin asked for archived r
 `update` only. `me` is refused on writes (usage error).
 
 **Delegates are agents.** Linear's schema says `delegateId` is the UUID of an agent user (an app user,
-`User.app`). So `<agent>` is a name (display name, name or email; exact, then unique prefix, any case) matched
-against the workspace's app users only: `users(filter: {app: {eq: true}})`, one request, cached for an hour. A
-human's name is exit 2 (`unknown_user`, with the agents as `candidates`). A UUID is sent as given, with no
-lookup. Whether app users also appear in team member lists is not documented, so lin does not use team
-members for delegates (and `team KEY` members may or may not include them).
+`User.app`). So `<agent>` is a UUID, or a name (display name, name or email; exact, then unique prefix, any case)
+matched against the workspace's app users only: `users(filter: {app: {eq: true}})`, the first 250, one request,
+cached for an hour. A UUID is sent as given, with no lookup. Whether app users also appear in team member lists is
+not documented, so lin does not use team members for delegates (and `team KEY` members may or may not include them).
+
+A name fails closed. lin never picks an agent it cannot prove is the only match:
+
+- If Linear says there are more agents than the first 250 (`hasNextPage`), every name is refused: exit 2, code
+  `ambiguous`, hint to pass the agent's UUID. This holds even when the name matches exactly, or by prefix, in the
+  page lin loaded, because another agent beyond it might match too. (A cached list that was cut is read once more
+  before lin refuses.) `candidates`, when there are any, lists the loaded agents the name matched; none is chosen.
+- A name with two or more exact matches, or with no exact match and two or more prefix matches, is exit 2,
+  `ambiguous`, and `candidates` lists only the matching agents (a display name that two agents share is written
+  `name (uuid)`). Pass the UUID.
+- A human's name is exit 2, `unknown_user`, with the agents as `candidates`.
+
+This is the same on `issue list --delegate`, `issue create --delegate` and `issue update --delegate`, for one ref or
+several. Nothing is written when a name is refused.
 
 ## 8. Other ids in output
 

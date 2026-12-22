@@ -83,10 +83,8 @@ export function resolveUser<T extends UserLike>(users: T[], raw: string): T {
     const byId = users.find((u) => u.id.toLowerCase() === v);
     if (byId) return byId;
   }
-  const keys = (u: T) => [u.displayName, u.name, u.email].filter(Boolean).map((s) => s.toLowerCase());
-  const exact = v ? users.filter((u) => keys(u).includes(v)) : [];
+  const { exact, matches } = matchUsers(users, raw);
   if (exact.length === 1) return exact[0]!;
-  const matches = exact.length > 1 ? exact : v ? users.filter((u) => keys(u).some((k) => k.startsWith(v))) : [];
   if (matches.length === 1) return matches[0]!;
   const ambiguous = matches.length > 1;
   const candidates = (ambiguous ? matches : users).map((u) => u.displayName);
@@ -97,6 +95,18 @@ export function resolveUser<T extends UserLike>(users: T[], raw: string): T {
     ambiguous ? `candidates: ${candidates.join(", ")}` : `valid: ${[...candidates, "me", "none"].join(", ")}`,
     { candidates },
   );
+}
+
+/**
+ * The users a name matches: `exact` on display name, name or email; `matches` is the exact ones when there are
+ * any (even several), else the unique-prefix candidates. All case-insensitive.
+ */
+export function matchUsers<T extends UserLike>(users: T[], raw: string): { exact: T[]; matches: T[] } {
+  const v = raw.trim().toLowerCase();
+  const keys = (u: T) => [u.displayName, u.name, u.email].filter(Boolean).map((s) => s.toLowerCase());
+  const exact = v ? users.filter((u) => keys(u).includes(v)) : [];
+  const matches = exact.length > 0 ? exact : v ? users.filter((u) => keys(u).some((k) => k.startsWith(v))) : [];
+  return { exact, matches };
 }
 
 export interface LabelNode {
