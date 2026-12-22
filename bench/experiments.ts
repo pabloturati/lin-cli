@@ -85,7 +85,15 @@ const ownComments = new Set<string>();
 // ---------- counting helpers ----------
 
 const linLines = (s: string) => s.split("\n").filter((l) => /^[A-Z][A-Z0-9]*-\d+ /.test(l)).length;
-const jsonLines = (s: string) => s.split("\n").filter((l) => l.startsWith("{")).length;
+/** The items of a `lin ... --json` list: one document {"items":[...],"pageInfo":{...}} (JSON contract 2). */
+const jsonItems = (s: string): unknown[] => {
+  try {
+    return (JSON.parse(s) as { items?: unknown[] }).items ?? [];
+  } catch {
+    return [];
+  }
+};
+const jsonLines = (s: string) => jsonItems(s).length;
 function mcpIssues(texts: string[]): number {
   return texts.reduce((n, t) => {
     try {
@@ -105,7 +113,8 @@ function mcpIds(texts: string[]): string[] {
     }
   });
 }
-const linIds = (s: string) => s.split("\n").map((l) => /^([A-Z][A-Z0-9]*-\d+) /.exec(l)?.[1] ?? (/"identifier":"([^"]+)"/.exec(l)?.[1] ?? "")).filter(Boolean);
+/** Identifiers from `lin issue list` text output (one issue per line); the scaling run only passes plain-text output. */
+const linIds = (s: string) => s.split("\n").map((l) => /^([A-Z][A-Z0-9]*-\d+) /.exec(l)?.[1] ?? "").filter(Boolean);
 
 // ---------- a "call" in either arm ----------
 
@@ -446,10 +455,11 @@ async function scaling(total: number) {
       ),
     });
     if (n === total) {
-      // Per-issue cost: split each response into its issues (lin: one line each; MCP: one array element each).
+      // Per-issue cost: split each response into its issues (lin: one line each; lin --json: one envelope item each; MCP: one array element each).
       const lines = v.lin!.texts[0]!.split("\n").filter((l) => /^[A-Z][A-Z0-9]*-\d+ /.test(l));
-      const jl = v["lin --json"]!.texts[0]!.split("\n").filter((l) => l.startsWith("{"));
-      const jf = v["lin --json --fields"]!.texts[0]!.split("\n").filter((l) => l.startsWith("{"));
+      // --json is one envelope document; each issue is re-serialised compactly (lin prints compact JSON, keys in order).
+      const jl = jsonItems(v["lin --json"]!.texts[0]!).map((i) => JSON.stringify(i));
+      const jf = jsonItems(v["lin --json --fields"]!.texts[0]!).map((i) => JSON.stringify(i));
       const md = (JSON.parse(v.mcp!.texts[0]!) as { issues: Record<string, unknown>[] }).issues;
       const mf = (JSON.parse(v["mcp fields"]!.texts[0]!) as { issues: Record<string, unknown>[] }).issues;
       perIssue = md.map((iss, i) => ({

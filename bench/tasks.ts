@@ -58,8 +58,14 @@ const VIEW_FIELDS = [
 ];
 
 const linIssueLines = (s: string) => s.split("\n").filter((l) => /^[A-Z][A-Z0-9]*-\d+ /.test(l)).length;
-/** lin --json lists print one object per line. */
-const linJsonLines = (s: string) => s.split("\n").filter((l) => l.startsWith("{")).length;
+/** lin --json lists print one document: {"items":[...],"pageInfo":{...}} (JSON contract 2). */
+const linJsonLines = (s: string) => {
+  try {
+    return (JSON.parse(s) as { items?: unknown[] }).items?.length ?? 0;
+  } catch {
+    return 0;
+  }
+};
 const mcpIssues = (texts: string[]) =>
   texts.reduce((n, t) => {
     try {
