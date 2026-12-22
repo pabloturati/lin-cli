@@ -176,8 +176,9 @@ These keep the contract number. Existing keys keep their names, types and meanin
   parentId labelIds creatorId`; each can also be named alone. Default output is as small as before.
 - **More fields**, opt-in: `number previousIdentifiers creator startedAt completedAt canceledAt archivedAt triagedAt`.
 - **Delegate:** `delegate` and `delegateId` on issues (`delegate` is in the `issue view` default set);
-  `--delegate me|none|<user>|<uuid>` filters `issue list`; `issue create` and `issue update` take
-  `--delegate <user>|<uuid>` (`none` clears it, on update).
+  `--delegate me|none|<agent>|<uuid>` filters `issue list`; `issue create` and `issue update` take
+  `--delegate <agent>|<uuid>` (`none` clears it, on update). An agent is an app user, matched by name among the
+  workspace's app users only.
 - **`blocked`:** `true` if an open issue still blocks this one (a blocker that is completed, canceled or a duplicate does not), `false` if not, `null` if the relations could not be
   read in full. In the `issue view` default set; opt-in elsewhere (`--fields blocked`).
 - **Filters:** `issue list --blocked`, `--not-blocked` (together: exit 2), `--blocking`, `--include-archived`.

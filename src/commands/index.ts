@@ -102,7 +102,7 @@ export const issueList: Command = {
 
 Flags:
   --assignee me|none|<user>  (display name, name or email)    --state open|closed|<type>|<name>
-  --delegate me|none|<user>|<uuid>  (the agent the issue is delegated to)
+  --delegate me|none|<agent>|<uuid>  (the agent the issue is delegated to; <agent> = an app user by name)
   --blocked | --not-blocked  (an open blocker)    --blocking  (blocks an open issue)
   --team <key>    --label <name> (repeat = all of them; none = no labels)
   --project <name>|none    --milestone <name>    --cycle current|next|none|<n> (needs --team)
@@ -160,7 +160,7 @@ export const issueCreate: Command = {
 Flags:
   --team <key> --title <text>   required
   --description <md>|-          markdown, or - for stdin
-  --state <name|type>  --assignee me|<user>  --delegate <user>|<uuid>  --priority urgent|high|medium|low|0-4
+  --state <name|type>  --assignee me|<user>  --delegate <agent>|<uuid>  --priority urgent|high|medium|low|0-4
   --label <name> (repeat)  --project <name>  --milestone <name> (needs --project)
   --cycle current|next|<n>  --estimate <n>  --due YYYY-MM-DD|7d  --parent <ref>
   --blocks <ref>  --blocked-by <ref>  --related-to <ref>   (repeatable, same request)
@@ -187,7 +187,7 @@ export const issueUpdate: Command = {
   lin issue update ENG-1 ENG-2 OPS-7 --state completed     several issues, several teams
 
 Flags:
-  --state <name|type>  --assignee me|none|<user>  --delegate <user>|<uuid>|none
+  --state <name|type>  --assignee me|none|<user>  --delegate <agent>|<uuid>|none
   --priority urgent|high|medium|low|0-4
   --title <text>  --description <md>|-   (one issue only)
   --label <name> (repeat; replaces all; none clears)  --add-label  --remove-label

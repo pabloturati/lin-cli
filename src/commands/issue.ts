@@ -12,6 +12,7 @@ import {
   ISSUE_VIEW,
   type IssueNode,
 } from "../api/queries.ts";
+import { agentsOf } from "../agents.ts";
 import { checkout, checkoutPreflight, resolveRef } from "../branch.ts";
 import { completeIssues, type Requester } from "../collections.ts";
 import { one, required, str, type Context, type Parsed } from "../context.ts";
@@ -87,12 +88,11 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
     ...(named(p) ? (["projects"] as const) : []),
     ...(named(m) ? (["milestones"] as const) : []),
     ...(assignee !== undefined && !isAssigneeKeyword(assignee) ? (["users"] as const) : []),
-    ...(delegate !== undefined && !isAssigneeKeyword(delegate) && !isUuid(delegate.trim()) ? (["users"] as const) : []),
   ]);
   // An unknown team key would otherwise be an empty list, not an error.
   await names.checkTeam();
   if (assignee !== undefined) filter.assignee = await assigneeFilter(names, assignee, "--assignee");
-  if (delegate !== undefined) filter.delegate = await assigneeFilter(names, delegate, "--delegate");
+  if (delegate !== undefined) filter.delegate = await delegateFilter(ctx, delegate);
   if (args.values.blocked) filter.hasBlockedByRelations = { eq: true };
   if (args.values["not-blocked"]) filter.hasBlockedByRelations = { eq: false };
   if (args.values.blocking) filter.hasBlockingRelations = { eq: true };
@@ -170,14 +170,23 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
   }
 }
 
-/** `--assignee` and `--delegate`: me, none, a user id, or a user (display name, name or email). */
+/** `--assignee`: me, none, or a user (display name, name or email). */
 async function assigneeFilter(names: ListNames, raw: string, flag: string): Promise<IssueFilter["assignee"]> {
   if (!raw.trim()) throw usage(`${flag} is empty`, "pass me, none or a user");
   const v = raw.trim().toLowerCase();
   if (v === "me") return { isMe: { eq: true } };
   if (v === "none") return { null: true };
-  if (flag === "--delegate" && isUuid(raw.trim())) return { id: { eq: raw.trim().toLowerCase() } };
   return names.assignee(raw);
+}
+
+/** `--delegate`: me, none, an agent's UUID, or the name of an agent (an app user; see src/agents.ts). */
+async function delegateFilter(ctx: Context, raw: string): Promise<IssueFilter["delegate"]> {
+  if (!raw.trim()) throw usage("--delegate is empty", "pass me, none, an agent or its UUID");
+  const v = raw.trim().toLowerCase();
+  if (v === "me") return { isMe: { eq: true } };
+  if (v === "none") return { null: true };
+  if (isUuid(raw.trim())) return { id: { eq: v } };
+  return { id: { eq: (await agentsOf(ctx).resolve(raw)).id } };
 }
 
 function cycleFilter(raw: string, team: string | undefined): IssueFilter["cycle"] {
@@ -268,7 +277,6 @@ function needsTeam(f: FieldArgs): boolean {
   return (
     named(f.state) ||
     named(f.assignee) ||
-    (named(f.delegate) && !isUuid(f.delegate!.trim())) ||
     f.labels.some((l) => !isNone(l)) ||
     f.addLabels.length > 0 ||
     f.removeLabels.length > 0 ||
@@ -305,8 +313,8 @@ async function resolveFields(
   if (f.state) input.stateId = await teams.state(team(), f.state);
   if (f.assignee !== undefined) input.assigneeId = isNone(f.assignee) ? null : await teams.assignee(team(), f.assignee);
   if (f.delegate !== undefined) {
-    // A UUID goes through as is; a name is resolved like --assignee, from the team's members.
-    input.delegateId = isNone(f.delegate) ? clear("delegate") : isUuid(f.delegate.trim()) ? f.delegate.trim().toLowerCase() : await teams.assignee(team(), f.delegate);
+    // A UUID goes through as is; a name is matched against the workspace's agents (app users) only, not the team's members.
+    input.delegateId = isNone(f.delegate) ? clear("delegate") : isUuid(f.delegate.trim()) ? f.delegate.trim().toLowerCase() : (await agentsOf(ctx).resolve(f.delegate)).id;
   }
   if (f.priority !== undefined) input.priority = priority(f.priority);
 
@@ -656,8 +664,8 @@ async function writeGroups(
     }
   }
   // A prefix is resolved per team: "ja" may be Jane in one team and Jamal in another. One person or none.
-  for (const who of [f.assignee, f.delegate]) {
-    if (who === undefined || isAssigneeKeyword(who) || isUuid(who.trim())) continue;
+  const who = f.assignee;
+  if (who !== undefined && !isAssigneeKeyword(who) && !isUuid(who.trim())) {
     const people = new Map<string, { name: string; teams: string[] }>();
     for (const k of groups.keys()) {
       const u = await teams.user(k, who);

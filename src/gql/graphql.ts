@@ -3212,6 +3212,13 @@ export type WorkspaceNamesQueryVariables = Exact<{
 
 export type WorkspaceNamesQuery = { workflowStates?: { nodes: Array<{ id: string, name: string, type: string, position: number }>, pageInfo: { hasNextPage: boolean } }, issueLabels?: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, projects?: { nodes: Array<{ id: string, name: string }>, pageInfo: { hasNextPage: boolean } }, projectMilestones?: { nodes: Array<{ id: string, name: string, project: { name: string } }>, pageInfo: { hasNextPage: boolean } }, users?: { nodes: Array<{ id: string, name: string, displayName: string, email: string }>, pageInfo: { hasNextPage: boolean } } };
 
+export type AgentNamesQueryVariables = Exact<{
+  filter?: UserFilter | null | undefined;
+}>;
+
+
+export type AgentNamesQuery = { users: { nodes: Array<{ id: string, name: string, displayName: string, email: string }>, pageInfo: { hasNextPage: boolean } } };
+
 export type TeamContextQueryVariables = Exact<{
   keys: Array<string> | string;
   n: number;
@@ -4193,6 +4200,23 @@ fragment UserFields on User {
   displayName
   email
 }`) as unknown as TypedDocumentString<WorkspaceNamesQuery, WorkspaceNamesQueryVariables>;
+export const AgentNamesDocument = new TypedDocumentString(`
+    query AgentNames($filter: UserFilter) {
+  users(first: 250, filter: $filter) {
+    nodes {
+      ...UserFields
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+}
+    fragment UserFields on User {
+  id
+  name
+  displayName
+  email
+}`) as unknown as TypedDocumentString<AgentNamesQuery, AgentNamesQueryVariables>;
 export const TeamContextDocument = new TypedDocumentString(`
     query TeamContext($keys: [String!]!, $n: Int!) {
   viewer {

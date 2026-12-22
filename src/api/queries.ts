@@ -231,6 +231,16 @@ export const WORKSPACE_NAMES = graphql(`
   }
 `);
 
+/**
+ * The agents (app users: `User.app`) a `--delegate <name>` can mean. `delegateId` takes the UUID of an agent
+ * user, so names are matched against these only, workspace-wide (one request, cached for an hour).
+ */
+export const AGENT_NAMES = graphql(`
+  query AgentNames($filter: UserFilter) {
+    users(first: 250, filter: $filter) { nodes { ...UserFields } pageInfo { hasNextPage } }
+  }
+`);
+
 /** Team keys are upper case; `in` lets one request load several teams (multi-team batch updates). */
 export const TEAM_CONTEXT = graphql(`
   query TeamContext($keys: [String!]!, $n: Int!) {

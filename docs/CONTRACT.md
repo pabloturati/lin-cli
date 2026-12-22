@@ -172,7 +172,7 @@ blockers only; it does not look at the issue's own state.
 |---|---|
 | `--blocked` / `--not-blocked` | `hasBlockedByRelations: {eq: true \| false}`. Linear counts a blocker only while both issues are open |
 | `--blocking` | `hasBlockingRelations: {eq: true}` |
-| `--delegate me\|none\|<user>\|<uuid>` | `delegate` (the agent the issue is delegated to) |
+| `--delegate me\|none\|<agent>\|<uuid>` | `delegate` (the agent the issue is delegated to). `me` is the authenticated user (Linear's `isMe`) |
 | `--include-archived` | `includeArchived: true` (archived issues are left out otherwise) |
 
 The server-side filter and the `blocked` field can disagree for a short time, and on edge cases Linear
@@ -181,8 +181,15 @@ list and then check `blocked == false` on the item it picks.
 
 `--blocked` and `--not-blocked` together are exit 2 (`usage`).
 
-`issue create` and `issue update` take `--delegate <user>|<uuid>` (sets `delegateId`); `none` clears it, on
-`update` only.
+`issue create` and `issue update` take `--delegate <agent>|<uuid>` (sets `delegateId`); `none` clears it, on
+`update` only. `me` is refused on writes (usage error).
+
+**Delegates are agents.** Linear's schema says `delegateId` is the UUID of an agent user (an app user,
+`User.app`). So `<agent>` is a name (display name, name or email; exact, then unique prefix, any case) matched
+against the workspace's app users only: `users(filter: {app: {eq: true}})`, one request, cached for an hour. A
+human's name is exit 2 (`unknown_user`, with the agents as `candidates`). A UUID is sent as given, with no
+lookup. Whether app users also appear in team member lists is not documented, so lin does not use team
+members for delegates (and `team KEY` members may or may not include them).
 
 ## 8. Other ids in output
 

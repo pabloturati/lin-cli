@@ -35,7 +35,7 @@ export interface Fault {
 }
 
 const ME = { id: "user-1", name: "Test User", displayName: "test", email: "test@example.com" };
-type User = typeof ME;
+type User = { id: string; name: string; displayName: string; email: string; app?: boolean };
 const user = (n: number, name: string, displayName: string, email: string): User => ({ id: `user-${n}`, name, displayName, email });
 const JANE = user(2, "Jane Doe", "jane", "jane.doe@example.com");
 const JANET = user(3, "Janet Smith", "janet", "jsmith@example.com");
@@ -48,6 +48,11 @@ const JESS = user(6, "Jess Snow", "jess", "jsnow@example.com");
  */
 const MEMBERS: Record<string, User[]> = { ENG: [ME, JANE, JANET, BOB], OPS: [ME, BOB, JAMAL, JESS] };
 const USERS = [ME, JANE, JANET, BOB, JAMAL, JESS];
+/**
+ * An agent (an app user, `User.app`): the only kind of user `delegateId` accepts. It is in no team's member list
+ * and not in the workspace user list: whether Linear lists app users there is not documented.
+ */
+const AGENT: User = { ...user(7, "Build Agent", "build-agent", "build-agent@example.com"), app: true };
 
 const states = (p: string) => [
   { id: `${p}st-backlog`, name: "Backlog", type: "backlog", position: 0 },
@@ -376,7 +381,7 @@ export function startMockLinear() {
   /** ENG members past the first page (TeamFields lists 50): only TeamNameLookup or the workspace list finds them. */
   const hiddenMembers: User[] = [];
   const membersOf = (key: string) => [...(MEMBERS[key] ?? []), ...(key === "ENG" ? hiddenMembers : [])];
-  const userById = (id: string) => [...USERS, ...hiddenMembers].find((u) => u.id === id) ?? ME;
+  const userById = (id: string) => [...USERS, AGENT, ...hiddenMembers].find((u) => u.id === id) ?? ME;
   const last = { hasNextPage: false };
 
   const teamFields = (t: (typeof TEAMS)[number]) => ({
@@ -407,7 +412,9 @@ export function startMockLinear() {
       i.assigneeId = input.assigneeId;
     }
     if ("delegateId" in input) {
-      known(input.delegateId === null || [...USERS, ...hiddenMembers].some((u) => u.id === input.delegateId), "delegateId");
+      known(input.delegateId === null || [...USERS, AGENT, ...hiddenMembers].some((u) => u.id === input.delegateId), "delegateId");
+      // The schema: "The UUID of an agent user". The wording of the refusal is the fake's own.
+      if (input.delegateId !== null && !userById(input.delegateId).app) throw new Error("Argument Validation Error: delegateId must be the id of an agent (app user)");
       i.delegateId = input.delegateId;
     }
     if (input.priority !== undefined) i.priority = input.priority;
@@ -570,6 +577,11 @@ export function startMockLinear() {
       const m = String(v.branchName).match(/([a-z]+)-(\d+)/i);
       const i = m ? byRef(`${m[1]}-${m[2]}`) : undefined;
       return { issueVcsBranchSearch: i ? { id: i.id, identifier: i.identifier, team: { key: i.teamKey } } : null };
+    },
+    AgentNames: (v) => {
+      known(v.filter ?? {}, ["app"]);
+      const want = v.filter?.app?.eq;
+      return { users: { nodes: [AGENT, ...USERS].filter((u) => want === undefined || Boolean(u.app) === want), pageInfo: { hasNextPage: false } } };
     },
     Teams: (v) => {
       const all = [...TEAMS, ...moreTeams].map(({ id, key, name }) => ({ id, key, name }));

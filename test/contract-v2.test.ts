@@ -242,14 +242,14 @@ describe("the default sets did not change; opt-in fields appear only when asked"
 
   test("--fields ids gives every id, equal to the fake's own", async () => {
     const e = mock.issue("ENG-2")!;
-    Object.assign(e, { projectId: "pj-mobile-app", milestoneId: "ms-beta", cycleId: "cy-7", parentId: mock.issue("ENG-1")!.id, delegateId: "user-2" });
+    Object.assign(e, { projectId: "pj-mobile-app", milestoneId: "ms-beta", cycleId: "cy-7", parentId: mock.issue("ENG-1")!.id, delegateId: "user-7" });
     const d = issueDoc((await lin(["issue", "view", "ENG-2", "--fields", "ids"])).stdout);
     expect(d).toEqual({
       id: e.id,
       teamId: "team-1",
       stateId: e.stateId,
       assigneeId: "user-1",
-      delegateId: "user-2",
+      delegateId: "user-7",
       projectId: "pj-mobile-app",
       milestoneId: "ms-beta",
       cycleId: "cy-7",
@@ -526,9 +526,9 @@ describe("filters for scheduling", () => {
     expect(blocking).not.toContain(done);
   });
 
-  test("--delegate: me, none, a uuid, a name", async () => {
-    const jane = "user-2";
-    mock.issue("ENG-1")!.delegateId = jane;
+  test("--delegate: me, none, a uuid, an agent's name", async () => {
+    const agent = "user-7"; // the fake's app user "Build Agent"
+    mock.issue("ENG-1")!.delegateId = agent;
     await lin(["issue", "list", "--delegate", "me"]);
     expect(filterOf()).toEqual({ delegate: { isMe: { eq: true } } });
     await lin(["issue", "list", "--delegate", "none"]);
@@ -538,40 +538,71 @@ describe("filters for scheduling", () => {
     await lin(["issue", "list", "--delegate", uuid]);
     expect(filterOf()).toEqual({ delegate: { id: { eq: uuid } } });
     expect(ops()).toEqual(["IssueList"]); // a uuid needs no lookup
-    const byName = await lin(["issue", "list", "--delegate", "jane", "--fields", "identifier,delegate,delegateId"]);
-    expect(filterOf()).toEqual({ delegate: { id: { eq: jane } } });
-    expect(listDoc(byName.stdout).items).toContainEqual({ identifier: "ENG-1", delegate: "jane", delegateId: jane });
-    expect(listDoc(byName.stdout).items.every((x: { delegateId: string }) => x.delegateId === jane)).toBe(true);
+    mock.requests.length = 0;
+    const byName = await lin(["issue", "list", "--delegate", "build", "--fields", "identifier,delegate,delegateId"]);
+    expect(filterOf()).toEqual({ delegate: { id: { eq: agent } } });
+    expect(ops()).toEqual(["AgentNames", "IssueList"]);
+    expect(ofOp("AgentNames")[0]!.variables).toEqual({ filter: { app: { eq: true } } }); // app users only, filtered by Linear
+    expect(listDoc(byName.stdout).items).toContainEqual({ identifier: "ENG-1", delegate: "build-agent", delegateId: agent });
+    expect(listDoc(byName.stdout).items.every((x: { delegateId: string }) => x.delegateId === agent)).toBe(true);
+    // A person is not an agent: exit 2, and the candidates are the agents.
+    const human = await lin(["issue", "list", "--delegate", "jane", "--json"]);
+    expect(human.exit).toBe(2);
+    expect((stderrLines(human.stderr)[0]!.error as any).candidates).toEqual(["build-agent"]);
+    expect(ofOp("IssueList")).toHaveLength(1); // the failed run sent no list request
     const none = listDoc((await lin(["issue", "list", "--delegate", "none", "--fields", "identifier,delegate", "--limit", "250"])).stdout);
     expect(none.items.find((x: { identifier: string }) => x.identifier === "ENG-1")).toBeUndefined();
     expect(none.items.every((x: { delegate: unknown }) => x.delegate === null)).toBe(true);
   });
 
-  test("--delegate on create and update: name, uuid, none", async () => {
+  test("--delegate on create and update: agent name, uuid, none", async () => {
     const dry = async (...a: string[]) => JSON.parse((await lin([...a, "--dry-run"])).stdout).variables;
-    expect((await dry("issue", "update", "ENG-1", "--delegate", "jane")).input).toEqual({ delegateId: "user-2" });
+    expect((await dry("issue", "update", "ENG-1", "--delegate", "build-agent")).input).toEqual({ delegateId: "user-7" });
     expect((await dry("issue", "update", "ENG-1", "--delegate", "none")).input).toEqual({ delegateId: null });
     const uuid = "11111111-2222-4333-8444-555555555555";
     mock.requests.length = 0;
     expect((await dry("issue", "update", "ENG-1", "--delegate", uuid)).input).toEqual({ delegateId: uuid });
     expect(ops()).toEqual([]); // no lookup at all for a uuid on a ref with a team key
-    expect((await dry("issue", "create", "--team", "ENG", "--title", "x", "--delegate", "jane")).input).toMatchObject({ delegateId: "user-2" });
+    expect((await dry("issue", "create", "--team", "ENG", "--title", "x", "--delegate", "Build Agent")).input).toMatchObject({ delegateId: "user-7" });
     const bad = await lin(["issue", "create", "--team", "ENG", "--title", "x", "--delegate", "none", "--json"]);
     expect(bad.exit).toBe(2);
     expect(mock.requests.some((q) => q.operation === "IssueCreate")).toBe(false);
   });
 
-  test("a delegate written by update is read back by view; an unknown one is exit 2 with candidates", async () => {
-    const w = await lin(["issue", "update", "ENG-2", "--delegate", "jane", "--fields", "identifier,delegate,delegateId"]);
-    expect(listDoc(w.stdout).items).toEqual([{ identifier: "ENG-2", delegate: "jane", delegateId: "user-2" }]);
-    expect(mock.issue("ENG-2")!.delegateId).toBe("user-2");
+  test("a delegate written by update is read back by view; a person or an unknown name is exit 2 with the agents as candidates", async () => {
+    const w = await lin(["issue", "update", "ENG-2", "--delegate", "build-agent", "--fields", "identifier,delegate,delegateId"]);
+    expect(listDoc(w.stdout).items).toEqual([{ identifier: "ENG-2", delegate: "build-agent", delegateId: "user-7" }]);
+    expect(mock.issue("ENG-2")!.delegateId).toBe("user-7");
     const v = issueDoc((await lin(["issue", "view", "ENG-2", "--json"])).stdout);
-    expect(v.delegate).toBe("jane");
-    const bad = await lin(["issue", "update", "ENG-2", "--delegate", "nobody", "--json"]);
-    expect(bad.exit).toBe(2);
-    expect((stderrLines(bad.stderr)[0]!.error as any).candidates).toBeInstanceOf(Array);
+    expect(v.delegate).toBe("build-agent");
+    for (const name of ["nobody", "jane", "me"]) {
+      const bad = await lin(["issue", "update", "ENG-2", "--delegate", name, "--json"]);
+      expect(bad.exit, name).toBe(2);
+      const e = stderrLines(bad.stderr)[0]!.error as any;
+      if (name !== "me") expect(e.candidates).toEqual(["build-agent"]);
+    }
+    expect(mock.issue("ENG-2")!.delegateId).toBe("user-7"); // nothing was written
     const clear = await lin(["issue", "update", "ENG-2", "--delegate", "none", "--fields", "delegate"]);
     expect(listDoc(clear.stdout).items).toEqual([{ delegate: null }]);
+  });
+
+  test("the fake follows the schema: delegateId takes an agent's id, so a person's id is refused", async () => {
+    // Straight to the fake on loopback: lin itself only sends agent ids here.
+    const write = async (id: string) => {
+      const res = await fetch(mock.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "lin_api_placeholder" },
+        body: JSON.stringify({ query: "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }", variables: { id: "ENG-2", input: { delegateId: id } } }),
+      });
+      return (await res.json()) as { data: unknown; errors?: { message: string }[] };
+    };
+    const refused = await write("user-2"); // jane, a person
+    expect(refused.data).toBeNull();
+    expect(refused.errors![0]!.message).toContain("agent");
+    expect(mock.issue("ENG-2")!.delegateId).toBeNull();
+    expect((await write("user-7")).data).toEqual({ issueUpdate: { success: true } }); // the agent
+    expect(mock.issue("ENG-2")!.delegateId).toBe("user-7");
+    mock.issue("ENG-2")!.delegateId = null;
   });
 
   test("--include-archived sends includeArchived: true; an archived issue shows only with it, with archivedAt", async () => {
