@@ -53,8 +53,9 @@ describe("codegen", () => {
     expect(body(SEARCH_FIELDS)).toBe(body(ISSUE_FIELDS));
   });
 
-  test("INCLUDE_VARS lists exactly the fragment's variables", () => {
-    const used = [...String(ISSUE_FIELDS).matchAll(/\$(\w+)/g)].map((m) => m[1]);
+  test("INCLUDE_VARS lists exactly the fragment's include variables", () => {
+    // `$includeArchived` is the one other variable: it goes to the relation connections (not an @include switch).
+    const used = [...String(ISSUE_FIELDS).matchAll(/\$(\w+)/g)].map((m) => m[1]).filter((v) => v !== "includeArchived");
     expect([...new Set(used)].sort()).toEqual([...INCLUDE_VARS].sort());
   });
 
