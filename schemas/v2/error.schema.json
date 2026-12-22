@@ -107,7 +107,7 @@
         },
         "results": {
           "type": "array",
-          "description": "Exit 8: one {step, status, ...} per step in request order; status is ok, failed, not_applied or unknown (docs/CONTRACT.md \u00a74.1). install_refused: the refused files."
+          "description": "partial_failure (exit 8): one {step, status, ...} per step in request order; status is ok, failed, not_applied or unknown (docs/CONTRACT.md \u00a74.1). Also on the error of a write where nothing landed (the failing step's own code, so not partial_failure). install_refused: the refused files."
         },
         "missing": {
           "type": "array",
@@ -120,6 +120,31 @@
         },
         "team": {
           "type": "string"
+        },
+        "destructive": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "confirmation_required (lin api): the destructive fields in the query."
+        },
+        "destructiveArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "confirmation_required (lin api): the destructive arguments in the query."
+        },
+        "sensitive": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "confirmation_required (lin api): the secret-reading fields in the query."
+        },
+        "revoked": {
+          "type": "boolean",
+          "description": "revoke_failed (exit 8, auth logout): always false. The login was removed here, but Linear did not confirm the revocation. There is no results list."
         },
         "id": {
           "type": "string",

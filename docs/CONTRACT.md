@@ -46,7 +46,7 @@ Text-only: `lin skill` (the primer and `--topic`), `--help` and bare `lin` print
   (for example `--blocks ENG-7` and no field flag) changes no issue field: `items` is `[]` and
   `relationsCreated` lists every relation that was applied, with its id and both issues' ids and
   identifiers (§8). lin does not read the issue back after a write; to see its relations, run
-  `lin issue view ENG-1 --with relations --json`.
+  `lin issue view ENG-1 --json` (relations are in its default set).
 - `issue list --ndjson` is the streaming form: one issue object per line, no envelope. If more issues
   match, a `has_next_page` warning on stderr carries the `endCursor`. Use `--json` when you page.
   `--ndjson` and `--json` together are exit 2 (`usage`). `--fields` works with either.
@@ -91,7 +91,8 @@ On failure, lin exits non-zero and writes one line to stderr:
 
 - `code` is one of the values listed in `schemas/v2/error.schema.json` (an enum, kept in step with the
   source by a test). `hint` is optional. Further keys may appear: `candidates`, `requestId`,
-  `retry_after_s`, `results`, `missing`, `field`, `team`, `id`.
+  `retry_after_s`, `results`, `missing`, `field`, `team`, `id`; on `confirmation_required` from `lin api`:
+  `destructive`, `destructiveArgs`, `sensitive`; on `revoke_failed`: `revoked` (always `false`).
 - `retryable` says whether running the same command again may succeed. A write that failed in flight is
   `retryable: false`: it may have landed. Creates then give an `id` to retry with (`--id`).
 
@@ -105,7 +106,7 @@ On failure, lin exits non-zero and writes one line to stderr:
 | 5 | rate limited (`retry_after_s`) |
 | 6 | rejected by Linear |
 | 7 | transient: network, timeout, Linear 5xx, a local lock |
-| 8 | partly applied: `results` lists what landed |
+| 8 | partly applied: `results` lists what landed (`auth logout`: `revoke_failed`, `revoked: false`, no `results`) |
 
 The `auth status` case in §2 is the one failure with no `error` line.
 
@@ -126,7 +127,8 @@ same on every path that can half-land:
   the issue that was created or started, and in `relationsCreated` only the relations that were created.
   `issue start` leaves out `checkout` when the checkout failed. Text mode prints the same lines it prints on
   success, for what landed.
-- **stderr** ends with `{"error": {"code": "partial_failure", "exit": 8, "retryable": false, "results": [...]}}`.
+- **stderr** ends with `{"error": {"code": "partial_failure", "exit": 8, "retryable": false, "results": [...]}}`
+  (`auth logout` is the exception: `code` is `revoke_failed`, the error has `revoked: false` and no `results`).
   `results` has one entry per step, in request order: `{"step": "...", "status": "...", ...}`.
   - `status` is `ok` (landed), `failed` (did not land; `error` and, when known, `error_code` say why),
     `not_applied` (Linear applied none of the request) or `unknown` (Linear's answer did not say; read the
@@ -182,6 +184,9 @@ Field names follow Linear's API. Which keys appear depends on the command's defa
 - `issue list`: `identifier id title state stateType priority priorityLabel assignee team labels estimate dueDate url branchName createdAt updatedAt`
 - `issue view`: the list set plus `project milestone cycle parent relations blocked relationsIncludeArchived delegate description`
 - `issue create`, `update`, `start`: the list set plus `project milestone cycle parent`
+
+`issue view` also prints `comments` with `--comments` (or `--comments-limit N`), and `--fields` takes `comments` there too (the newest N, §5). `relationsIncludeArchived` is never named in
+`--fields`: it is printed for you (§5).
 
 **Opt-in fields** (only with `--fields`):
 
@@ -280,6 +285,7 @@ several. Nothing is written when a name is refused.
 - `relationsCreated` (create and update): `[{id, type, issue: {id, identifier}, relatedIssue: {id, identifier}}]`;
   an entry is `null` if Linear returned no relation for it.
 - `issue comment --json`: `{id, url}`.
+- `open --json`: `{url, opened}`; `opened` is `"app"`, `"browser"` or `null` (`null` with `--print`, or when stdout is not a terminal: nothing was opened).
 
 ## 9. Stability rules
 

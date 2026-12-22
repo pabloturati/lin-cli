@@ -258,7 +258,7 @@
         "boolean",
         "null"
       ],
-      "description": "true if a blockedBy issue is still open; null if the relations could not be read in full."
+      "description": "true if at least one blockedBy issue is still open (its stateType is not completed, canceled or duplicate); false if none is. A blocker with no state (stateType unknown) or a state type lin does not know counts as open. null if the relations were not read in full (incomplete holds relations). Treat false as not blocked only when incomplete is absent (docs/CONTRACT.md \u00a76)."
     },
     "relationsIncludeArchived": {
       "type": "boolean",
@@ -414,7 +414,7 @@
         ]
       },
       "minItems": 1,
-      "description": "Collections that could not be read in full. Do not act on the item's labels or relations (blocked is null)."
+      "description": "Collections that could not be read in full. Do not act on them: when relations is listed, blocked is null."
     },
     "checkout": {
       "type": "object",
