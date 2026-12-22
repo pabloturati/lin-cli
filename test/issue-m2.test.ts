@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import Ajv2020 from "ajv/dist/2020.js";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -433,6 +434,10 @@ describe("issue start", () => {
     const r = await lin(["issue", "start", "ENG-1", "--checkout", "--json"], { cwd: repo });
     expect(r.exit).toBe(0);
     expect(JSON.parse(r.stdout)).toMatchObject({ identifier: "ENG-1", checkout: { branch: "test/eng-1", created: true } });
+    // The stricter schema (checkout has exactly branch and created) accepts what lin prints.
+    const schema = JSON.parse(readFileSync(join(import.meta.dir, "..", "schemas", "v2", "issue.schema.json"), "utf8"));
+    const valid = new Ajv2020({ strict: true }).compile(schema);
+    expect(valid(JSON.parse(r.stdout)), JSON.stringify(valid.errors)).toBe(true);
     expect(git("branch", "--show-current").stdout.toString().trim()).toBe("test/eng-1");
     // Again: switches to the existing branch.
     git("switch", "-q", "main");

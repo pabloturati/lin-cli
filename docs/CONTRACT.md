@@ -52,6 +52,12 @@ Text-only: `lin skill` (the primer and `--topic`), `--help` and bare `lin` print
   `--ndjson` and `--json` together are exit 2 (`usage`). `--fields` works with either.
 - `issue start --checkout` adds `checkout: {branch, created}` to the issue object.
 
+**Outputs with no schema yet.** The schemas cover issues (and their lists), teams, errors, warnings, the version and
+the trace. These outputs have no schema in contract 2, so only their keys as written in this page are promised:
+`open`, `auth …` (`status`, `login`, `logout`, …), `agent …`, `issue comment` (`{id, url}`, §8), the items of
+`skill install` and `skill uninstall`, and `contract` itself beyond its own schema. `lin api` is raw GraphQL by
+design. Schemas for these may be added in a minor release.
+
 ## 3. stderr
 
 With `--json`, `--fields` or `--ndjson`, stderr carries **only JSON lines**:
