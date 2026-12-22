@@ -45,14 +45,14 @@ reads and rewrites it.
 
 | Command | What it does | Requests warm / cold |
 |---|---|---|
-| `lin issue list` | `--assignee me\|none\|<user> --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> (a number needs --team) --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --delegate me\|none\|<agent>\|<uuid> --blocked\|--not-blocked --blocking --include-archived --limit N --after CURSOR --ndjson` | 1 / 1 (2 cold when names are used; see below) |
+| `lin issue list` | `--assignee me\|none\|<user> --state open\|closed\|<name> --team KEY --label L… --project P --milestone M --cycle current\|next\|<n> (a number needs --team) --priority urgent,high --parent REF --due-before/--due-after DATE --updated-since 7d --delegate me\|none\|<agent>\|<uuid> --blocked\|--not-blocked --blocking --include-archived --include-similar --limit N --after CURSOR --ndjson` | 1 / 1 (2 cold when names are used; see below) |
 | `lin issue list --search TEXT` | same filters, Linear's text + semantic search (30 per minute: exit 5 `search_rate_limited`) | 1 / 1 |
-| `lin issue view ENG-1` | description, relations (blocks, blocked by, related, similar, duplicate of, duplicated by) and `blocked`, delegate, project, milestone, cycle, estimate, due, parent; `--comments` | 1 / 1 |
-| `lin issue create` | `--team --title [--id UUID] [--description md\|- --state --assignee me\|<user> --priority --label… --project --milestone --cycle --estimate --due --parent --delegate <agent>\|<uuid> --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
-| `lin issue update ENG-1` | same field flags plus `--title --description --add-label --remove-label`; `none` clears (`--due none`); prints one line per issue (`lin issue view` for the full block); `--delegate <agent>\|<uuid>` sets it (an agent is an app user, matched by name; `me` is for list filters only), `--delegate none` clears it | 1 / 2 (1 when no names are involved) |
+| `lin issue view ENG-1` | description, relations (blocks, blocked by, related, duplicate of, duplicated by; `similar` only with `--include-similar`) and `blocked`, delegate, project, milestone, cycle, estimate, due, parent; `--comments`, `--include-archived` (also reads archived relations) | 1 / 1 |
+| `lin issue create` | `--team --title [--id UUID] [--description md\|- (or --description-file PATH) --state --assignee me\|<user> --priority --label… --project --milestone --cycle --estimate --due --parent --delegate <agent>\|<uuid> --blocks/--blocked-by/--related-to REF…]` | 1 / 2 (+1 the first time a project's milestones are needed) |
+| `lin issue update ENG-1` | same field flags plus `--title --description (or --description-file PATH) --add-label --remove-label`; `none` clears (`--due none`); prints one line per issue (`lin issue view` for the full block); `--delegate <agent>\|<uuid>` sets it (an agent is an app user, matched by name; `me` is for list filters only), `--delegate none` clears it | 1 / 2 (1 when no names are involved) |
 | `lin issue update ENG-1 ENG-2 OPS-3` | multi-ref, multi-team: one `issueBatchUpdate` per team, aliased into one request | 2 / 3 |
 | `lin issue start ENG-1` | assign me, move to the team's first started state, print the branch; `--checkout` | 1 / 2 |
-| `lin issue comment ENG-1` | `--body md\|- [--id UUID]` | 1 / 1 |
+| `lin issue comment ENG-1` | `--body md\|- (or --body-file PATH) [--id UUID]` | 1 / 1 |
 | `lin team [KEY]` | teams; or one team's states, assignable labels (`Group/Label`) and members (first 50, marked when cut); `--json` adds their ids | 1 |
 | `lin api '<graphql>'\|-` | raw GraphQL: `--var k=v`, `--vars-json`, `--operation`; read-only unless `--allow-mutation` | 1 |
 | `lin open ENG-1` | Linear desktop app (macOS), else browser; `--web`, `--print`; no TTY prints the URL | 0 warm, 1 cold |
@@ -116,7 +116,7 @@ Every Linear write takes `--dry-run` (issue create/update/start/comment, agent s
 Every command except `lin skill`, `--help` and bare `lin` takes `--json` (one document; lists, and `issue update` with one ref or several, are one `{items, pageInfo}` document; `lin api` prints Linear's raw `data`) and `--help`;
 `lin skill` always prints the primer as text. Global flags (`--json`, `--debug`, `--fresh`, `--timeout`) go before or
 after the command. Bare `lin` with no TTY prints the primer. `-` for `--description`, `--body` or `--summary` reads
-stdin, and refuses a terminal or empty input (exit 2).
+stdin, and refuses a terminal or empty input (exit 2). `--description-file PATH` and `--body-file PATH` read a file (`-` is stdin); one source per flag ([CONTRACT.md](CONTRACT.md) §10).
 
 ## Exit codes
 
