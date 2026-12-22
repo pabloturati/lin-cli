@@ -93,7 +93,7 @@ describe("good placeholders pass", () => {
     "a@b.example",
     "x@host.invalid",
     "dev@mail.example.net",
-    "40180066+someone@users.noreply.github.com",
+    "12345678+someone@users.noreply.github.com",
     "linear.app/acme/issue/ENG-1",
     "https://linear.app/your-workspace/issue/ENG-1",
     "https://linear.app/test/issue/ENG-1/some-title",
