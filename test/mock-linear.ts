@@ -131,8 +131,15 @@ interface Issue {
   estimate: number | null;
   dueDate: string | null;
   parentId: string | null;
-  /** Set when a test moves the issue to another team (ENG-5 → OPS-9); Linear still resolves these. */
-  previousIdentifiers?: string[];
+  number: number;
+  delegateId: string | null;
+  creatorId: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  canceledAt: string | null;
+  archivedAt: string | null;
+  triagedAt: string | null;
+  previousIdentifiers: string[];
 }
 
 let seq = 0;
@@ -159,6 +166,15 @@ function issue(teamKey: string, n: number, title: string, state = "st-todo", ass
     estimate: null,
     dueDate: null,
     parentId: null,
+    number: n,
+    delegateId: null,
+    creatorId: ME.id,
+    startedAt: null,
+    completedAt: null,
+    canceledAt: null,
+    archivedAt: null,
+    triagedAt: null,
+    previousIdentifiers: [],
   };
 }
 
@@ -238,12 +254,31 @@ function included(sel: SelectionNode, vars: Record<string, any>): boolean {
 }
 
 /**
+ * A nested connection (`labels(first: 20, after: $c)`): the nodes cut to the page asked for, with a
+ * `pageInfo` whose cursor is an index. A connection that fits in one page keeps the pageInfo it was given.
+ */
+function paged(raw: any, field: FieldNode, vars: Record<string, any>): any {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.nodes)) return raw;
+  const arg = (n: string) => {
+    const a = field.arguments?.find((x) => x.name.value === n);
+    return a ? value(a.value, vars) : undefined;
+  };
+  const first = arg("first");
+  if (typeof first !== "number") return raw;
+  const after = arg("after");
+  const start = typeof after === "string" ? Number(after.replace(/^c/, "")) : 0;
+  if (start === 0 && raw.nodes.length <= first) return { ...raw, pageInfo: raw.pageInfo ?? { hasNextPage: false, endCursor: null } };
+  const nodes = raw.nodes.slice(start, start + first);
+  return { ...raw, nodes, pageInfo: { hasNextPage: start + first < raw.nodes.length, endCursor: nodes.length ? `c${start + nodes.length}` : null } };
+}
+
+/**
  * Returns only what the document selected, with aliases, fragments and @include/@skip applied, the way
  * Linear does. So a test sees exactly the shape lin would get, not every field a handler happens to build.
  */
-function shape(v: any, set: SelectionSetNode | undefined, frags: Fragments, vars: Record<string, any>): any {
+function shape(v: any, set: SelectionSetNode | undefined, frags: Fragments, vars: Record<string, any>, depth = 0): any {
   if (!set || v === null || v === undefined || typeof v !== "object") return v;
-  if (Array.isArray(v)) return v.map((x) => shape(x, set, frags, vars));
+  if (Array.isArray(v)) return v.map((x) => shape(x, set, frags, vars, depth));
   const out: Record<string, any> = {};
   const visit = (s: SelectionSetNode) => {
     for (const sel of s.selections) {
@@ -252,7 +287,9 @@ function shape(v: any, set: SelectionSetNode | undefined, frags: Fragments, vars
       else if (sel.kind === Kind.FRAGMENT_SPREAD) visit(frags[sel.name.value]!.selectionSet);
       else {
         const key = sel.alias?.value ?? sel.name.value;
-        const next = shape(v[sel.name.value], sel.selectionSet, frags, vars);
+        // Nested connections honour first/after like Linear does; root fields are paged by their handlers.
+        const raw = depth > 0 ? paged(v[sel.name.value], sel, vars) : v[sel.name.value];
+        const next = shape(raw, sel.selectionSet, frags, vars, depth + 1);
         out[key] = out[key] && typeof out[key] === "object" && next && typeof next === "object" ? { ...out[key], ...next } : next;
       }
     }
@@ -273,6 +310,7 @@ export function startMockLinear() {
   ];
   let relations: { id: string; type: string; issueId: string; relatedIssueId: string }[] = [];
   const comments: { id: string; issueId: string; body: string; createdAt: string }[] = [];
+  const moreTeams: { id: string; key: string; name: string }[] = [];
   /** Issue ids whose batch returns `success: false` (Linear's only partial outcome). */
   const softFail = new Set<string>();
   /** Set to make the next searchIssues answer 429. */
@@ -289,29 +327,39 @@ export function startMockLinear() {
     return i;
   };
 
+  /** Labels made by tests (`addLabels`), past the fixed ones. */
+  const extraLabels: { id: string; name: string; isGroup: boolean; parent: null }[] = [];
+  const allLabels = () => [...LABELS, ...extraLabels];
+  const userRef = (id: string | null) => (id ? (({ id, name, displayName }) => ({ id, name, displayName }))(userById(id)) : null);
+
   const view = (i: Issue) => {
     const team = teamOf(i.teamKey);
     const state = team.states.find((s) => s.id === i.stateId)!;
     const cycle = CYCLES.find((c) => c.id === i.cycleId);
-    const ident = (id: string) => ({ identifier: issues.find((x) => x.id === id)!.identifier });
+    const other = (id: string) => {
+      const o = issues.find((x) => x.id === id)!;
+      return { id: o.id, identifier: o.identifier, state: { type: teamOf(o.teamKey).states.find((s) => s.id === o.stateId)!.type } };
+    };
     return {
       ...i,
       priorityLabel: PRIORITY[i.priority],
-      state: { name: state.name, type: state.type },
-      assignee: i.assigneeId ? (({ name, displayName }) => ({ name, displayName }))(userById(i.assigneeId)) : null,
-      team: { key: i.teamKey },
-      labels: { nodes: i.labelIds.map((id) => ({ name: LABELS.find((l) => l.id === id)!.name })) },
-      project: i.projectId ? { name: projectsAll().find((p) => p.id === i.projectId)!.name } : null,
+      state: { id: state.id, name: state.name, type: state.type },
+      assignee: userRef(i.assigneeId),
+      delegate: userRef(i.delegateId),
+      creator: userRef(i.creatorId),
+      team: { id: team.id, key: i.teamKey },
+      labels: { nodes: i.labelIds.map((id) => ({ name: allLabels().find((l) => l.id === id)!.name })) },
+      project: i.projectId ? { id: i.projectId, name: projectsAll().find((p) => p.id === i.projectId)!.name } : null,
       projectMilestone: i.milestoneId
-        ? { name: Object.values(MILESTONES).flat().find((m) => m.id === i.milestoneId)!.name }
+        ? { id: i.milestoneId, name: Object.values(MILESTONES).flat().find((m) => m.id === i.milestoneId)!.name }
         : null,
-      cycle: cycle ? { number: cycle.number, name: cycle.name } : null,
-      parent: i.parentId ? ident(i.parentId) : null,
+      cycle: cycle ? { id: cycle.id, number: cycle.number, name: cycle.name } : null,
+      parent: i.parentId ? (({ id, identifier }) => ({ id, identifier }))(other(i.parentId)) : null,
       relations: {
-        nodes: relations.filter((r) => r.issueId === i.id).map((r) => ({ type: r.type, relatedIssue: ident(r.relatedIssueId) })),
+        nodes: relations.filter((r) => r.issueId === i.id).map((r) => ({ id: r.id, type: r.type, relatedIssue: other(r.relatedIssueId) })),
       },
       inverseRelations: {
-        nodes: relations.filter((r) => r.relatedIssueId === i.id).map((r) => ({ type: r.type, issue: ident(r.issueId) })),
+        nodes: relations.filter((r) => r.relatedIssueId === i.id).map((r) => ({ id: r.id, type: r.type, issue: other(r.issueId) })),
       },
       comments: {
         nodes: comments
@@ -356,6 +404,10 @@ export function startMockLinear() {
     if ("assigneeId" in input) {
       known(input.assigneeId === null || [...USERS, ...hiddenMembers].some((u) => u.id === input.assigneeId), "assigneeId");
       i.assigneeId = input.assigneeId;
+    }
+    if ("delegateId" in input) {
+      known(input.delegateId === null || [...USERS, ...hiddenMembers].some((u) => u.id === input.delegateId), "delegateId");
+      i.delegateId = input.delegateId;
     }
     if (input.priority !== undefined) i.priority = input.priority;
     if (input.title !== undefined) i.title = input.title;
@@ -412,12 +464,17 @@ export function startMockLinear() {
       const a = must(input.issueId);
       const b = must(input.relatedIssueId);
       if (a.id === b.id) throw new Error("Argument Validation Error");
-      const r = { id: crypto.randomUUID(), type: input.type, issueId: a.id, relatedIssueId: b.id };
+      const r = { id: input.id ?? crypto.randomUUID(), type: input.type, issueId: a.id, relatedIssueId: b.id };
       relations = relations.filter((x) => !(x.issueId === a.id && x.relatedIssueId === b.id));
       relations.push(r);
       return {
         success: true,
-        issueRelation: { type: r.type, issue: { identifier: a.identifier }, relatedIssue: { identifier: b.identifier } },
+        issueRelation: {
+          id: r.id,
+          type: r.type,
+          issue: { id: a.id, identifier: a.identifier },
+          relatedIssue: { id: b.id, identifier: b.identifier },
+        },
       };
     },
     commentCreate: ({ input }) => {
@@ -513,7 +570,14 @@ export function startMockLinear() {
       const i = m ? byRef(`${m[1]}-${m[2]}`) : undefined;
       return { issueVcsBranchSearch: i ? { id: i.id, identifier: i.identifier, team: { key: i.teamKey } } : null };
     },
-    Teams: () => ({ teams: { nodes: TEAMS.map(({ id, key, name }) => ({ id, key, name })) } }),
+    Teams: (v) => {
+      const all = [...TEAMS, ...moreTeams].map(({ id, key, name }) => ({ id, key, name }));
+      const start = typeof v.after === "string" ? Number(v.after.replace(/^c/, "")) : 0;
+      const nodes = all.slice(start, start + (v.first ?? 100));
+      return { teams: { nodes, pageInfo: { hasNextPage: start + nodes.length < all.length, endCursor: `c${start + nodes.length}` } } };
+    },
+    // The rest of one issue's labels and relations: the nested connections are paged by shape().
+    IssueCollections: (v) => ({ issue: view(must(v.id)) }),
     TeamDetail: (v) => ({
       teams: { nodes: TEAMS.filter((t) => t.key === String(v.key).toUpperCase()).map(teamFields) },
     }),
@@ -536,11 +600,27 @@ export function startMockLinear() {
   };
 
   function listIssues(v: any, extra: (i: Issue) => boolean = () => true) {
-    const list = issues.filter(extra).filter((i) => matches(i, v.filter ?? {}));
+    // Archived issues are left out unless the request says includeArchived (Linear's default).
+    const list = issues.filter((i) => v.includeArchived || !i.archivedAt).filter(extra).filter((i) => matches(i, v.filter ?? {}));
     list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const nodes = list.slice(0, v.first).map(view);
-    return { nodes, pageInfo: { hasNextPage: list.length > v.first, endCursor: "cursor-1" } };
+    const start = typeof v.after === "string" ? Number(v.after.replace(/^c/, "")) : 0;
+    const nodes = list.slice(start, start + v.first).map(view);
+    return { nodes, pageInfo: { hasNextPage: start + v.first < list.length, endCursor: nodes.length ? `c${start + nodes.length}` : null } };
   }
+
+  const isOpenIssue = (i: Issue) => !["completed", "canceled"].includes(teamOf(i.teamKey).states.find((s) => s.id === i.stateId)!.type);
+  /**
+   * Linear's hasBlockedByRelations / hasBlockingRelations: a "blocks" relation counts only while both
+   * issues are open. `blockedBy` true: this issue is the target of one; false: it is the source.
+   */
+  const hasBlocks = (i: Issue, blockedBy: boolean) =>
+    isOpenIssue(i) &&
+    relations.some((r) => {
+      if (r.type !== "blocks") return false;
+      const mine = blockedBy ? r.relatedIssueId : r.issueId;
+      const theirs = issues.find((x) => x.id === (blockedBy ? r.issueId : r.relatedIssueId))!;
+      return mine === i.id && isOpenIssue(theirs);
+    });
 
   /** IssueFilter, as far as lin uses it. An unknown key fails loudly, so a filter can't be silently ignored. */
   function matches(i: Issue, f: any): boolean {
@@ -559,6 +639,16 @@ export function startMockLinear() {
             if (c.isMe) return i.assigneeId === ME.id;
             if (c.null) return !i.assigneeId;
             return !!i.assigneeId && userMatches(userById(i.assigneeId), c);
+          case "hasBlockedByRelations":
+            known(c, ["eq"]);
+            return hasBlocks(i, true) === c.eq;
+          case "hasBlockingRelations":
+            known(c, ["eq"]);
+            return hasBlocks(i, false) === c.eq;
+          case "delegate":
+            if (c.isMe) return i.delegateId === ME.id;
+            if (c.null) return !i.delegateId;
+            return !!i.delegateId && userMatches(userById(i.delegateId), c);
           case "state":
             return cmp(state.type, c.type) && cmp(state.name, c.name) && cmp(state.id, c.id) && known(c, ["type", "name", "id"]);
           case "team":
@@ -566,7 +656,7 @@ export function startMockLinear() {
           case "priority":
             return cmp(i.priority, c);
           case "labels": {
-            const mine = i.labelIds.map((id) => LABELS.find((l) => l.id === id)!);
+            const mine = i.labelIds.map((id) => allLabels().find((l) => l.id === id)!);
             if (c.length) return cmp(mine.length, c.length);
             return mine.some(
               (l) => cmp(l.name, c.some.name) && cmp(l.id, c.some.id) && (!c.some.parent || cmp(l.parent?.name ?? null, c.some.parent.name)),
@@ -719,6 +809,37 @@ export function startMockLinear() {
     hiddenProjects,
     hiddenMembers,
     issue: (ref: string) => byRef(ref),
+    /** `from` blocks/relates to `to` (a "blocked by" is the other way round). Returns the relation id. */
+    addRelation: (type: string, from: string, to: string) => {
+      const r = { id: crypto.randomUUID(), type, issueId: must(from).id, relatedIssueId: must(to).id };
+      relations.push(r);
+      return r.id;
+    },
+    /** Adds `count` new issues blocking (or related to) `ref`, each open by default; returns their identifiers. */
+    addBlockers: (ref: string, count: number, type = "blocks") =>
+      Array.from({ length: count }, () => {
+        const i = issue("ENG", issues.length + 1, "Blocker");
+        issues.push(i);
+        relations.push({ id: crypto.randomUUID(), type, issueId: i.id, relatedIssueId: must(ref).id });
+        return i.identifier;
+      }),
+    /** Adds `count` labels to the issue (new labels named Bulk 1, Bulk 2, ...). */
+    addLabels: (ref: string, count: number) => {
+      const i = must(ref);
+      for (let n = 1; n <= count; n++) {
+        const l = { id: `lb-bulk-${n}`, name: `Bulk ${n}`, isGroup: false, parent: null };
+        if (!extraLabels.some((x) => x.id === l.id)) extraLabels.push(l);
+        i.labelIds.push(l.id);
+      }
+    },
+    /** Archives an issue: it is hidden from lists unless includeArchived. */
+    archive: (ref: string) => {
+      must(ref).archivedAt = "2026-12-10T10:00:00.000Z";
+    },
+    /** Adds `count` teams (T001, T002, ...) that only the `teams` list returns. */
+    addTeams: (count: number) => {
+      for (let n = 1; n <= count; n++) moreTeams.push({ id: `team-x${n}`, key: `T${String(n).padStart(3, "0")}`, name: `Team ${n}` });
+    },
     /** Adds `count` plain issues to a team; returns their identifiers. */
     seed: (teamKey: string, count: number) =>
       Array.from({ length: count }, () => {

@@ -34,16 +34,32 @@ export const ISSUE_FIELDS = graphql(`
     createdAt
     updatedAt
     description @include(if: $withDescription)
-    state @include(if: $withState) { name type }
-    assignee @include(if: $withAssignee) { name displayName }
-    team @include(if: $withTeam) { key }
-    labels(first: 20) @include(if: $withLabels) { nodes { name } }
-    project @include(if: $withProject) { name }
-    projectMilestone @include(if: $withMilestone) { name }
-    cycle @include(if: $withCycle) { number name }
-    parent @include(if: $withParent) { identifier }
-    relations(first: 25) @include(if: $withRelations) { nodes { type relatedIssue { identifier } } }
-    inverseRelations(first: 25) @include(if: $withRelations) { nodes { type issue { identifier } } }
+    number
+    previousIdentifiers
+    labelIds
+    startedAt
+    completedAt
+    canceledAt
+    archivedAt
+    triagedAt
+    state @include(if: $withState) { id name type }
+    assignee @include(if: $withAssignee) { id name displayName }
+    delegate @include(if: $withDelegate) { id name displayName }
+    creator @include(if: $withCreator) { id name displayName }
+    team @include(if: $withTeam) { id key }
+    labels(first: 20) @include(if: $withLabels) { nodes { name } pageInfo { hasNextPage endCursor } }
+    project @include(if: $withProject) { id name }
+    projectMilestone @include(if: $withMilestone) { id name }
+    cycle @include(if: $withCycle) { id number name }
+    parent @include(if: $withParent) { id identifier }
+    relations(first: 25) @include(if: $withRelations) {
+      nodes { id type relatedIssue { id identifier state { type } } }
+      pageInfo { hasNextPage endCursor }
+    }
+    inverseRelations(first: 25) @include(if: $withRelations) {
+      nodes { id type issue { id identifier state { type } } }
+      pageInfo { hasNextPage endCursor }
+    }
   }
 `);
 
@@ -62,16 +78,32 @@ export const SEARCH_FIELDS = graphql(`
     createdAt
     updatedAt
     description @include(if: $withDescription)
-    state @include(if: $withState) { name type }
-    assignee @include(if: $withAssignee) { name displayName }
-    team @include(if: $withTeam) { key }
-    labels(first: 20) @include(if: $withLabels) { nodes { name } }
-    project @include(if: $withProject) { name }
-    projectMilestone @include(if: $withMilestone) { name }
-    cycle @include(if: $withCycle) { number name }
-    parent @include(if: $withParent) { identifier }
-    relations(first: 25) @include(if: $withRelations) { nodes { type relatedIssue { identifier } } }
-    inverseRelations(first: 25) @include(if: $withRelations) { nodes { type issue { identifier } } }
+    number
+    previousIdentifiers
+    labelIds
+    startedAt
+    completedAt
+    canceledAt
+    archivedAt
+    triagedAt
+    state @include(if: $withState) { id name type }
+    assignee @include(if: $withAssignee) { id name displayName }
+    delegate @include(if: $withDelegate) { id name displayName }
+    creator @include(if: $withCreator) { id name displayName }
+    team @include(if: $withTeam) { id key }
+    labels(first: 20) @include(if: $withLabels) { nodes { name } pageInfo { hasNextPage endCursor } }
+    project @include(if: $withProject) { id name }
+    projectMilestone @include(if: $withMilestone) { id name }
+    cycle @include(if: $withCycle) { id number name }
+    parent @include(if: $withParent) { id identifier }
+    relations(first: 25) @include(if: $withRelations) {
+      nodes { id type relatedIssue { id identifier state { type } } }
+      pageInfo { hasNextPage endCursor }
+    }
+    inverseRelations(first: 25) @include(if: $withRelations) {
+      nodes { id type issue { id identifier state { type } } }
+      pageInfo { hasNextPage endCursor }
+    }
   }
 `);
 
@@ -84,13 +116,13 @@ export const COMMENT_FIELDS = graphql(`
 
 export const ISSUE_LIST = graphql(`
   query IssueList(
-    $filter: IssueFilter, $first: Int!, $after: String,
+    $filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean,
     $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false,
     $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false,
-    $withRelations: Boolean! = false
+    $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false
   ) {
-    issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) {
+    issues(filter: $filter, first: $first, after: $after, includeArchived: $includeArchived, orderBy: updatedAt) {
       nodes { ...IssueFields }
       pageInfo { hasNextPage endCursor }
     }
@@ -100,13 +132,13 @@ export const ISSUE_LIST = graphql(`
 /** Hybrid text + semantic search. Linear allows 30 of these per minute. */
 export const ISSUE_SEARCH = graphql(`
   query IssueSearch(
-    $term: String!, $filter: IssueFilter, $first: Int!, $after: String,
+    $term: String!, $filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean,
     $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false,
     $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false,
-    $withRelations: Boolean! = false
+    $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false
   ) {
-    searchIssues(term: $term, filter: $filter, first: $first, after: $after) {
+    searchIssues(term: $term, filter: $filter, first: $first, after: $after, includeArchived: $includeArchived) {
       nodes { ...SearchFields }
       pageInfo { hasNextPage endCursor }
     }
@@ -119,7 +151,7 @@ export const ISSUE_VIEW = graphql(`
     $withDescription: Boolean! = true, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
     $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
-    $withRelations: Boolean! = true
+    $withRelations: Boolean! = true, $withDelegate: Boolean! = true, $withCreator: Boolean! = false
   ) {
     issue(id: $id) {
       ...IssueFields
@@ -251,7 +283,7 @@ export const ISSUE_CREATE = graphql(`
     $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
     $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
-    $withRelations: Boolean! = false
+    $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false
   ) {
     issueCreate(input: $input) { success issue { ...IssueFields } }
   }
@@ -263,7 +295,7 @@ export const ISSUE_UPDATE = graphql(`
     $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
     $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
-    $withRelations: Boolean! = false
+    $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false
   ) {
     issueUpdate(id: $id, input: $input) { success issue { ...IssueFields } }
   }
@@ -279,10 +311,10 @@ export const ISSUE_BATCH_TEMPLATE = graphql(`
     $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
     $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
-    $withRelations: Boolean! = false
+    $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false
   ) {
     issueBatchUpdate(input: $input, ids: $ids) { success issues { ...IssueFields } }
-    issueRelationCreate(input: $relation) { success issueRelation { type issue { identifier } relatedIssue { identifier } } }
+    issueRelationCreate(input: $relation) { success issueRelation { id type issue { id identifier } relatedIssue { id identifier } } }
   }
 `);
 
@@ -304,7 +336,36 @@ export const COMMENT_UPDATE = graphql(`
 `);
 
 export const TEAMS = graphql(`
-  query Teams { teams(first: 100) { nodes { id key name } } }
+  query Teams($after: String) {
+    teams(first: 100, after: $after) { nodes { id key name } pageInfo { hasNextPage endCursor } }
+  }
+`);
+
+/**
+ * The rest of one issue's labels and relations, when the first page in the main request was not all of
+ * them (src/collections.ts). Only the collections asked for are selected.
+ */
+export const ISSUE_COLLECTIONS = graphql(`
+  query IssueCollections(
+    $id: String!, $labelsAfter: String, $relationsAfter: String, $inverseAfter: String,
+    $withLabels: Boolean! = false, $withRelations: Boolean! = false, $withInverse: Boolean! = false
+  ) {
+    issue(id: $id) {
+      id
+      labels(first: 250, after: $labelsAfter) @include(if: $withLabels) {
+        nodes { name }
+        pageInfo { hasNextPage endCursor }
+      }
+      relations(first: 250, after: $relationsAfter) @include(if: $withRelations) {
+        nodes { id type relatedIssue { id identifier state { type } } }
+        pageInfo { hasNextPage endCursor }
+      }
+      inverseRelations(first: 250, after: $inverseAfter) @include(if: $withInverse) {
+        nodes { id type issue { id identifier state { type } } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
 `);
 
 export const TEAM_DETAIL = graphql(`
@@ -314,9 +375,9 @@ export const TEAM_DETAIL = graphql(`
     teams(first: 1, filter: { key: { eqIgnoreCase: $key } }) {
       nodes {
         id key name
-        states(first: 50) { nodes { name type position } }
-        labels(first: 50) { nodes { name isGroup parent { name } } pageInfo { hasNextPage } }
-        members(first: 50) { nodes { name displayName } pageInfo { hasNextPage } }
+        states(first: 50) { nodes { id name type position } pageInfo { hasNextPage } }
+        labels(first: 50) { nodes { id name isGroup parent { name } } pageInfo { hasNextPage } }
+        members(first: 50) { nodes { id name displayName } pageInfo { hasNextPage } }
       }
     }
   }
@@ -335,6 +396,8 @@ export const AGENT_START = graphql(`
 /** An issue as any of the issue documents return it. Fields behind @include are optional. */
 export type IssueNode = (IssueFieldsFragment | SearchFieldsFragment) & {
   comments?: { nodes: CommentNode[] };
+  /** Set by src/collections.ts: the collections ("labels", "relations") that could not be read in full. */
+  incomplete?: string[];
 };
 export type CommentNode = CommentFieldsFragment;
 export type StateNode = StateFieldsFragment;
@@ -353,5 +416,7 @@ export const INCLUDE_VARS = [
   "withCycle",
   "withParent",
   "withRelations",
+  "withDelegate",
+  "withCreator",
 ] as const;
 export type IncludeVar = (typeof INCLUDE_VARS)[number];

@@ -3112,9 +3112,9 @@ export type WorkflowStateFilter = {
   updatedAt?: DateComparator | null | undefined;
 };
 
-export type IssueFieldsFragment = { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, state?: { name: string, type: string }, assignee?: { name: string, displayName: string } | null, team?: { key: string }, labels?: { nodes: Array<{ name: string }> }, project?: { name: string } | null, projectMilestone?: { name: string } | null, cycle?: { number: number, name: string | null } | null, parent?: { identifier: string } | null, relations?: { nodes: Array<{ type: string, relatedIssue: { identifier: string } }> }, inverseRelations?: { nodes: Array<{ type: string, issue: { identifier: string } }> } };
+export type IssueFieldsFragment = { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, number: number, previousIdentifiers: Array<string>, labelIds: Array<string>, startedAt: string | null, completedAt: string | null, canceledAt: string | null, archivedAt: string | null, triagedAt: string | null, state?: { id: string, name: string, type: string }, assignee?: { id: string, name: string, displayName: string } | null, delegate?: { id: string, name: string, displayName: string } | null, creator?: { id: string, name: string, displayName: string } | null, team?: { id: string, key: string }, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, project?: { id: string, name: string } | null, projectMilestone?: { id: string, name: string } | null, cycle?: { id: string, number: number, name: string | null } | null, parent?: { id: string, identifier: string } | null, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
 
-export type SearchFieldsFragment = { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, state?: { name: string, type: string }, assignee?: { name: string, displayName: string } | null, team?: { key: string }, labels?: { nodes: Array<{ name: string }> }, project?: { name: string } | null, projectMilestone?: { name: string } | null, cycle?: { number: number, name: string | null } | null, parent?: { identifier: string } | null, relations?: { nodes: Array<{ type: string, relatedIssue: { identifier: string } }> }, inverseRelations?: { nodes: Array<{ type: string, issue: { identifier: string } }> } };
+export type SearchFieldsFragment = { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, number: number, previousIdentifiers: Array<string>, labelIds: Array<string>, startedAt: string | null, completedAt: string | null, canceledAt: string | null, archivedAt: string | null, triagedAt: string | null, state?: { id: string, name: string, type: string }, assignee?: { id: string, name: string, displayName: string } | null, delegate?: { id: string, name: string, displayName: string } | null, creator?: { id: string, name: string, displayName: string } | null, team?: { id: string, key: string }, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, project?: { id: string, name: string } | null, projectMilestone?: { id: string, name: string } | null, cycle?: { id: string, number: number, name: string | null } | null, parent?: { id: string, identifier: string } | null, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
 
 export type CommentFieldsFragment = { id: string, body: string, createdAt: string, user: { name: string, displayName: string } | null };
 
@@ -3122,6 +3122,7 @@ export type IssueListQueryVariables = Exact<{
   filter?: IssueFilter | null | undefined;
   first: number;
   after?: string | null | undefined;
+  includeArchived?: boolean | null | undefined;
   withDescription?: boolean;
   withState?: boolean;
   withAssignee?: boolean;
@@ -3132,16 +3133,19 @@ export type IssueListQueryVariables = Exact<{
   withCycle?: boolean;
   withParent?: boolean;
   withRelations?: boolean;
+  withDelegate?: boolean;
+  withCreator?: boolean;
 }>;
 
 
-export type IssueListQuery = { issues: { nodes: Array<{ id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, state?: { name: string, type: string }, assignee?: { name: string, displayName: string } | null, team?: { key: string }, labels?: { nodes: Array<{ name: string }> }, project?: { name: string } | null, projectMilestone?: { name: string } | null, cycle?: { number: number, name: string | null } | null, parent?: { identifier: string } | null, relations?: { nodes: Array<{ type: string, relatedIssue: { identifier: string } }> }, inverseRelations?: { nodes: Array<{ type: string, issue: { identifier: string } }> } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
+export type IssueListQuery = { issues: { nodes: Array<{ id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, number: number, previousIdentifiers: Array<string>, labelIds: Array<string>, startedAt: string | null, completedAt: string | null, canceledAt: string | null, archivedAt: string | null, triagedAt: string | null, state?: { id: string, name: string, type: string }, assignee?: { id: string, name: string, displayName: string } | null, delegate?: { id: string, name: string, displayName: string } | null, creator?: { id: string, name: string, displayName: string } | null, team?: { id: string, key: string }, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, project?: { id: string, name: string } | null, projectMilestone?: { id: string, name: string } | null, cycle?: { id: string, number: number, name: string | null } | null, parent?: { id: string, identifier: string } | null, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
 
 export type IssueSearchQueryVariables = Exact<{
   term: string;
   filter?: IssueFilter | null | undefined;
   first: number;
   after?: string | null | undefined;
+  includeArchived?: boolean | null | undefined;
   withDescription?: boolean;
   withState?: boolean;
   withAssignee?: boolean;
@@ -3152,10 +3156,12 @@ export type IssueSearchQueryVariables = Exact<{
   withCycle?: boolean;
   withParent?: boolean;
   withRelations?: boolean;
+  withDelegate?: boolean;
+  withCreator?: boolean;
 }>;
 
 
-export type IssueSearchQuery = { searchIssues: { nodes: Array<{ id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, state?: { name: string, type: string }, assignee?: { name: string, displayName: string } | null, team?: { key: string }, labels?: { nodes: Array<{ name: string }> }, project?: { name: string } | null, projectMilestone?: { name: string } | null, cycle?: { number: number, name: string | null } | null, parent?: { identifier: string } | null, relations?: { nodes: Array<{ type: string, relatedIssue: { identifier: string } }> }, inverseRelations?: { nodes: Array<{ type: string, issue: { identifier: string } }> } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
+export type IssueSearchQuery = { searchIssues: { nodes: Array<{ id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, number: number, previousIdentifiers: Array<string>, labelIds: Array<string>, startedAt: string | null, completedAt: string | null, canceledAt: string | null, archivedAt: string | null, triagedAt: string | null, state?: { id: string, name: string, type: string }, assignee?: { id: string, name: string, displayName: string } | null, delegate?: { id: string, name: string, displayName: string } | null, creator?: { id: string, name: string, displayName: string } | null, team?: { id: string, key: string }, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, project?: { id: string, name: string } | null, projectMilestone?: { id: string, name: string } | null, cycle?: { id: string, number: number, name: string | null } | null, parent?: { id: string, identifier: string } | null, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
 
 export type IssueViewQueryVariables = Exact<{
   id: string;
@@ -3171,10 +3177,12 @@ export type IssueViewQueryVariables = Exact<{
   withCycle?: boolean;
   withParent?: boolean;
   withRelations?: boolean;
+  withDelegate?: boolean;
+  withCreator?: boolean;
 }>;
 
 
-export type IssueViewQuery = { issue: { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, comments?: { nodes: Array<{ id: string, body: string, createdAt: string, user: { name: string, displayName: string } | null }> }, state?: { name: string, type: string }, assignee?: { name: string, displayName: string } | null, team?: { key: string }, labels?: { nodes: Array<{ name: string }> }, project?: { name: string } | null, projectMilestone?: { name: string } | null, cycle?: { number: number, name: string | null } | null, parent?: { identifier: string } | null, relations?: { nodes: Array<{ type: string, relatedIssue: { identifier: string } }> }, inverseRelations?: { nodes: Array<{ type: string, issue: { identifier: string } }> } } };
+export type IssueViewQuery = { issue: { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, number: number, previousIdentifiers: Array<string>, labelIds: Array<string>, startedAt: string | null, completedAt: string | null, canceledAt: string | null, archivedAt: string | null, triagedAt: string | null, comments?: { nodes: Array<{ id: string, body: string, createdAt: string, user: { name: string, displayName: string } | null }> }, state?: { id: string, name: string, type: string }, assignee?: { id: string, name: string, displayName: string } | null, delegate?: { id: string, name: string, displayName: string } | null, creator?: { id: string, name: string, displayName: string } | null, team?: { id: string, key: string }, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, project?: { id: string, name: string } | null, projectMilestone?: { id: string, name: string } | null, cycle?: { id: string, number: number, name: string | null } | null, parent?: { id: string, identifier: string } | null, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } } };
 
 export type StateFieldsFragment = { id: string, name: string, type: string, position: number };
 
@@ -3267,10 +3275,12 @@ export type IssueCreateMutationVariables = Exact<{
   withCycle?: boolean;
   withParent?: boolean;
   withRelations?: boolean;
+  withDelegate?: boolean;
+  withCreator?: boolean;
 }>;
 
 
-export type IssueCreateMutation = { issueCreate: { success: boolean, issue: { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, state?: { name: string, type: string }, assignee?: { name: string, displayName: string } | null, team?: { key: string }, labels?: { nodes: Array<{ name: string }> }, project?: { name: string } | null, projectMilestone?: { name: string } | null, cycle?: { number: number, name: string | null } | null, parent?: { identifier: string } | null, relations?: { nodes: Array<{ type: string, relatedIssue: { identifier: string } }> }, inverseRelations?: { nodes: Array<{ type: string, issue: { identifier: string } }> } } | null } };
+export type IssueCreateMutation = { issueCreate: { success: boolean, issue: { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, number: number, previousIdentifiers: Array<string>, labelIds: Array<string>, startedAt: string | null, completedAt: string | null, canceledAt: string | null, archivedAt: string | null, triagedAt: string | null, state?: { id: string, name: string, type: string }, assignee?: { id: string, name: string, displayName: string } | null, delegate?: { id: string, name: string, displayName: string } | null, creator?: { id: string, name: string, displayName: string } | null, team?: { id: string, key: string }, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, project?: { id: string, name: string } | null, projectMilestone?: { id: string, name: string } | null, cycle?: { id: string, number: number, name: string | null } | null, parent?: { id: string, identifier: string } | null, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } } | null } };
 
 export type IssueUpdateMutationVariables = Exact<{
   id: string;
@@ -3285,10 +3295,12 @@ export type IssueUpdateMutationVariables = Exact<{
   withCycle?: boolean;
   withParent?: boolean;
   withRelations?: boolean;
+  withDelegate?: boolean;
+  withCreator?: boolean;
 }>;
 
 
-export type IssueUpdateMutation = { issueUpdate: { success: boolean, issue: { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, state?: { name: string, type: string }, assignee?: { name: string, displayName: string } | null, team?: { key: string }, labels?: { nodes: Array<{ name: string }> }, project?: { name: string } | null, projectMilestone?: { name: string } | null, cycle?: { number: number, name: string | null } | null, parent?: { identifier: string } | null, relations?: { nodes: Array<{ type: string, relatedIssue: { identifier: string } }> }, inverseRelations?: { nodes: Array<{ type: string, issue: { identifier: string } }> } } | null } };
+export type IssueUpdateMutation = { issueUpdate: { success: boolean, issue: { id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, number: number, previousIdentifiers: Array<string>, labelIds: Array<string>, startedAt: string | null, completedAt: string | null, canceledAt: string | null, archivedAt: string | null, triagedAt: string | null, state?: { id: string, name: string, type: string }, assignee?: { id: string, name: string, displayName: string } | null, delegate?: { id: string, name: string, displayName: string } | null, creator?: { id: string, name: string, displayName: string } | null, team?: { id: string, key: string }, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, project?: { id: string, name: string } | null, projectMilestone?: { id: string, name: string } | null, cycle?: { id: string, number: number, name: string | null } | null, parent?: { id: string, identifier: string } | null, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } } | null } };
 
 export type IssueBatchTemplateMutationVariables = Exact<{
   input: IssueUpdateInput;
@@ -3304,10 +3316,12 @@ export type IssueBatchTemplateMutationVariables = Exact<{
   withCycle?: boolean;
   withParent?: boolean;
   withRelations?: boolean;
+  withDelegate?: boolean;
+  withCreator?: boolean;
 }>;
 
 
-export type IssueBatchTemplateMutation = { issueBatchUpdate: { success: boolean, issues: Array<{ id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, state?: { name: string, type: string }, assignee?: { name: string, displayName: string } | null, team?: { key: string }, labels?: { nodes: Array<{ name: string }> }, project?: { name: string } | null, projectMilestone?: { name: string } | null, cycle?: { number: number, name: string | null } | null, parent?: { identifier: string } | null, relations?: { nodes: Array<{ type: string, relatedIssue: { identifier: string } }> }, inverseRelations?: { nodes: Array<{ type: string, issue: { identifier: string } }> } }> }, issueRelationCreate: { success: boolean, issueRelation: { type: string, issue: { identifier: string }, relatedIssue: { identifier: string } } } };
+export type IssueBatchTemplateMutation = { issueBatchUpdate: { success: boolean, issues: Array<{ id: string, identifier: string, title: string, url: string, branchName: string, priority: number, priorityLabel: string, estimate: number | null, dueDate: string | null, createdAt: string, updatedAt: string, description?: string | null, number: number, previousIdentifiers: Array<string>, labelIds: Array<string>, startedAt: string | null, completedAt: string | null, canceledAt: string | null, archivedAt: string | null, triagedAt: string | null, state?: { id: string, name: string, type: string }, assignee?: { id: string, name: string, displayName: string } | null, delegate?: { id: string, name: string, displayName: string } | null, creator?: { id: string, name: string, displayName: string } | null, team?: { id: string, key: string }, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, project?: { id: string, name: string } | null, projectMilestone?: { id: string, name: string } | null, cycle?: { id: string, number: number, name: string | null } | null, parent?: { id: string, identifier: string } | null, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } }> }, issueRelationCreate: { success: boolean, issueRelation: { id: string, type: string, issue: { id: string, identifier: string }, relatedIssue: { id: string, identifier: string } } } };
 
 export type CommentCreateMutationVariables = Exact<{
   input: CommentCreateInput;
@@ -3331,17 +3345,32 @@ export type CommentUpdateMutationVariables = Exact<{
 
 export type CommentUpdateMutation = { commentUpdate: { success: boolean, comment: { id: string, url: string } } };
 
-export type TeamsQueryVariables = Exact<{ [key: string]: never; }>;
+export type TeamsQueryVariables = Exact<{
+  after?: string | null | undefined;
+}>;
 
 
-export type TeamsQuery = { teams: { nodes: Array<{ id: string, key: string, name: string }> } };
+export type TeamsQuery = { teams: { nodes: Array<{ id: string, key: string, name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } };
+
+export type IssueCollectionsQueryVariables = Exact<{
+  id: string;
+  labelsAfter?: string | null | undefined;
+  relationsAfter?: string | null | undefined;
+  inverseAfter?: string | null | undefined;
+  withLabels?: boolean;
+  withRelations?: boolean;
+  withInverse?: boolean;
+}>;
+
+
+export type IssueCollectionsQuery = { issue: { id: string, labels?: { nodes: Array<{ name: string }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, relations?: { nodes: Array<{ id: string, type: string, relatedIssue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } }, inverseRelations?: { nodes: Array<{ id: string, type: string, issue: { id: string, identifier: string, state: { type: string } } }>, pageInfo: { hasNextPage: boolean, endCursor: string | null } } } };
 
 export type TeamDetailQueryVariables = Exact<{
   key: string;
 }>;
 
 
-export type TeamDetailQuery = { teams: { nodes: Array<{ id: string, key: string, name: string, states: { nodes: Array<{ name: string, type: string, position: number }> }, labels: { nodes: Array<{ name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, members: { nodes: Array<{ name: string, displayName: string }>, pageInfo: { hasNextPage: boolean } } }> } };
+export type TeamDetailQuery = { teams: { nodes: Array<{ id: string, key: string, name: string, states: { nodes: Array<{ id: string, name: string, type: string, position: number }>, pageInfo: { hasNextPage: boolean } }, labels: { nodes: Array<{ id: string, name: string, isGroup: boolean, parent: { name: string } | null }>, pageInfo: { hasNextPage: boolean } }, members: { nodes: Array<{ id: string, name: string, displayName: string }>, pageInfo: { hasNextPage: boolean } } }> } };
 
 export type ViewerQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -3387,49 +3416,96 @@ export const IssueFieldsFragmentDoc = new TypedDocumentString(`
   createdAt
   updatedAt
   description @include(if: $withDescription)
+  number
+  previousIdentifiers
+  labelIds
+  startedAt
+  completedAt
+  canceledAt
+  archivedAt
+  triagedAt
   state @include(if: $withState) {
+    id
     name
     type
   }
   assignee @include(if: $withAssignee) {
+    id
+    name
+    displayName
+  }
+  delegate @include(if: $withDelegate) {
+    id
+    name
+    displayName
+  }
+  creator @include(if: $withCreator) {
+    id
     name
     displayName
   }
   team @include(if: $withTeam) {
+    id
     key
   }
   labels(first: 20) @include(if: $withLabels) {
     nodes {
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
   project @include(if: $withProject) {
+    id
     name
   }
   projectMilestone @include(if: $withMilestone) {
+    id
     name
   }
   cycle @include(if: $withCycle) {
+    id
     number
     name
   }
   parent @include(if: $withParent) {
+    id
     identifier
   }
   relations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       relatedIssue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
   inverseRelations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       issue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }
@@ -3448,49 +3524,96 @@ export const SearchFieldsFragmentDoc = new TypedDocumentString(`
   createdAt
   updatedAt
   description @include(if: $withDescription)
+  number
+  previousIdentifiers
+  labelIds
+  startedAt
+  completedAt
+  canceledAt
+  archivedAt
+  triagedAt
   state @include(if: $withState) {
+    id
     name
     type
   }
   assignee @include(if: $withAssignee) {
+    id
+    name
+    displayName
+  }
+  delegate @include(if: $withDelegate) {
+    id
+    name
+    displayName
+  }
+  creator @include(if: $withCreator) {
+    id
     name
     displayName
   }
   team @include(if: $withTeam) {
+    id
     key
   }
   labels(first: 20) @include(if: $withLabels) {
     nodes {
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
   project @include(if: $withProject) {
+    id
     name
   }
   projectMilestone @include(if: $withMilestone) {
+    id
     name
   }
   cycle @include(if: $withCycle) {
+    id
     number
     name
   }
   parent @include(if: $withParent) {
+    id
     identifier
   }
   relations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       relatedIssue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
   inverseRelations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       issue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }
@@ -3589,8 +3712,14 @@ fragment UserFields on User {
   email
 }`, {"fragmentName":"TeamFields"}) as unknown as TypedDocumentString<TeamFieldsFragment, unknown>;
 export const IssueListDocument = new TypedDocumentString(`
-    query IssueList($filter: IssueFilter, $first: Int!, $after: String, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false, $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false, $withRelations: Boolean! = false) {
-  issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) {
+    query IssueList($filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false, $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
+  issues(
+    filter: $filter
+    first: $first
+    after: $after
+    includeArchived: $includeArchived
+    orderBy: updatedAt
+  ) {
     nodes {
       ...IssueFields
     }
@@ -3613,55 +3742,108 @@ export const IssueListDocument = new TypedDocumentString(`
   createdAt
   updatedAt
   description @include(if: $withDescription)
+  number
+  previousIdentifiers
+  labelIds
+  startedAt
+  completedAt
+  canceledAt
+  archivedAt
+  triagedAt
   state @include(if: $withState) {
+    id
     name
     type
   }
   assignee @include(if: $withAssignee) {
+    id
+    name
+    displayName
+  }
+  delegate @include(if: $withDelegate) {
+    id
+    name
+    displayName
+  }
+  creator @include(if: $withCreator) {
+    id
     name
     displayName
   }
   team @include(if: $withTeam) {
+    id
     key
   }
   labels(first: 20) @include(if: $withLabels) {
     nodes {
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
   project @include(if: $withProject) {
+    id
     name
   }
   projectMilestone @include(if: $withMilestone) {
+    id
     name
   }
   cycle @include(if: $withCycle) {
+    id
     number
     name
   }
   parent @include(if: $withParent) {
+    id
     identifier
   }
   relations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       relatedIssue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
   inverseRelations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       issue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }`) as unknown as TypedDocumentString<IssueListQuery, IssueListQueryVariables>;
 export const IssueSearchDocument = new TypedDocumentString(`
-    query IssueSearch($term: String!, $filter: IssueFilter, $first: Int!, $after: String, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false, $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false, $withRelations: Boolean! = false) {
-  searchIssues(term: $term, filter: $filter, first: $first, after: $after) {
+    query IssueSearch($term: String!, $filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = false, $withMilestone: Boolean! = false, $withCycle: Boolean! = false, $withParent: Boolean! = false, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
+  searchIssues(
+    term: $term
+    filter: $filter
+    first: $first
+    after: $after
+    includeArchived: $includeArchived
+  ) {
     nodes {
       ...SearchFields
     }
@@ -3684,54 +3866,101 @@ export const IssueSearchDocument = new TypedDocumentString(`
   createdAt
   updatedAt
   description @include(if: $withDescription)
+  number
+  previousIdentifiers
+  labelIds
+  startedAt
+  completedAt
+  canceledAt
+  archivedAt
+  triagedAt
   state @include(if: $withState) {
+    id
     name
     type
   }
   assignee @include(if: $withAssignee) {
+    id
+    name
+    displayName
+  }
+  delegate @include(if: $withDelegate) {
+    id
+    name
+    displayName
+  }
+  creator @include(if: $withCreator) {
+    id
     name
     displayName
   }
   team @include(if: $withTeam) {
+    id
     key
   }
   labels(first: 20) @include(if: $withLabels) {
     nodes {
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
   project @include(if: $withProject) {
+    id
     name
   }
   projectMilestone @include(if: $withMilestone) {
+    id
     name
   }
   cycle @include(if: $withCycle) {
+    id
     number
     name
   }
   parent @include(if: $withParent) {
+    id
     identifier
   }
   relations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       relatedIssue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
   inverseRelations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       issue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }`) as unknown as TypedDocumentString<IssueSearchQuery, IssueSearchQueryVariables>;
 export const IssueViewDocument = new TypedDocumentString(`
-    query IssueView($id: String!, $withComments: Boolean! = false, $commentsFirst: Int! = 20, $withDescription: Boolean! = true, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = true) {
+    query IssueView($id: String!, $withComments: Boolean! = false, $commentsFirst: Int! = 20, $withDescription: Boolean! = true, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = true, $withDelegate: Boolean! = true, $withCreator: Boolean! = false) {
   issue(id: $id) {
     ...IssueFields
     comments(first: $commentsFirst) @include(if: $withComments) {
@@ -3754,49 +3983,96 @@ export const IssueViewDocument = new TypedDocumentString(`
   createdAt
   updatedAt
   description @include(if: $withDescription)
+  number
+  previousIdentifiers
+  labelIds
+  startedAt
+  completedAt
+  canceledAt
+  archivedAt
+  triagedAt
   state @include(if: $withState) {
+    id
     name
     type
   }
   assignee @include(if: $withAssignee) {
+    id
+    name
+    displayName
+  }
+  delegate @include(if: $withDelegate) {
+    id
+    name
+    displayName
+  }
+  creator @include(if: $withCreator) {
+    id
     name
     displayName
   }
   team @include(if: $withTeam) {
+    id
     key
   }
   labels(first: 20) @include(if: $withLabels) {
     nodes {
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
   project @include(if: $withProject) {
+    id
     name
   }
   projectMilestone @include(if: $withMilestone) {
+    id
     name
   }
   cycle @include(if: $withCycle) {
+    id
     number
     name
   }
   parent @include(if: $withParent) {
+    id
     identifier
   }
   relations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       relatedIssue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
   inverseRelations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       issue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }
@@ -4136,7 +4412,7 @@ export const IssueIdDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<IssueIdQuery, IssueIdQueryVariables>;
 export const IssueCreateDocument = new TypedDocumentString(`
-    mutation IssueCreate($input: IssueCreateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false) {
+    mutation IssueCreate($input: IssueCreateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
   issueCreate(input: $input) {
     success
     issue {
@@ -4157,54 +4433,101 @@ export const IssueCreateDocument = new TypedDocumentString(`
   createdAt
   updatedAt
   description @include(if: $withDescription)
+  number
+  previousIdentifiers
+  labelIds
+  startedAt
+  completedAt
+  canceledAt
+  archivedAt
+  triagedAt
   state @include(if: $withState) {
+    id
     name
     type
   }
   assignee @include(if: $withAssignee) {
+    id
+    name
+    displayName
+  }
+  delegate @include(if: $withDelegate) {
+    id
+    name
+    displayName
+  }
+  creator @include(if: $withCreator) {
+    id
     name
     displayName
   }
   team @include(if: $withTeam) {
+    id
     key
   }
   labels(first: 20) @include(if: $withLabels) {
     nodes {
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
   project @include(if: $withProject) {
+    id
     name
   }
   projectMilestone @include(if: $withMilestone) {
+    id
     name
   }
   cycle @include(if: $withCycle) {
+    id
     number
     name
   }
   parent @include(if: $withParent) {
+    id
     identifier
   }
   relations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       relatedIssue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
   inverseRelations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       issue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }`) as unknown as TypedDocumentString<IssueCreateMutation, IssueCreateMutationVariables>;
 export const IssueUpdateDocument = new TypedDocumentString(`
-    mutation IssueUpdate($id: String!, $input: IssueUpdateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false) {
+    mutation IssueUpdate($id: String!, $input: IssueUpdateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
   issueUpdate(id: $id, input: $input) {
     success
     issue {
@@ -4225,54 +4548,101 @@ export const IssueUpdateDocument = new TypedDocumentString(`
   createdAt
   updatedAt
   description @include(if: $withDescription)
+  number
+  previousIdentifiers
+  labelIds
+  startedAt
+  completedAt
+  canceledAt
+  archivedAt
+  triagedAt
   state @include(if: $withState) {
+    id
     name
     type
   }
   assignee @include(if: $withAssignee) {
+    id
+    name
+    displayName
+  }
+  delegate @include(if: $withDelegate) {
+    id
+    name
+    displayName
+  }
+  creator @include(if: $withCreator) {
+    id
     name
     displayName
   }
   team @include(if: $withTeam) {
+    id
     key
   }
   labels(first: 20) @include(if: $withLabels) {
     nodes {
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
   project @include(if: $withProject) {
+    id
     name
   }
   projectMilestone @include(if: $withMilestone) {
+    id
     name
   }
   cycle @include(if: $withCycle) {
+    id
     number
     name
   }
   parent @include(if: $withParent) {
+    id
     identifier
   }
   relations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       relatedIssue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
   inverseRelations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       issue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }`) as unknown as TypedDocumentString<IssueUpdateMutation, IssueUpdateMutationVariables>;
 export const IssueBatchTemplateDocument = new TypedDocumentString(`
-    mutation IssueBatchTemplate($input: IssueUpdateInput!, $ids: [UUID!]!, $relation: IssueRelationCreateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false) {
+    mutation IssueBatchTemplate($input: IssueUpdateInput!, $ids: [UUID!]!, $relation: IssueRelationCreateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
   issueBatchUpdate(input: $input, ids: $ids) {
     success
     issues {
@@ -4282,11 +4652,14 @@ export const IssueBatchTemplateDocument = new TypedDocumentString(`
   issueRelationCreate(input: $relation) {
     success
     issueRelation {
+      id
       type
       issue {
+        id
         identifier
       }
       relatedIssue {
+        id
         identifier
       }
     }
@@ -4305,49 +4678,96 @@ export const IssueBatchTemplateDocument = new TypedDocumentString(`
   createdAt
   updatedAt
   description @include(if: $withDescription)
+  number
+  previousIdentifiers
+  labelIds
+  startedAt
+  completedAt
+  canceledAt
+  archivedAt
+  triagedAt
   state @include(if: $withState) {
+    id
     name
     type
   }
   assignee @include(if: $withAssignee) {
+    id
+    name
+    displayName
+  }
+  delegate @include(if: $withDelegate) {
+    id
+    name
+    displayName
+  }
+  creator @include(if: $withCreator) {
+    id
     name
     displayName
   }
   team @include(if: $withTeam) {
+    id
     key
   }
   labels(first: 20) @include(if: $withLabels) {
     nodes {
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
   project @include(if: $withProject) {
+    id
     name
   }
   projectMilestone @include(if: $withMilestone) {
+    id
     name
   }
   cycle @include(if: $withCycle) {
+    id
     number
     name
   }
   parent @include(if: $withParent) {
+    id
     identifier
   }
   relations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       relatedIssue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
   inverseRelations(first: 25) @include(if: $withRelations) {
     nodes {
+      id
       type
       issue {
+        id
         identifier
+        state {
+          type
+        }
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }`) as unknown as TypedDocumentString<IssueBatchTemplateMutation, IssueBatchTemplateMutationVariables>;
@@ -4386,16 +4806,70 @@ export const CommentUpdateDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CommentUpdateMutation, CommentUpdateMutationVariables>;
 export const TeamsDocument = new TypedDocumentString(`
-    query Teams {
-  teams(first: 100) {
+    query Teams($after: String) {
+  teams(first: 100, after: $after) {
     nodes {
       id
       key
       name
     }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
 }
     `) as unknown as TypedDocumentString<TeamsQuery, TeamsQueryVariables>;
+export const IssueCollectionsDocument = new TypedDocumentString(`
+    query IssueCollections($id: String!, $labelsAfter: String, $relationsAfter: String, $inverseAfter: String, $withLabels: Boolean! = false, $withRelations: Boolean! = false, $withInverse: Boolean! = false) {
+  issue(id: $id) {
+    id
+    labels(first: 250, after: $labelsAfter) @include(if: $withLabels) {
+      nodes {
+        name
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+    relations(first: 250, after: $relationsAfter) @include(if: $withRelations) {
+      nodes {
+        id
+        type
+        relatedIssue {
+          id
+          identifier
+          state {
+            type
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+    inverseRelations(first: 250, after: $inverseAfter) @include(if: $withInverse) {
+      nodes {
+        id
+        type
+        issue {
+          id
+          identifier
+          state {
+            type
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<IssueCollectionsQuery, IssueCollectionsQueryVariables>;
 export const TeamDetailDocument = new TypedDocumentString(`
     query TeamDetail($key: String!) {
   teams(first: 1, filter: { key: { eqIgnoreCase: $key } }) {
@@ -4405,13 +4879,18 @@ export const TeamDetailDocument = new TypedDocumentString(`
       name
       states(first: 50) {
         nodes {
+          id
           name
           type
           position
         }
+        pageInfo {
+          hasNextPage
+        }
       }
       labels(first: 50) {
         nodes {
+          id
           name
           isGroup
           parent {
@@ -4424,6 +4903,7 @@ export const TeamDetailDocument = new TypedDocumentString(`
       }
       members(first: 50) {
         nodes {
+          id
           name
           displayName
         }

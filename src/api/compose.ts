@@ -34,11 +34,13 @@ const DEFAULTS: Record<IncludeVar, boolean> = {
   withCycle: true,
   withParent: true,
   withRelations: false,
+  withDelegate: false,
+  withCreator: false,
 };
 
 const ISSUE_SELECTION = "{ success issue { ...IssueFields } }";
 const BATCH_SELECTION = "{ success issues { ...IssueFields } }";
-const RELATION_SELECTION = "{ success issueRelation { type issue { identifier } relatedIssue { identifier } } }";
+const RELATION_SELECTION = "{ success issueRelation { id type issue { id identifier } relatedIssue { id identifier } } }";
 
 export type StepKind = "create" | "update" | "batch" | "relation";
 
