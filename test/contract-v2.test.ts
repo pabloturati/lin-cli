@@ -1,0 +1,727 @@
+/**
+ * JSON contract 2 (docs/CONTRACT.md), checked against the fake Linear (test/mock-linear.ts). Results here
+ * are about lin's output shapes and requests, not about Linear's own behaviour: the fake implements the
+ * pieces of Linear's semantics that lin relies on (nested paging, blocked-by filters, archived issues).
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import Ajv2020 from "ajv/dist/2020.js";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { completeIssues } from "../src/collections.ts";
+import { ISSUE_FIELDS, type IssueNode } from "../src/api/queries.ts";
+import { jsonMode, warningLine } from "../src/context.ts";
+import { pick } from "../src/fields.ts";
+import { issueJson } from "../src/format.ts";
+import { startMockLinear } from "./mock-linear.ts";
+
+const ROOT = join(import.meta.dir, "..");
+const MAIN = join(ROOT, "src", "main.ts");
+const SCHEMA_DIR = join(ROOT, "schemas", "v2");
+const schemaFile = (name: string) => JSON.parse(readFileSync(join(SCHEMA_DIR, `${name}.schema.json`), "utf8"));
+
+// One Ajv with every schema loaded, so $refs between them resolve.
+const ajv = new Ajv2020({ strict: true });
+const NAMES = ["issue", "issue-list", "error", "warning", "team", "team-list", "version", "contract", "trace"];
+for (const n of NAMES) ajv.addSchema(schemaFile(n));
+const validator = (name: string) => ajv.getSchema(schemaFile(name).$id)!;
+
+let mock: ReturnType<typeof startMockLinear>;
+let dir: string;
+beforeAll(() => {
+  mock = startMockLinear();
+});
+afterAll(() => mock.stop());
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "lin-v2-"));
+  mock.requests.length = 0;
+  mock.softFail.clear();
+});
+
+async function lin(args: string[], env: Record<string, string> = {}) {
+  const proc = Bun.spawn([process.execPath, MAIN, ...args], {
+    cwd: dir,
+    env: {
+      PATH: process.env.PATH!,
+      HOME: dir,
+      LIN_API_URL: mock.url,
+      LINEAR_API_KEY: "lin_api_placeholder",
+      LIN_STATE_DIR: join(dir, "state"),
+      LIN_BIN: "/opt/test/bin/lin",
+      GIT_CONFIG_GLOBAL: join(dir, "gitconfig"),
+      GIT_CONFIG_NOSYSTEM: "1",
+      ...env,
+    },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  return { stdout, stderr, exit };
+}
+
+const ops = () => mock.requests.map((r) => r.operation);
+const ofOp = (op: string) => mock.requests.filter((r) => r.operation === op);
+
+/** stderr in JSON mode: every line is a warning or an error, and the error comes last. */
+function stderrLines(stderr: string): { warning?: any; error?: any }[] {
+  const lines = stderr.split("\n").filter(Boolean);
+  const parsed = lines.map((l) => JSON.parse(l));
+  parsed.forEach((p, i) => {
+    const name = "warning" in p ? "warning" : "error";
+    const v = validator(name);
+    expect(v(p), `${l(lines[i])}: ${JSON.stringify(v.errors)}`).toBe(true);
+    if (name === "error") expect(i).toBe(parsed.length - 1);
+  });
+  return parsed;
+}
+const l = (s: string | undefined) => (s ?? "").slice(0, 200);
+
+/** stdout in JSON mode: exactly one JSON document and a newline. Returns it. */
+function oneDocument(stdout: string): any {
+  expect(stdout.endsWith("\n")).toBe(true);
+  expect(stdout.trimEnd().split("\n")).toHaveLength(1);
+  return JSON.parse(stdout);
+}
+
+const listDoc = (stdout: string) => {
+  const d = oneDocument(stdout);
+  const v = validator("issue-list");
+  expect(v(d), JSON.stringify(v.errors)).toBe(true);
+  return d;
+};
+const issueDoc = (stdout: string) => {
+  const d = oneDocument(stdout);
+  const v = validator("issue");
+  expect(v(d), JSON.stringify(v.errors)).toBe(true);
+  return d;
+};
+
+const DEFAULT_LIST_KEYS = [
+  "identifier", "id", "title", "state", "stateType", "priority", "priorityLabel", "assignee", "team", "labels", "estimate",
+  "dueDate", "url", "branchName", "createdAt", "updatedAt",
+];
+
+// ---------------------------------------------------------------------------------------------------------
+describe("every JSON command prints one document and only JSON lines on stderr", () => {
+  const cases: { name: string; args: string[]; schema?: string; check?: (d: any) => void }[] = [
+    { name: "issue list", args: ["issue", "list", "--json"], schema: "issue-list" },
+    { name: "issue list --fields", args: ["issue", "list", "--fields", "identifier,state"], schema: "issue-list" },
+    { name: "issue view", args: ["issue", "view", "ENG-1", "--json"], schema: "issue" },
+    { name: "issue create", args: ["issue", "create", "--team", "ENG", "--title", "New", "--json"], schema: "issue" },
+    { name: "issue update (one ref)", args: ["issue", "update", "ENG-1", "--priority", "high", "--json"], schema: "issue-list" },
+    { name: "issue update (many refs)", args: ["issue", "update", "ENG-1", "OPS-4", "--priority", "high", "--json"], schema: "issue-list" },
+    { name: "issue update with a relation", args: ["issue", "update", "ENG-1", "--blocks", "ENG-2", "--json"], schema: "issue-list" },
+    { name: "issue start", args: ["issue", "start", "ENG-2", "--json"], schema: "issue" },
+    { name: "issue comment", args: ["issue", "comment", "ENG-1", "--body", "hi", "--json"], check: (d) => expect(Object.keys(d).sort()).toEqual(["id", "url"]) },
+    { name: "issue update --dry-run", args: ["issue", "update", "ENG-1", "--priority", "low", "--dry-run"], check: (d) => expect(d.dryRun).toBe(true) },
+    { name: "team", args: ["team", "--json"], schema: "team-list" },
+    { name: "team KEY", args: ["team", "ENG", "--json"], schema: "team" },
+    { name: "contract", args: ["contract", "--json"], schema: "contract" },
+    { name: "--version", args: ["--version", "--json"], schema: "version" },
+    { name: "open --print", args: ["open", "ENG-1", "--print", "--json"], check: (d) => expect(d).toEqual({ url: "https://linear.app/test/issue/ENG-1", opened: null }) },
+    {
+      name: "skill install --dry-run",
+      args: ["skill", "install", "claude-code", "--global", "--dry-run", "--json"],
+      check: (d) => {
+        expect(d.pageInfo).toEqual({ hasNextPage: false, endCursor: null });
+        expect(d.items.length).toBeGreaterThan(0);
+        expect(d.items.every((i: { path: string; action: string }) => i.path && i.action)).toBe(true);
+      },
+    },
+  ];
+  for (const c of cases) {
+    test(c.name, async () => {
+      const r = await lin(c.args);
+      expect(r.exit, r.stderr).toBe(0);
+      const doc = c.schema === "issue-list" ? listDoc(r.stdout) : c.schema === "issue" ? issueDoc(r.stdout) : oneDocument(r.stdout);
+      if (c.schema && c.schema !== "issue-list" && c.schema !== "issue") {
+        const v = validator(c.schema);
+        expect(v(doc), JSON.stringify(v.errors)).toBe(true);
+      }
+      c.check?.(doc);
+      stderrLines(r.stderr);
+    });
+  }
+
+  test("a failure: stdout empty, one error line", async () => {
+    const r = await lin(["issue", "view", "ENG-404", "--json"]);
+    expect(r.exit).toBe(3);
+    expect(r.stdout).toBe("");
+    const lines = stderrLines(r.stderr);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.error!.code).toBe("not_found");
+  });
+
+  test("--fields and --ndjson imply JSON mode for errors too", async () => {
+    for (const flag of [["--fields", "nope"], ["--ndjson", "--limit", "0"]]) {
+      const r = await lin(["issue", "list", ...flag]);
+      expect(r.exit).toBe(2);
+      expect(stderrLines(r.stderr)).toHaveLength(1);
+    }
+  });
+
+  test("a create retried with --id: the already_exists warning is a JSON line (text mode: plain text)", async () => {
+    const id = crypto.randomUUID();
+    const base = ["issue", "create", "--team", "ENG", "--title", "Once", "--id", id];
+    expect((await lin([...base, "--json"])).exit).toBe(0);
+    const again = await lin([...base, "--json"]);
+    expect(again.exit).toBe(0);
+    const w = stderrLines(again.stderr);
+    expect(w).toEqual([{ warning: { code: "already_exists", message: expect.any(String), id } }]);
+    issueDoc(again.stdout);
+    expect(ofOp("IssueCreate")).toHaveLength(1);
+    const text = await lin(base);
+    expect(text.stderr).toContain("already exists");
+    expect(text.stderr).not.toContain('"warning"');
+    // The same for a comment.
+    const cid = crypto.randomUUID();
+    await lin(["issue", "comment", "ENG-1", "--body", "x", "--id", cid, "--json"]);
+    const cw = await lin(["issue", "comment", "ENG-1", "--body", "x", "--id", cid, "--json"]);
+    expect(stderrLines(cw.stderr)[0]!.warning!.code).toBe("already_exists");
+    expect(oneDocument(cw.stdout)).toMatchObject({ id: cid });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("--ndjson", () => {
+  test("one issue per line, default keys, no envelope; more pages: a has_next_page warning with the cursor", async () => {
+    const r = await lin(["issue", "list", "--ndjson", "--limit", "2"]);
+    expect(r.exit).toBe(0);
+    const rows = r.stdout.trimEnd().split("\n").map((x) => JSON.parse(x));
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(Object.keys(row)).toEqual(DEFAULT_LIST_KEYS);
+      const v = validator("issue");
+      expect(v(row), JSON.stringify(v.errors)).toBe(true);
+    }
+    const w = stderrLines(r.stderr);
+    expect(w).toEqual([{ warning: { code: "has_next_page", message: expect.any(String), endCursor: "c2" } }]);
+    // The cursor works.
+    const next = await lin(["issue", "list", "--json", "--limit", "2", "--after", "c2"]);
+    expect(listDoc(next.stdout).items).toHaveLength(2);
+  });
+
+  test("the last page has no warning; --ndjson and --json can't be combined", async () => {
+    const r = await lin(["issue", "list", "--ndjson", "--limit", "250"]);
+    expect(r.stderr).toBe("");
+    const both = await lin(["issue", "list", "--ndjson", "--json"]);
+    expect(both.exit).toBe(2);
+    expect(stderrLines(both.stderr)[0]!.error!.code).toBe("usage");
+  });
+
+  test("--ndjson is only on issue list", async () => {
+    const r = await lin(["issue", "view", "ENG-1", "--ndjson"]);
+    expect(r.exit).toBe(2);
+    expect(stderrLines(r.stderr)[0]!.error!.code).toBe("usage");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("the default sets did not change; opt-in fields appear only when asked", () => {
+  test("issue list --json keeps exactly the contract 1 keys", async () => {
+    const d = listDoc((await lin(["issue", "list", "--json"])).stdout);
+    for (const row of d.items) expect(Object.keys(row)).toEqual(DEFAULT_LIST_KEYS);
+  });
+
+  test("issue view adds project milestone cycle parent relations blocked delegate description", async () => {
+    const d = issueDoc((await lin(["issue", "view", "ENG-1", "--json"])).stdout);
+    expect(Object.keys(d)).toEqual([
+      "identifier", "id", "title", "state", "stateType", "priority", "priorityLabel", "assignee", "delegate", "team", "labels",
+      "project", "milestone", "cycle", "estimate", "dueDate", "parent", "relations", "blocked", "url", "branchName", "createdAt",
+      "updatedAt", "description",
+    ]);
+  });
+
+  test("create, update and start print the list set plus project milestone cycle parent", async () => {
+    const d = issueDoc((await lin(["issue", "create", "--team", "ENG", "--title", "Keys", "--json"])).stdout);
+    expect(Object.keys(d)).toEqual([...DEFAULT_LIST_KEYS.slice(0, 10), "project", "milestone", "cycle", "estimate", "dueDate", "parent", ...DEFAULT_LIST_KEYS.slice(12)]);
+  });
+
+  test("--fields ids gives every id, equal to the fake's own", async () => {
+    const e = mock.issue("ENG-2")!;
+    Object.assign(e, { projectId: "pj-mobile-app", milestoneId: "ms-beta", cycleId: "cy-7", parentId: mock.issue("ENG-1")!.id, delegateId: "user-2" });
+    const d = issueDoc((await lin(["issue", "view", "ENG-2", "--fields", "ids"])).stdout);
+    expect(d).toEqual({
+      id: e.id,
+      teamId: "team-1",
+      stateId: e.stateId,
+      assigneeId: "user-1",
+      delegateId: "user-2",
+      projectId: "pj-mobile-app",
+      milestoneId: "ms-beta",
+      cycleId: "cy-7",
+      parentId: mock.issue("ENG-1")!.id,
+      labelIds: e.labelIds,
+      creatorId: "user-1",
+    });
+    // Only what was asked is resolved by Linear.
+    expect(ofOp("IssueView")[0]!.variables).toMatchObject({ withTeam: true, withState: true, withDelegate: true, withCreator: true, withDescription: false, withRelations: false });
+    // A list too, and an issue without any of them has nulls, not missing keys.
+    const list = listDoc((await lin(["issue", "list", "--fields", "ids", "--assignee", "me"])).stdout);
+    for (const row of list.items) expect(Object.keys(row)).toEqual(Object.keys(d));
+  });
+
+  test("identity and lifecycle fields", async () => {
+    mock.issue("ENG-2")!.startedAt = "2026-12-05T10:00:00.000Z";
+    const d = issueDoc((await lin(["issue", "view", "ENG-2", "--fields", "number,previousIdentifiers,startedAt,completedAt,canceledAt,archivedAt,triagedAt,creator"])).stdout);
+    expect(d).toEqual({
+      number: 2,
+      previousIdentifiers: [],
+      startedAt: "2026-12-05T10:00:00.000Z",
+      completedAt: null,
+      canceledAt: null,
+      archivedAt: null,
+      triagedAt: null,
+      creator: "test",
+    });
+  });
+
+  test("unknown field lists the vocabulary, ids included", async () => {
+    const r = await lin(["issue", "list", "--fields", "colour"]);
+    const e = stderrLines(r.stderr)[0]!.error as any;
+    expect(e.candidates).toEqual(expect.arrayContaining(["ids", "labelIds", "blocked", "delegateId", "archivedAt"]));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("collections are complete (CONTRACT §5)", () => {
+  test("30 blockers: all 30 in relations.blockedBy, read with a follow-up request, never a silent 25", async () => {
+    const target = mock.seed("ENG", 1)[0]!;
+    const blockers = mock.addBlockers(target, 30);
+    const r = await lin(["issue", "view", target, "--json"]);
+    const d = issueDoc(r.stdout);
+    expect(d.relations.blockedBy.map((b: { identifier: string }) => b.identifier).sort()).toEqual([...blockers].sort());
+    expect(d.relations.blockedBy.every((b: { stateType: string }) => b.stateType === "unstarted")).toBe(true);
+    expect(d.blocked).toBe(true);
+    expect(d).not.toHaveProperty("incomplete");
+    expect(ops()).toEqual(["IssueView", "IssueCollections"]);
+    expect(ofOp("IssueCollections")[0]!.variables).toMatchObject({ id: mock.issue(target)!.id, withInverse: true, withRelations: false, withLabels: false, inverseAfter: "c25" });
+    expect(r.stderr).toBe("");
+  });
+
+  test("30 outgoing relations: all 30 in relations.blocks", async () => {
+    const source = mock.seed("ENG", 1)[0]!;
+    const targets = mock.seed("ENG", 30);
+    for (const t of targets) mock.addRelation("blocks", source, t);
+    const d = issueDoc((await lin(["issue", "view", source, "--json"])).stdout);
+    expect(d.relations.blocks).toHaveLength(30);
+    expect(ofOp("IssueCollections")[0]!.variables).toMatchObject({ withRelations: true, withInverse: false });
+  });
+
+  test("the follow-up also runs for lists, and only for the collections that were requested", async () => {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.addBlockers(t, 30);
+    mock.issue(t)!.labelIds = [];
+    mock.addLabels(t, 21);
+    // A list does not ask for relations: no follow-up for them, labels are completed.
+    const d = listDoc((await lin(["issue", "list", "--json", "--limit", "250"])).stdout);
+    const row = d.items.find((x: { identifier: string }) => x.identifier === t);
+    expect(row.labels).toHaveLength(21);
+    expect(ofOp("IssueCollections").every((q) => q.variables.withRelations === false && q.variables.withInverse === false)).toBe(true);
+    expect(ofOp("IssueCollections")).toHaveLength(1);
+    mock.requests.length = 0;
+    const r = listDoc((await lin(["issue", "list", "--fields", "identifier,blocked", "--limit", "250"])).stdout);
+    expect(r.items.find((x: { identifier: string }) => x.identifier === t)).toEqual({ identifier: t, blocked: true });
+  });
+
+  test("25 labels: 25 in labels and in labelIds", async () => {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.issue(t)!.labelIds = [];
+    mock.addLabels(t, 25);
+    const r = await lin(["issue", "view", t, "--fields", "identifier,labels,labelIds"]);
+    const d = oneDocument(r.stdout);
+    expect(d.labels).toHaveLength(25);
+    expect(d.labelIds).toHaveLength(25);
+    expect(d.labels).toEqual(mock.issue(t)!.labelIds.map((_, n) => `Bulk ${n + 1}`));
+    expect(ofOp("IssueCollections")[0]!.variables).toMatchObject({ withLabels: true, labelsAfter: "c20" });
+  });
+
+  test("a completed blocker is stateType completed and does not block; an open one does", async () => {
+    const [target, open, done] = mock.seed("ENG", 3) as [string, string, string];
+    mock.issue(done)!.stateId = "st-done";
+    mock.addRelation("blocks", done, target);
+    let d = issueDoc((await lin(["issue", "view", target, "--json"])).stdout);
+    expect(d.relations.blockedBy).toEqual([{ relationId: expect.any(String), issueId: mock.issue(done)!.id, identifier: done, stateType: "completed" }]);
+    expect(d.blocked).toBe(false);
+    mock.addRelation("blocks", open, target);
+    d = issueDoc((await lin(["issue", "view", target, "--json"])).stdout);
+    expect(d.blocked).toBe(true);
+    expect(d.relations.blockedBy.map((b: { stateType: string }) => b.stateType).sort()).toEqual(["completed", "unstarted"]);
+    // The text block shows the states too.
+    const text = await lin(["issue", "view", target]);
+    expect(text.stdout).toContain(`blocked by: ${done} (completed), ${open} (unstarted)`);
+  });
+
+  test("related is deduplicated across both directions; duplicates are arrays", async () => {
+    const [a, b, c] = mock.seed("ENG", 3) as [string, string, string];
+    mock.addRelation("related", a, b);
+    mock.addRelation("related", c, a);
+    mock.addRelation("duplicate", a, c);
+    const d = issueDoc((await lin(["issue", "view", a, "--json"])).stdout);
+    expect(d.relations.related.map((x: { identifier: string }) => x.identifier).sort()).toEqual([b, c].sort());
+    expect(d.relations.duplicateOf.map((x: { identifier: string }) => x.identifier)).toEqual([c]);
+    expect(d.relations.duplicatedBy).toEqual([]);
+  });
+
+  test("writes complete too: issue update prints all 30 relations when asked for them", async () => {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.addBlockers(t, 30);
+    const d = listDoc((await lin(["issue", "update", t, "--priority", "low", "--fields", "identifier,relations,blocked"])).stdout);
+    expect(d.items[0].relations.blockedBy).toHaveLength(30);
+    expect(ofOp("IssueCollections")).toHaveLength(1);
+  });
+});
+
+// A stub client: pages of 10 from a fixed list of relations, to check the cap without a 2,000-entry fixture.
+describe("warnings (unit)", () => {
+  test("a warning is one JSON line that validates, whatever the message holds", () => {
+    const line = warningLine("browser_unavailable", "line one\nline two \u001b[31m", { url: "https://example.com/a" });
+    expect(line.includes("\n")).toBe(false);
+    const v = validator("warning");
+    expect(v(JSON.parse(line)), JSON.stringify(v.errors)).toBe(true);
+    expect(JSON.parse(line).warning.url).toBe("https://example.com/a");
+  });
+
+  test("JSON mode is --json, --fields or --ndjson", () => {
+    expect(jsonMode(["issue", "list", "--json"])).toBe(true);
+    expect(jsonMode(["issue", "list", "--fields=id"])).toBe(true);
+    expect(jsonMode(["issue", "list", "--fields", "id"])).toBe(true);
+    expect(jsonMode(["issue", "list", "--ndjson"])).toBe(true);
+    expect(jsonMode(["issue", "list"])).toBe(false);
+  });
+});
+
+describe("the cap (unit)", () => {
+  const rel = (n: number) => ({ id: `r${n}`, type: "blocks", issue: { id: `i${n}`, identifier: `ENG-${100 + n}`, state: { type: "started" } } });
+  const node = (total: number, pageSize: number): IssueNode =>
+    ({
+      id: "issue-1",
+      identifier: "ENG-1",
+      title: "t",
+      priority: 3,
+      priorityLabel: "Medium",
+      estimate: null,
+      dueDate: null,
+      url: "u",
+      branchName: "b",
+      createdAt: "c",
+      updatedAt: "u",
+      labelIds: [],
+      state: { id: "s", name: "Todo", type: "unstarted" },
+      relations: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+      inverseRelations: {
+        nodes: Array.from({ length: pageSize }, (_, n) => rel(n)),
+        pageInfo: { hasNextPage: total > pageSize, endCursor: `c${pageSize}` },
+      },
+    }) as unknown as IssueNode;
+  const stub = (total: number, pageSize: number) => {
+    const calls: Record<string, unknown>[] = [];
+    return {
+      calls,
+      client: {
+        request: async (_doc: unknown, v: Record<string, unknown>) => {
+          calls.push(v);
+          const from = Number(String(v.inverseAfter).replace("c", ""));
+          const nodes = Array.from({ length: Math.min(pageSize, total - from) }, (_, n) => rel(from + n));
+          return { issue: { inverseRelations: { nodes, pageInfo: { hasNextPage: from + nodes.length < total, endCursor: `c${from + nodes.length}` } } } };
+        },
+      },
+    };
+  };
+
+  test("under the cap: everything is read, nothing is flagged", async () => {
+    const s = stub(35, 10);
+    const n = node(35, 10);
+    const warnings: string[] = [];
+    await completeIssues(s.client as never, [n], { cap: 100, warn: (c) => warnings.push(c) });
+    expect(n.inverseRelations!.nodes).toHaveLength(35);
+    expect(n.incomplete).toBeUndefined();
+    expect(warnings).toEqual([]);
+    expect(s.calls).toHaveLength(3);
+  });
+
+  test("past the cap: incomplete, blocked is null, one warning", async () => {
+    const s = stub(100, 10);
+    const n = node(100, 10);
+    const warnings: { code: string; extra?: Record<string, unknown> }[] = [];
+    await completeIssues(s.client as never, [n], { cap: 30, warn: (code, _m, extra) => warnings.push({ code, extra }) });
+    expect(n.inverseRelations!.nodes.length).toBe(30);
+    expect(n.incomplete).toEqual(["relations"]);
+    expect(warnings).toEqual([{ code: "incomplete_collection", extra: { identifier: "ENG-1", collections: ["relations"] } }]);
+    const json = pick(issueJson(n), ["identifier", "blocked"]);
+    expect(json).toEqual({ identifier: "ENG-1", blocked: null, incomplete: ["relations"] });
+    // Even a complete-looking blocker list can't say "not blocked": every one here is open, but an unread one could not be.
+    expect(issueJson(n).blocked).toBeNull();
+  });
+
+  test("a failed follow-up is an error for a read, and 'incomplete' after a write", async () => {
+    const failing = { request: async () => { throw new (await import("../src/errors.ts")).LinError("network", 7, "boom"); } };
+    await expect(completeIssues(failing as never, [node(100, 10)], { cap: 30, warn: () => {} })).rejects.toThrow("boom");
+    const n = node(100, 10);
+    await completeIssues(failing as never, [n], { cap: 30, warn: () => {}, soft: true });
+    expect(n.incomplete).toEqual(["relations"]);
+  });
+
+  test("a page that gives nothing to follow does not loop", async () => {
+    const stuck = { request: async () => ({ issue: { inverseRelations: { nodes: [], pageInfo: { hasNextPage: true, endCursor: "c10" } } } }) };
+    const n = node(100, 10);
+    await completeIssues(stuck as never, [n], { cap: 100, warn: () => {} });
+    expect(n.incomplete).toEqual(["relations"]);
+  });
+
+  test("the fragment keeps first-page sizes of 20 labels and 25 relations", () => {
+    const text = String(ISSUE_FIELDS);
+    expect(text).toContain("labels(first: 20)");
+    expect(text).toContain("relations(first: 25)");
+    expect(text).toContain("inverseRelations(first: 25)");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("filters for scheduling", () => {
+  const filterOf = () => ofOp("IssueList").at(-1)!.variables.filter;
+
+  test("--blocked, --not-blocked and --blocking send Linear's filters", async () => {
+    await lin(["issue", "list", "--blocked"]);
+    expect(filterOf()).toEqual({ hasBlockedByRelations: { eq: true } });
+    await lin(["issue", "list", "--not-blocked"]);
+    expect(filterOf()).toEqual({ hasBlockedByRelations: { eq: false } });
+    await lin(["issue", "list", "--blocking", "--team", "ENG"]);
+    expect(filterOf()).toEqual({ team: { key: { eqIgnoreCase: "ENG" } }, hasBlockingRelations: { eq: true } });
+    const both = await lin(["issue", "list", "--blocked", "--not-blocked", "--json"]);
+    expect(both.exit).toBe(2);
+    expect(stderrLines(both.stderr)[0]!.error!.code).toBe("usage");
+  });
+
+  test("they select what the fake says Linear does: a blocker counts only while it is open", async () => {
+    const [open, done, blockedByOpen, blockedByDone] = mock.seed("ENG", 4) as [string, string, string, string];
+    mock.issue(done)!.stateId = "st-done";
+    mock.addRelation("blocks", open, blockedByOpen);
+    mock.addRelation("blocks", done, blockedByDone);
+    const ids = async (...flags: string[]) =>
+      listDoc((await lin(["issue", "list", "--limit", "250", "--fields", "identifier", ...flags])).stdout).items.map((x: { identifier: string }) => x.identifier);
+    const blocked = await ids("--blocked");
+    expect(blocked).toContain(blockedByOpen);
+    expect(blocked).not.toContain(blockedByDone);
+    const free = await ids("--not-blocked");
+    expect(free).toContain(blockedByDone);
+    expect(free).not.toContain(blockedByOpen);
+    const blocking = await ids("--blocking");
+    expect(blocking).toContain(open);
+    expect(blocking).not.toContain(done);
+  });
+
+  test("--delegate: me, none, a uuid, a name", async () => {
+    const jane = "user-2";
+    mock.issue("ENG-1")!.delegateId = jane;
+    await lin(["issue", "list", "--delegate", "me"]);
+    expect(filterOf()).toEqual({ delegate: { isMe: { eq: true } } });
+    await lin(["issue", "list", "--delegate", "none"]);
+    expect(filterOf()).toEqual({ delegate: { null: true } });
+    const uuid = "11111111-2222-4333-8444-555555555555";
+    mock.requests.length = 0;
+    await lin(["issue", "list", "--delegate", uuid]);
+    expect(filterOf()).toEqual({ delegate: { id: { eq: uuid } } });
+    expect(ops()).toEqual(["IssueList"]); // a uuid needs no lookup
+    const byName = await lin(["issue", "list", "--delegate", "jane", "--fields", "identifier,delegate,delegateId"]);
+    expect(filterOf()).toEqual({ delegate: { id: { eq: jane } } });
+    expect(listDoc(byName.stdout).items).toContainEqual({ identifier: "ENG-1", delegate: "jane", delegateId: jane });
+    expect(listDoc(byName.stdout).items.every((x: { delegateId: string }) => x.delegateId === jane)).toBe(true);
+    const none = listDoc((await lin(["issue", "list", "--delegate", "none", "--fields", "identifier,delegate", "--limit", "250"])).stdout);
+    expect(none.items.find((x: { identifier: string }) => x.identifier === "ENG-1")).toBeUndefined();
+    expect(none.items.every((x: { delegate: unknown }) => x.delegate === null)).toBe(true);
+  });
+
+  test("--delegate on create and update: name, uuid, none", async () => {
+    const dry = async (...a: string[]) => JSON.parse((await lin([...a, "--dry-run"])).stdout).variables;
+    expect((await dry("issue", "update", "ENG-1", "--delegate", "jane")).input).toEqual({ delegateId: "user-2" });
+    expect((await dry("issue", "update", "ENG-1", "--delegate", "none")).input).toEqual({ delegateId: null });
+    const uuid = "11111111-2222-4333-8444-555555555555";
+    mock.requests.length = 0;
+    expect((await dry("issue", "update", "ENG-1", "--delegate", uuid)).input).toEqual({ delegateId: uuid });
+    expect(ops()).toEqual([]); // no lookup at all for a uuid on a ref with a team key
+    expect((await dry("issue", "create", "--team", "ENG", "--title", "x", "--delegate", "jane")).input).toMatchObject({ delegateId: "user-2" });
+    const bad = await lin(["issue", "create", "--team", "ENG", "--title", "x", "--delegate", "none", "--json"]);
+    expect(bad.exit).toBe(2);
+    expect(mock.requests.some((q) => q.operation === "IssueCreate")).toBe(false);
+  });
+
+  test("a delegate written by update is read back by view; an unknown one is exit 2 with candidates", async () => {
+    const w = await lin(["issue", "update", "ENG-2", "--delegate", "jane", "--fields", "identifier,delegate,delegateId"]);
+    expect(listDoc(w.stdout).items).toEqual([{ identifier: "ENG-2", delegate: "jane", delegateId: "user-2" }]);
+    expect(mock.issue("ENG-2")!.delegateId).toBe("user-2");
+    const v = issueDoc((await lin(["issue", "view", "ENG-2", "--json"])).stdout);
+    expect(v.delegate).toBe("jane");
+    const bad = await lin(["issue", "update", "ENG-2", "--delegate", "nobody", "--json"]);
+    expect(bad.exit).toBe(2);
+    expect((stderrLines(bad.stderr)[0]!.error as any).candidates).toBeInstanceOf(Array);
+    const clear = await lin(["issue", "update", "ENG-2", "--delegate", "none", "--fields", "delegate"]);
+    expect(listDoc(clear.stdout).items).toEqual([{ delegate: null }]);
+  });
+
+  test("--include-archived sends includeArchived: true; an archived issue shows only with it, with archivedAt", async () => {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.archive(t);
+    const without = await lin(["issue", "list", "--fields", "identifier,archivedAt", "--limit", "250"]);
+    expect(ofOp("IssueList").at(-1)!.variables).not.toHaveProperty("includeArchived");
+    expect(listDoc(without.stdout).items.map((x: { identifier: string }) => x.identifier)).not.toContain(t);
+    const withIt = await lin(["issue", "list", "--include-archived", "--fields", "identifier,archivedAt", "--limit", "250"]);
+    expect(ofOp("IssueList").at(-1)!.variables.includeArchived).toBe(true);
+    expect(listDoc(withIt.stdout).items.find((x: { identifier: string }) => x.identifier === t)).toEqual({ identifier: t, archivedAt: "2026-12-10T10:00:00.000Z" });
+    // Search takes it too.
+    await lin(["issue", "list", "--search", "Seeded", "--include-archived"]);
+    expect(ofOp("IssueSearch").at(-1)!.variables.includeArchived).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("ids and the other envelopes", () => {
+  test("team KEY: ids on states, labels and members; no truncation, no incomplete key", async () => {
+    const d = oneDocument((await lin(["team", "ENG", "--json"])).stdout);
+    expect(d.id).toBe("team-1");
+    expect(d.states[0]).toEqual({ id: "st-backlog", name: "Backlog", type: "backlog", position: 0 });
+    expect(d.labels).toContainEqual({ id: "lb-bug", name: "Bug" });
+    expect(d.labels).toContainEqual({ id: "lb-frontend", name: "Area/Frontend" });
+    expect(d.labels.map((x: { name: string }) => x.name)).not.toContain("Area");
+    expect(d.members[0]).toEqual({ id: "user-1", name: "Test User", displayName: "test" });
+    expect(d).not.toHaveProperty("incomplete");
+    expect(d).not.toHaveProperty("truncated");
+  });
+
+  test("team without a key pages through every team", async () => {
+    mock.addTeams(120);
+    mock.requests.length = 0;
+    const d = oneDocument((await lin(["team", "--json"])).stdout);
+    const v = validator("team-list");
+    expect(v(d), JSON.stringify(v.errors)).toBe(true);
+    expect(d.items).toHaveLength(122);
+    expect(d.pageInfo).toEqual({ hasNextPage: false, endCursor: null });
+    expect(ofOp("Teams").map((q) => q.variables.after ?? null)).toEqual([null, "c100"]);
+  });
+
+  test("relationsCreated: ids on update (top level of the envelope) and create (on the object)", async () => {
+    const [a, b] = mock.seed("ENG", 2) as [string, string];
+    const u = listDoc((await lin(["issue", "update", a, "--blocks", b, "--json"])).stdout);
+    expect(u.relationsCreated).toEqual([
+      { id: expect.any(String), type: "blocks", issue: { id: mock.issue(a)!.id, identifier: a }, relatedIssue: { id: mock.issue(b)!.id, identifier: b } },
+    ]);
+    // A relations-only update changes no issue: the list is empty, the relations are at the top level.
+    expect(u.items).toEqual([]);
+    const withField = listDoc((await lin(["issue", "update", a, "--priority", "low", "--related-to", b, "--json"])).stdout);
+    expect(withField.items.map((x: { identifier: string }) => x.identifier)).toEqual([a]);
+    expect(withField.relationsCreated).toHaveLength(1);
+    // Under --fields they are still reported.
+    const f = oneDocument((await lin(["issue", "update", a, "--priority", "high", "--related-to", b, "--fields", "identifier"])).stdout);
+    expect(f.items).toEqual([{ identifier: a }]);
+    expect(f.relationsCreated).toHaveLength(1);
+    const c = issueDoc((await lin(["issue", "create", "--team", "ENG", "--title", "R", "--blocked-by", a, "--json"])).stdout);
+    expect(c.relationsCreated[0]).toMatchObject({ type: "blocks", issue: { identifier: a }, relatedIssue: { identifier: c.identifier } });
+  });
+
+  test("exit 8: the envelope of what landed on stdout, the error last on stderr", async () => {
+    mock.softFail.add(mock.issue("OPS-4")!.id);
+    const r = await lin(["issue", "update", "ENG-1", "OPS-4", "--priority", "urgent", "--json"]);
+    expect(r.exit).toBe(8);
+    expect(listDoc(r.stdout).items.map((x: { identifier: string }) => x.identifier)).toEqual(["ENG-1"]);
+    const lines = stderrLines(r.stderr);
+    expect(lines.at(-1)!.error!.code).toBe("partial_failure");
+  });
+
+  test("issue start --json is one object", async () => {
+    const r = await lin(["issue", "start", "ENG-2", "--json"]);
+    expect(issueDoc(r.stdout)).toMatchObject({ identifier: "ENG-2", stateType: "started" });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("discovery", () => {
+  test("--version --json has contract 2", async () => {
+    expect(JSON.parse((await lin(["--version", "--json"])).stdout)).toMatchObject({ version: "0.3.0", contract: 2 });
+  });
+
+  test("lin contract --schema NAME prints the file; every schema is listed with its $id", async () => {
+    for (const name of NAMES) {
+      const r = await lin(["contract", "--schema", name]);
+      expect(r.exit).toBe(0);
+      expect(JSON.parse(r.stdout)).toEqual(schemaFile(name));
+    }
+    const all = JSON.parse((await lin(["contract", "--json"])).stdout);
+    expect(all.contract).toBe(2);
+    expect(all.version).toBe("0.3.0");
+    expect(all.schemas).toEqual(Object.fromEntries(NAMES.map((n) => [n, `https://lin.invalid/schemas/v2/${n}.schema.json`])));
+    expect(all.commands.map((c: { id: string }) => c.id)).toContain("contract");
+    expect(all.commands.find((c: { id: string }) => c.id === "issue.list").flags.map((f: { name: string }) => f.name)).toEqual(
+      expect.arrayContaining(["blocked", "not-blocked", "blocking", "delegate", "include-archived", "ndjson"]),
+    );
+    // The commands part is the committed commands.json.
+    const file = JSON.parse(readFileSync(join(SCHEMA_DIR, "commands.json"), "utf8"));
+    expect({ globalFlags: all.globalFlags, commands: all.commands }).toEqual({ globalFlags: file.globalFlags, commands: file.commands });
+    expect(file.version).toBe(2);
+  });
+
+  test("an unknown schema is exit 2 unknown_schema with the valid names", async () => {
+    const r = await lin(["contract", "--schema", "nope", "--json"]);
+    expect(r.exit).toBe(2);
+    const e = stderrLines(r.stderr)[0]!.error as any;
+    expect(e.code).toBe("unknown_schema");
+    expect(e.candidates).toEqual(expect.arrayContaining(NAMES));
+  });
+
+  test("lin contract without --json is a short summary", async () => {
+    const r = await lin(["contract"]);
+    expect(r.exit).toBe(0);
+    expect(r.stdout).toContain("JSON contract 2");
+    expect(r.stdout.split("\n").length).toBeLessThan(10);
+  });
+
+  test("every file in schemas/v2 is a schema lin knows (or commands.json)", () => {
+    expect(readdirSync(SCHEMA_DIR).filter((f) => f !== "commands.json").map((f) => f.replace(".schema.json", "")).sort()).toEqual([...NAMES].sort());
+  });
+
+  test("the warning schema rejects a warning without a code", () => {
+    expect(validator("warning")({ warning: { message: "x" } })).toBe(false);
+    expect(validator("warning")({ warning: { code: "x", message: "x" } })).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("error codes: the schema's enum and the source stay in step", () => {
+  /** Codes in `new LinError(<code>, ...)`: string literals in the first argument, plus the `unknown_<kind>` codes. */
+  function codesInSource(): Set<string> {
+    const codes = new Set<string>();
+    const kinds = new Set<string>();
+    const walk = (d: string) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        const p = join(d, e.name);
+        if (e.isDirectory()) {
+          if (e.name !== "gql") walk(p);
+        } else if (e.name.endsWith(".ts")) {
+          const text = readFileSync(p, "utf8");
+          for (const m of text.matchAll(/new LinError\(\s*([^,]+),/g)) for (const s of m[1]!.matchAll(/"([a-z][a-z0-9_]*)"/g)) codes.add(s[1]!);
+          // Built from a kind: `unknown_${kind}` in resolveName(items, raw, "<kind>").
+          for (const m of text.matchAll(/resolveName\([^;]*?,\s*"([a-z]+)"/g)) kinds.add(m[1]!);
+        }
+      }
+    };
+    walk(join(ROOT, "src"));
+    for (const k of kinds) codes.add(`unknown_${k}`);
+    return codes;
+  }
+
+  test("every code lin can emit is in error.schema.json, and nothing else is", () => {
+    const enumCodes: string[] = schemaFile("error").properties.error.properties.code.enum;
+    expect([...codesInSource()].sort()).toEqual([...enumCodes].sort());
+  });
+
+  test("the scan sees the codes that are easy to miss", () => {
+    const c = codesInSource();
+    for (const code of ["partial_failure", "search_rate_limited", "oauth_state_mismatch", "unknown_state", "unknown_user", "unknown_project", "unknown_milestone", "unknown_schema", "timeout", "network"]) {
+      expect(c.has(code), code).toBe(true);
+    }
+  });
+
+  test("the exit codes are 1-8", () => {
+    expect(schemaFile("error").properties.error.properties.exit.enum).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+});

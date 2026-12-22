@@ -339,7 +339,7 @@ describe("project scope and output", () => {
     expect(doc.pageInfo).toEqual({ hasNextPage: false, endCursor: null });
     const rows = doc.items;
     expect(rows).toHaveLength(5);
-    expect(rows.every((x) => x.action === "created")).toBe(true);
+    expect(rows.every((x: { action: string }) => x.action === "created")).toBe(true);
   });
 
   test("topics: agent and permissions; unknown topic is exit 2", async () => {

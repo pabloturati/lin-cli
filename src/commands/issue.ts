@@ -538,7 +538,7 @@ async function retryStale<T>(teams: Teams, attempt: () => Promise<T>): Promise<T
 /** The issue with this client-chosen id, if an earlier attempt created it. */
 async function existingIssue(ctx: Context, id: string, sel: FieldSelection): Promise<IssueNode | null> {
   try {
-    const d = await ctx.client.request(ISSUE_VIEW, { id, withDescription: false, withRelations: false, ...sel.vars });
+    const d = await ctx.client.request(ISSUE_VIEW, { id, withDescription: false, withRelations: false, withDelegate: false, ...sel.vars });
     return d.issue ?? null;
   } catch (e) {
     if (e instanceof LinError && e.exit === EXIT.notFound) return null;
