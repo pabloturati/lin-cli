@@ -27,8 +27,9 @@
     "codegen": "graphql-codegen --config codegen.ts",
     "gen:policy": "bun scripts/gen-policy.ts",
     "gen:contract": "bun scripts/gen-contract.ts",
+    "lint:fixtures": "bun scripts/lint-fixtures.ts",
     "codegen:check": "graphql-codegen --config codegen.ts --check",
-    "check": "npm run codegen:check && bun scripts/gen-policy.ts --check && bun scripts/gen-contract.ts --check && npm run typecheck && npm test",
+    "check": "npm run codegen:check && bun scripts/gen-policy.ts --check && bun scripts/gen-contract.ts --check && bun scripts/lint-fixtures.ts && npm run typecheck && npm test",
     "release": "bun scripts/release.ts"
   },
   "devDependencies": {

