@@ -1,5 +1,7 @@
 # What a real agent costs with `lin` and with Linear's MCP server
 
+> **Measured with `lin` 0.2.1 (JSON contract 1), not with 0.3.0 (contract 2).** Contract 2 has not been benchmarked yet.
+>
 > **As of 2026-12-15.** Claude Code 2.1.347 with Claude Opus 5.5 (medium effort), `lin` 0.2.1, and Linear's hosted MCP server. The [main report](lin-vs-mcp.md) measures what each tool sends, with no model in the loop. This one puts a model in the loop and looks at the bill.
 
 ## Result

@@ -1,5 +1,7 @@
 # `lin` vs Linear's official MCP server: measurements
 
+> **Measured with `lin` 0.2.0 (JSON contract 1), not with 0.3.0 (contract 2).** Contract 2 has not been benchmarked yet.
+>
 > **As of 2026-12-15.** All figures in sections 1 to 4 come from one live run on 2026-12-15, 12:40–12:43 UTC, against Linear's hosted MCP server (`https://mcp.linear.app/mcp`, server version 1.0.2, 66 tools) and `lin` 0.2.0 (tag `v0.2.0`, commit `9d7ee7e`). Figures labelled "v1 run" come from an earlier run the same day (03:53 UTC); that run and the first proof of concept are summarised in [section 5](#5-earlier-runs).
 >
 > **What this covers:** what each number means, how far it can be pushed, and which chart goes with it. For the CLI itself, see the [README](../../README.md). For Linear's MCP server (its tools, auth and history), see [research 05](../research/05-official-mcp-server.md). For the scripts, see [`bench/README.md`](../../bench/README.md).

@@ -11,14 +11,15 @@
 ## Why
 
 Coding agents (Claude Code, Codex, OpenCode) already have a shell. `lin` gives them Linear through it: a
-490-token primer instead of a tool catalogue, one line per issue by default, exit codes an agent can act on, errors
+short primer (490 tokens in 0.2.0) instead of a tool catalogue, one line per issue by default, exit codes an agent can act on, errors
 that name the valid values, and **one comment on the issue that the agent keeps editing** to show its run (plan,
 status, notes, summary). No hosted service: one binary that talks to Linear's API.
 
 ### Results
 
-Measured live against Linear's hosted MCP server on 2026-12-15, with `lin` 0.2.0 and no model in the loop (the 0.3.0 primer is about 6% longer)
-(~tokens = UTF-8 bytes ÷ 4). Full report, with methodology and caveats: [**`lin` vs Linear's MCP server**](docs/experiments/lin-vs-mcp.md).
+**These numbers are from `lin` 0.2.0 (JSON contract 1).** They were measured live against Linear's hosted MCP server on
+2026-12-15, with no model in the loop (~tokens = UTF-8 bytes ÷ 4). `lin` 0.3.0 (contract 2) has not been measured: its
+primer is about 6% longer, and its `--json` lists add an envelope, so its figures will differ somewhat. Full report, with methodology and caveats: [**`lin` vs Linear's MCP server**](docs/experiments/lin-vs-mcp.md).
 
 | | `lin` | Linear MCP |
 |---|---:|---:|
@@ -31,7 +32,7 @@ Measured live against Linear's hosted MCP server on 2026-12-15, with `lin` 0.2.0
 MCP figures are for its default output, and timings are from one machine and network. The gap is mostly a default,
 not the protocol: asked for the same fields, MCP and `lin --json --fields` are within about 10%.
 
-With a real agent (Claude Code, 5 runs per side), a six-question conversation cost **$0.12** with `lin` and **$0.21** with
+With a real agent (Claude Code, 5 runs per side, `lin` 0.2.1), a six-question conversation cost **$0.12** with `lin` and **$0.21** with
 MCP. A single quick question was a tie. Details: [**what a real agent costs**](docs/experiments/agent-cost.md).
 
 <picture>
