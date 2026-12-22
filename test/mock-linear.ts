@@ -56,6 +56,7 @@ const states = (p: string) => [
   { id: `${p}st-review`, name: "In Review", type: "started", position: 3 },
   { id: `${p}st-done`, name: "Done", type: "completed", position: 4 },
   { id: `${p}st-canceled`, name: "Canceled", type: "canceled", position: 5 },
+  { id: `${p}st-duplicate`, name: "Duplicate", type: "duplicate", position: 6 },
 ];
 
 const WORKSPACE_LABELS = [
@@ -608,7 +609,7 @@ export function startMockLinear() {
     return { nodes, pageInfo: { hasNextPage: start + v.first < list.length, endCursor: nodes.length ? `c${start + nodes.length}` : null } };
   }
 
-  const isOpenIssue = (i: Issue) => !["completed", "canceled"].includes(teamOf(i.teamKey).states.find((s) => s.id === i.stateId)!.type);
+  const isOpenIssue = (i: Issue) => !["completed", "canceled", "duplicate"].includes(teamOf(i.teamKey).states.find((s) => s.id === i.stateId)!.type);
   /**
    * Linear's hasBlockedByRelations / hasBlockingRelations: a "blocks" relation counts only while both
    * issues are open. `blockedBy` true: this issue is the target of one; false: it is the source.

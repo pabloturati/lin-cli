@@ -48,7 +48,8 @@
               "unstarted",
               "started",
               "completed",
-              "canceled"
+              "canceled",
+              "duplicate"
             ]
           },
           "position": {

@@ -46,8 +46,9 @@ export function relationsOf(i: IssueNode): Relations | undefined {
   return r;
 }
 
-/** A blocker that is done or canceled no longer blocks. */
-export const isOpen = (stateType: string) => stateType !== "completed" && stateType !== "canceled";
+/** A blocker that is completed, canceled or a duplicate no longer blocks. */
+const CLOSED_TYPES = new Set(["completed", "canceled", "duplicate"]);
+export const isOpen = (stateType: string) => !CLOSED_TYPES.has(stateType);
 
 /**
  * Whether an open issue blocks this one. null when the relations could not be read in full: the caller

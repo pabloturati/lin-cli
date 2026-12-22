@@ -33,6 +33,7 @@
             "started",
             "completed",
             "canceled",
+            "duplicate",
             "unknown"
           ]
         }
@@ -109,7 +110,8 @@
         "unstarted",
         "started",
         "completed",
-        "canceled"
+        "canceled",
+        "duplicate"
       ]
     },
     "priority": {

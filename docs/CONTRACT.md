@@ -162,8 +162,8 @@ Ids are Linear's UUIDs. They stay the same when an issue moves team or a name ch
 
 `blockedBy` lists the issues that block this one. Linear stores "A blocked by B" as "B blocks A".
 
-**`blocked`**: `true` if at least one `blockedBy` issue is still open (its `stateType` is not `completed`
-or `canceled`), `false` if none is, `null` if the relations could not be read in full. It describes the
+**`blocked`**: `true` if at least one `blockedBy` issue is still open (its `stateType` is not `completed`,
+`canceled` or `duplicate`), `false` if none is, `null` if the relations could not be read in full. It describes the
 blockers only; it does not look at the issue's own state.
 
 ## 7. Filters for scheduling (`issue list`)

@@ -178,7 +178,7 @@ These keep the contract number. Existing keys keep their names, types and meanin
 - **Delegate:** `delegate` and `delegateId` on issues (`delegate` is in the `issue view` default set);
   `--delegate me|none|<user>|<uuid>` filters `issue list`; `issue create` and `issue update` take
   `--delegate <user>|<uuid>` (`none` clears it, on update).
-- **`blocked`:** `true` if an open issue still blocks this one, `false` if not, `null` if the relations could not be
+- **`blocked`:** `true` if an open issue still blocks this one (a blocker that is completed, canceled or a duplicate does not), `false` if not, `null` if the relations could not be
   read in full. In the `issue view` default set; opt-in elsewhere (`--fields blocked`).
 - **Filters:** `issue list --blocked`, `--not-blocked` (together: exit 2), `--blocking`, `--include-archived`.
 - **Completeness:** labels and relations are no longer cut at the first page. lin reads the rest (up to 2,000 per

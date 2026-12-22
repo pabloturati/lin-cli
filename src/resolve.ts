@@ -3,7 +3,7 @@ import { EXIT, LinError } from "./errors.ts";
 import { isUuid } from "./refs.ts";
 
 const OPEN = new Set(["triage", "backlog", "unstarted", "started"]);
-const CLOSED = new Set(["completed", "canceled"]);
+const CLOSED = new Set(["completed", "canceled", "duplicate"]);
 const TYPES = new Set([...OPEN, ...CLOSED]);
 
 /** What `issue list --state` takes besides names: open, closed and the state types. */

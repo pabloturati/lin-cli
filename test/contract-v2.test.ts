@@ -355,6 +355,18 @@ describe("collections are complete (CONTRACT §5)", () => {
     expect(text.stdout).toContain(`blocked by: ${done} (completed), ${open} (unstarted)`);
   });
 
+  test("a blocker in a duplicate-type state does not block (a closed type, like completed and canceled)", async () => {
+    const [target, dup] = mock.seed("ENG", 2) as [string, string];
+    mock.issue(dup)!.stateId = "st-duplicate";
+    mock.addRelation("blocks", dup, target);
+    const d = issueDoc((await lin(["issue", "view", target, "--json"])).stdout);
+    expect(d.relations.blockedBy).toEqual([{ relationId: expect.any(String), issueId: mock.issue(dup)!.id, identifier: dup, stateType: "duplicate" }]);
+    expect(d.blocked).toBe(false);
+    // `--state closed` counts the type too, and the fake treats the blocker as closed for --not-blocked.
+    expect((await lin(["issue", "list", "--state", "closed", "--fields", "identifier", "--limit", "250"])).stdout).toContain(dup);
+    expect((await lin(["issue", "list", "--not-blocked", "--fields", "identifier", "--limit", "250"])).stdout).toContain(target);
+  });
+
   test("related is deduplicated across both directions; duplicates are arrays", async () => {
     const [a, b, c] = mock.seed("ENG", 3) as [string, string, string];
     mock.addRelation("related", a, b);
