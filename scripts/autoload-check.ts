@@ -38,9 +38,9 @@ export async function autoloadProblems(binary: string): Promise<string[]> {
     // LINEAR_API_KEY in the real environment the only way to reach the server is a key from a .env file.
     const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: dir, LIN_STATE_DIR: join(dir, "state"), LIN_API_URL: `http://127.0.0.1:${server.port}` };
     const problems: string[] = [];
-    const version = spawnSync(binary, ["--version"], { cwd: dir, env, encoding: "utf8" });
+    const version = spawnSync(binary, ["--version"], { cwd: dir, env, encoding: "utf8", timeout: 15_000, killSignal: "SIGKILL" });
     if (version.status !== 0) problems.push(`--version exited ${version.status}: ${version.stderr.trim()}`);
-    const list = Bun.spawn([binary, "issue", "list", "--json"], { cwd: dir, env, stdout: "pipe", stderr: "pipe" });
+    const list = Bun.spawn([binary, "issue", "list", "--json"], { cwd: dir, env, stdout: "pipe", stderr: "pipe", timeout: 15_000, killSignal: "SIGKILL" });
     const listExit = await list.exited;
     if (listExit !== 4) problems.push(`issue list exited ${listExit}, expected 4 (not logged in)`);
     if (existsSync(pwned)) problems.push("bunfig.toml preload ran");
