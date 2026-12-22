@@ -63,7 +63,7 @@ After: with `--json`, `--fields` or `--ndjson`, every line on stderr is JSON: ze
 ```
 
 Change: parse stderr line by line as JSON; use `warning.code` (ignore codes you do not know). Codes:
-`name_unresolved`, `already_exists`, `has_next_page`, `incomplete_collection`, `browser_unavailable`. `--debug`
+`name_unresolved`, `already_exists`, `has_next_page`, `incomplete_collection`, `incomplete_list`, `browser_unavailable`, `login_url`. `--debug`
 still writes human-readable lines; do not parse stderr with it on. Without a JSON flag stderr is text as before.
 
 ### 4. `issue update --json` is always a list envelope

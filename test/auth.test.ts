@@ -198,6 +198,55 @@ describe("auth login (browser, PKCE on loopback)", () => {
     expect(mock.oauth.log.token).toHaveLength(1);
   });
 
+  test("JSON mode, no browser opened: the URL is a browser_unavailable warning on stderr", async () => {
+    const login = await startBrowserLogin();
+    await fetch(await approve(login.url));
+    const r = await login.finished;
+    expect(r.exit).toBe(0);
+    const first = JSON.parse(r.stderr.split("\n").find(Boolean)!);
+    expect(first.warning).toMatchObject({ code: "browser_unavailable", url: login.url.href });
+  });
+
+  // A pseudo-terminal makes lin open the browser itself. `open` and `xdg-open` are fakes on PATH that only write the
+  // URL to a file, so no real browser starts. The login then times out (the wait is shortened), which is fine here.
+  test.skipIf(Bun.which("script") === null)("JSON mode, lin opens the browser: the URL is still a login_url warning", async () => {
+    const bin = join(dir, "fakebin");
+    mkdirSync(bin);
+    for (const name of ["open", "xdg-open"]) {
+      writeFileSync(join(bin, name), `#!/bin/sh\nprintf "%s" "$1" > "$OPENED_FILE"\n`, { mode: 0o755 });
+    }
+    const opened = join(dir, "opened.txt");
+    const wrap = process.platform === "darwin" ? `script -q /dev/null sh -c "$SNIPPET"` : `script -qec 'sh -c "$SNIPPET"' /dev/null`;
+    const proc = Bun.spawn(["sh", "-c", `(sleep 4) | ${wrap}`], {
+      cwd: dir,
+      env: {
+        PATH: `${bin}:${process.env.PATH!}`,
+        HOME: dir,
+        OPENED_FILE: opened,
+        SNIPPET: `${process.execPath} --define LIN_TEST_BUILD:true ${MAIN} auth login --json; echo "exit=$?"`,
+        LIN_API_URL: mock.url,
+        LIN_OAUTH_URL: mock.origin,
+        LIN_OAUTH_CLIENT_ID: CLIENT_ID,
+        LIN_STATE_DIR: join(dir, "state"),
+        LIN_TEST_STORE_DIR: join(dir, "store"),
+        LIN_TEST_OAUTH_PORTS: "0",
+        LIN_TEST_OAUTH_WAIT_MS: "1500",
+      },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      ...SPAWN_LIMITS,
+    });
+    const [out] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    const line = out.split(/\r?\n/).find((l) => l.includes("\"login_url\""));
+    expect(line, out).toBeDefined();
+    const warning = JSON.parse(line!).warning;
+    expect(warning.code).toBe("login_url");
+    expect(new URL(warning.url).pathname).toBe("/oauth/authorize");
+    expect(out).not.toContain("browser_unavailable");
+    expect(readFileSync(opened, "utf8")).toBe(warning.url); // the fake open got the same URL
+  }, 15_000);
+
   test("the user denying consent is exit 4 oauth_denied", async () => {
     const login = await startBrowserLogin();
     const callback = new URL(await approve(login.url));

@@ -121,15 +121,16 @@ async function loginBrowser(ctx: Context, scopes: string[], noBrowser: boolean) 
   const listener = listen(state);
   const url = authorizeUrl({ clientId: id, redirectUri: listener.redirectUri, scopes, state, challenge });
   const opening = !noBrowser && (stdinIsTTY() || process.stderr.isTTY);
-  // JSON mode: stderr is JSON lines only, so the instructions go out as a warning, and only when lin does not open the browser itself.
-  if (!ctx.json || !opening) {
-    ctx.warn(
-      "browser_unavailable",
-      `lin did not open a browser: log in by visiting ${url} (waiting up to 5 minutes)`,
-      { url },
-      `Log in to Linear in the browser. If it does not open, visit:\n${url}\nWaiting up to 5 minutes...`,
-    );
-  }
+  // The URL always goes out, so a caller can show it whatever happens to the browser. JSON mode: stderr is JSON lines
+  // only, so it is a warning: `login_url` when lin opens the browser itself, `browser_unavailable` when it does not.
+  ctx.warn(
+    opening ? "login_url" : "browser_unavailable",
+    opening
+      ? `lin is opening a browser: if it does not open, log in by visiting ${url} (waiting up to 5 minutes)`
+      : `lin did not open a browser: log in by visiting ${url} (waiting up to 5 minutes)`,
+    { url },
+    `Log in to Linear in the browser. If it does not open, visit:\n${url}\nWaiting up to 5 minutes...`,
+  );
   if (opening) openBrowser(url);
   const code = await listener.code;
   await finishOAuth(ctx, { code, verifier, redirectUri: listener.redirectUri, clientId: id, scopes, profile });
