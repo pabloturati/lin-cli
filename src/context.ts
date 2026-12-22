@@ -4,7 +4,7 @@ import { profileOrg } from "./auth/store.ts";
 import { Cache, cacheScope } from "./cache.ts";
 import { usage } from "./errors.ts";
 import { debugState, redact } from "./redact.ts";
-import { readPiped } from "./stdin.ts";
+import { readPiped, readTextFile } from "./stdin.ts";
 import { escapeJsonControls, stripControls } from "./sanitize.ts";
 import type { Stats } from "./trace.ts";
 
@@ -24,6 +24,8 @@ export interface Context {
   warn(code: string, message: string, extra?: Record<string, unknown>, human?: string): void;
   /** Reads `-` as stdin; returns undefined for an absent flag. */
   text(value: string | undefined, flag?: string): Promise<string | undefined>;
+  /** `--body-file PATH` / `--description-file PATH`: a file, or stdin for `-`; returns undefined for an absent flag. */
+  textFile(path: string | undefined, flag: string): Promise<string | undefined>;
 }
 
 export interface Parsed {
@@ -122,6 +124,9 @@ export function makeContext(stats: Stats, args: Parsed, out: Output): Context {
     async text(value, flag = "the argument") {
       if (value !== "-") return value;
       return readPiped(flag);
+    },
+    async textFile(path, flag) {
+      return path === undefined ? undefined : readTextFile(flag, path);
     },
   };
 }

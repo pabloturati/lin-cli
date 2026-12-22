@@ -159,17 +159,23 @@ export const issueCreate: Command = {
     team: { type: "string" },
     title: { type: "string" },
     description: { type: "string" },
+    "description-file": { type: "string" },
     id: { type: "string" },
     ...FIELD_OPTIONS,
   },
   help: `Examples:
   lin issue create --team ENG --title "Fix login loop" --assignee me --priority high --label bug
-  echo "Steps..." | lin issue create --team ENG --title "Crash on save" --description -
+  echo "Steps..." | lin issue create --team ENG --title "Crash on save" --description-file -
+  lin issue create --team ENG --title "Crash on save" --description-file - <<'EOF'
+  Steps to reproduce...
+  EOF
   lin issue create --team ENG --title "Follow-up" --parent ENG-12 --blocked-by ENG-12 --due 7d
 
 Flags:
   --team <key> --title <text>   required
   --description <md>|-          markdown, or - for stdin
+  --description-file <path>|-   the markdown from a file, or - for stdin (not with --description).
+                                Read from a file or stdin, the text never appears in the process list
   --state <name|type>  --assignee me|<user>  --delegate <agent>|<uuid>  --priority urgent|high|medium|low|0-4
   --label <name> (repeat)  --project <name>  --milestone <name> (needs --project)
   --cycle current|next|<n>  --estimate <n>  --due YYYY-MM-DD|7d  --parent <ref>
@@ -187,6 +193,7 @@ export const issueUpdate: Command = {
     ...FIELDS_OPTION,
     title: { type: "string" },
     description: { type: "string" },
+    "description-file": { type: "string" },
     "add-label": { type: "string", multiple: true },
     "remove-label": { type: "string", multiple: true },
     ...FIELD_OPTIONS,
@@ -195,11 +202,16 @@ export const issueUpdate: Command = {
   lin issue update ENG-123 --state "In Progress" --assignee me
   lin issue update ENG-123 --add-label bug --due none --blocks ENG-124
   lin issue update ENG-1 ENG-2 OPS-7 --state completed     several issues, several teams
+  lin issue update ENG-123 --description-file - <<'EOF'
+  New description...
+  EOF
 
 Flags:
   --state <name|type>  --assignee me|none|<user>  --delegate <agent>|<uuid>|none
   --priority urgent|high|medium|low|0-4
   --title <text>  --description <md>|-   (one issue only)
+  --description-file <path>|-   the markdown from a file, or - for stdin (not with --description; one issue only).
+                                Read from a file or stdin, the text never appears in the process list
   --label <name> (repeat; replaces all; none clears)  --add-label  --remove-label
   --project <name>|none  --milestone <name>|none  --cycle current|next|<n>|none
   --estimate <n>|none  --due YYYY-MM-DD|7d|none  --parent <ref>|none
@@ -236,13 +248,18 @@ export const issueComment: Command = {
   id: "issue.comment",
   path: ["issue", "comment"],
   summary: "Add a comment to an issue",
-  options: { body: { type: "string" }, id: { type: "string" }, "dry-run": { type: "boolean" } },
+  options: { body: { type: "string" }, "body-file": { type: "string" }, id: { type: "string" }, "dry-run": { type: "boolean" } },
   help: `Examples:
   lin issue comment ENG-123 --body "Fixed in #42"
-  git log -1 --format=%B | lin issue comment @branch --body -
+  lin issue comment ENG-123 --body-file - <<'EOF'
+  Fixed in #42. Long text, quotes and $signs are safe here.
+  EOF
+  git log -1 --format=%B | lin issue comment @branch --body-file -
 
 Flags:
-  --body <md>|-   required; - reads stdin
+  --body <md>|-       the text; - reads stdin. Exactly one of --body and --body-file is required
+  --body-file <path>|-  the text from a file, or - for stdin. Read from a file or stdin, the text never
+                      appears in the process list
   --id <uuid>     retry a comment that may have landed: the id from the failed attempt's error
   --dry-run`,
   run: lazy(load.issue, (m) => m.runComment),

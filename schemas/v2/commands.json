@@ -213,6 +213,10 @@
           "type": "string"
         },
         {
+          "name": "body-file",
+          "type": "string"
+        },
+        {
           "name": "dry-run",
           "type": "boolean"
         },
@@ -254,6 +258,10 @@
         },
         {
           "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "description-file",
           "type": "string"
         },
         {
@@ -478,6 +486,10 @@
         },
         {
           "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "description-file",
           "type": "string"
         },
         {

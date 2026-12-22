@@ -47,6 +47,19 @@ const complete = (ctx: Context, nodes: IssueNode[], soft = false, includeArchive
 /** What the output functions need: the fields, the mode, and what the read asked for (src/format.ts ViewOptions). */
 type OutSel = { json: boolean; fields?: string[] } & ViewOptions;
 
+/**
+ * `--NAME TEXT`, `--NAME -` (stdin) or `--NAME-file PATH` (a file, or `-` for stdin): CONTRACT "Text input".
+ * The inline and the file form together are exit 2, checked before anything is read.
+ */
+async function textArg(ctx: Context, args: Parsed, name: "body" | "description"): Promise<string | undefined> {
+  const inline = str(args.values[name]);
+  const file = str(args.values[`${name}-file`]);
+  if (inline !== undefined && file !== undefined) {
+    throw usage(`--${name} and --${name}-file can't be combined`, `pass one: --${name} TEXT, --${name} - (stdin) or --${name}-file PATH`);
+  }
+  return file !== undefined ? ctx.textFile(file, `--${name}-file`) : ctx.text(inline, `--${name}`);
+}
+
 const issueOut = (issue: IssueNode, sel: { fields?: string[] } & ViewOptions) =>
   pick(issueJson(issue, { includeSimilar: sel.includeSimilar, includeArchived: sel.includeArchived }), sel.fields);
 
@@ -501,7 +514,7 @@ export async function runCreate(ctx: Context, args: Parsed): Promise<void> {
   const sel = fieldsOf(ctx, args);
   const teamKey = required(args, "team").toUpperCase();
   const title = required(args, "title");
-  const description = await ctx.text(str(args.values.description), "--description");
+  const description = await textArg(ctx, args, "description");
   const f = readFields(args);
   // A client-chosen id: relations ride in the same request, and a retry with --id can't create a twin.
   const { id, given } = clientId(args);
@@ -577,7 +590,11 @@ export async function runUpdate(ctx: Context, args: Parsed): Promise<void> {
   const sel = fieldsOf(ctx, args);
   const f = readFields(args);
   const title = str(args.values.title);
-  const description = await ctx.text(str(args.values.description), "--description");
+  // Refused before any text is read: a pipe would be drained for nothing.
+  if (args.positionals.length > 1 && (args.values.description !== undefined || args.values["description-file"] !== undefined)) {
+    throw usage("--description and --description-file take one issue at a time");
+  }
+  const description = await textArg(ctx, args, "description");
   if (!hasFields(f) && title === undefined && description === undefined && !hasRelationFlags(args)) {
     throw usage("nothing to update", "pass a field flag such as --state, --assignee, --label, --due, --blocks");
   }
@@ -621,7 +638,7 @@ async function updateMany(
   title: string | undefined,
   description: string | undefined,
 ) {
-  if (title !== undefined || description !== undefined) throw usage("--title and --description take one issue at a time");
+  if (title !== undefined || description !== undefined) throw usage("--title, --description and --description-file take one issue at a time");
   if (hasRelationFlags(args)) throw usage("--blocks/--blocked-by/--related-to take one issue at a time");
   if (f.milestone !== undefined && !isNone(f.milestone) && f.project === undefined) {
     throw usage("--milestone with several issues needs --project");
@@ -777,7 +794,8 @@ export async function runStart(ctx: Context, args: Parsed): Promise<void> {
 /** `lin issue comment`: flags and help are in src/commands/index.ts (issueComment). */
 export async function runComment(ctx: Context, args: Parsed): Promise<void> {
   const ref = await resolveRef(ctx, one(args, "issue reference, e.g. ENG-123"));
-  const body = await ctx.text(required(args, "body"), "--body");
+  if (args.values.body === undefined && args.values["body-file"] === undefined) throw usage("missing --body or --body-file", "pass the text, or --body-file PATH (- for stdin)");
+  const body = await textArg(ctx, args, "body");
   if (!body?.trim()) throw usage("--body is empty");
   const { id, given } = clientId(args);
   if (given && !args.values["dry-run"]) {

@@ -257,3 +257,31 @@ several. Nothing is written when a name is refused.
   their names, types and meaning.
 - A breaking change raises the contract number, is listed in a migration note, and ships in a new minor
   release before 1.0.0 (a major release after).
+
+## 10. Text input
+
+Three flags take free text: `issue comment --body`, `issue create --description` and `issue update --description`.
+Each has three forms:
+
+| Form | Where the text comes from |
+|---|---|
+| `--body TEXT` | the argument (it shows in the process list) |
+| `--body -` | stdin |
+| `--body-file PATH` | the file `PATH`; `--body-file -` is stdin |
+
+The same for `--description` and `--description-file`. A program should prefer `--body-file -` (with a pipe or a
+heredoc) for long or private text: the text then never appears in the process list.
+
+Rules, the same for every form that reads stdin or a file:
+
+- **One source.** `--body` with `--body-file`, or `--description` with `--description-file`, is exit 2 (`usage`),
+  checked before anything is read. `issue comment` needs exactly one of `--body` and `--body-file`.
+  `issue update` with several refs refuses `--description` and `--description-file` (one issue at a time).
+- One trailing newline is dropped (`\n` or `\r\n`). Other whitespace stays.
+- Empty or blank text is exit 2. An empty pipe can never erase a description.
+- `-` with a terminal on stdin is exit 2, not a wait.
+- A path that is missing, unreadable or a directory is exit 2 (`usage`). The message names the path and never
+  prints the file's content.
+- For `--body-file` and `--description-file` the content must be valid UTF-8 (from a file or from stdin); anything
+  else is exit 2.
+- With `--dry-run` the text is in `variables` (`input.body` or `input.description`) and nothing is sent.
