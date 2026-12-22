@@ -9,16 +9,22 @@ export async function run(ctx: Context, args: Parsed): Promise<void> {
   const [key, ...rest] = args.positionals;
   if (rest.length) throw usage(`unexpected argument: ${rest[0]}`);
   if (!key) {
-    // Every team: page until Linear says there are no more (100 per page).
+    // Every team: page until Linear says there are no more (100 per page, at most 100 pages). A list that stops
+    // early (the page cap, or a page that says there is more but gives no cursor) is never reported as complete.
     const teams: { id: string; key: string; name: string }[] = [];
     let after: string | null = null;
+    let more = false;
     for (let page = 0; page < 100; page++) {
       const d: TeamsQuery = await ctx.client.request(TEAMS, { after });
       teams.push(...d.teams.nodes);
-      if (!d.teams.pageInfo.hasNextPage || !d.teams.pageInfo.endCursor) break;
-      after = d.teams.pageInfo.endCursor;
+      more = d.teams.pageInfo.hasNextPage;
+      after = d.teams.pageInfo.endCursor ?? null;
+      if (!more || !after) break;
     }
-    if (ctx.json) ctx.out.list(teams.map((t) => ({ id: t.id, key: t.key, name: t.name })));
+    if (more) {
+      ctx.warn("incomplete_list", `only  teams were read; Linear has more`, { count: teams.length });
+    }
+    if (ctx.json) ctx.out.list(teams.map((t) => ({ id: t.id, key: t.key, name: t.name })), { hasNextPage: more, endCursor: more ? after : null });
     else for (const t of teams) ctx.out.line(`${t.key}  ${t.name}`);
     return;
   }

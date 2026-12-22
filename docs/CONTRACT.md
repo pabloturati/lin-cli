@@ -71,7 +71,9 @@ Warning codes (new codes may be added in a minor release; ignore codes you do no
 | `already_exists` | A create retried with `--id` found the earlier attempt's result; nothing was sent | `id` |
 | `has_next_page` | `--ndjson` only: more items match than were printed | `endCursor` |
 | `incomplete_collection` | An item's collection could not be read in full (§5) | `identifier`, `collections` |
+| `incomplete_list` | `team` (no key) stopped before the end of the list: the page limit, or a page with more to come but no cursor (§5) | `count` |
 | `browser_unavailable` | `open` or `auth login` could not start a browser | `url` |
+| `login_url` | `auth login` (JSON mode) opened the browser itself; the URL is here too, so a caller can always show it | `url` |
 
 ## 4. Errors
 
@@ -123,7 +125,11 @@ cut short silently:
 
 **Bounded on purpose:** `comments` on `issue view` are the newest N (`--comments-limit`, default 20).
 `team KEY` lists at most 50 states, labels and members; `"incomplete": ["labels"]` (and so on, using the
-names `states`, `labels`, `members`) says when a list was cut. `team` without a key pages through every team.
+names `states`, `labels`, `members`) says when a list was cut. `team` without a key pages through every team
+(100 per page, at most 100 pages). If it stops early, because of that limit or because Linear said there was more
+but gave no cursor, the output has `pageInfo.hasNextPage: true` (with the last `endCursor` seen, or `null`) and an
+`incomplete_list` warning; `lin team` has no `--after`, so such a list cannot be continued. Never treat it as
+complete.
 
 ## 6. Issue objects
 

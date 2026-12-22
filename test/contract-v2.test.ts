@@ -783,3 +783,99 @@ describe("error codes: the schema's enum and the source stay in step", () => {
     expect(schemaFile("error").properties.error.properties.exit.enum).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------
+describe("completeness, end to end (the follow-up page stops early)", () => {
+  /** An issue with 30 blockers (more than the 25 of a first page), whose follow-up page comes back empty with "more to come". */
+  function stopped() {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.addBlockers(t, 30);
+    const stop = () =>
+      mock.tamper.push({
+        operation: "IssueCollections",
+        edit: (data) => {
+          data.issue.inverseRelations = { nodes: [], pageInfo: { hasNextPage: true, endCursor: "c25" } };
+        },
+      });
+    stop();
+    return { t, stop };
+  }
+  const incompleteWarning = (stderr: string) => stderrLines(stderr).filter((x) => x.warning?.code === "incomplete_collection").map((x) => x.warning);
+
+  test("issue view --json: incomplete, blocked null, one incomplete_collection warning that matches its schema", async () => {
+    const { t } = stopped();
+    const r = await lin(["issue", "view", t, "--json"]);
+    expect(r.exit).toBe(0);
+    const d = issueDoc(r.stdout);
+    expect(d.incomplete).toEqual(["relations"]);
+    expect(d.blocked).toBeNull();
+    expect(incompleteWarning(r.stderr)).toEqual([
+      { code: "incomplete_collection", message: `${t}: relations could not be read in full`, identifier: t, collections: ["relations"] },
+    ]);
+    expect(ofOp("IssueCollections")).toHaveLength(1);
+  });
+
+  test("--fields still prints incomplete; so does a list", async () => {
+    const { t } = stopped();
+    const r = await lin(["issue", "list", "--fields", "identifier,blocked", "--limit", "250"]);
+    const row = listDoc(r.stdout).items.find((x: { identifier: string }) => x.identifier === t);
+    expect(row).toEqual({ identifier: t, blocked: null, incomplete: ["relations"] });
+    expect(incompleteWarning(r.stderr)).toHaveLength(1);
+  });
+
+  test("--ndjson keeps incomplete on the item and the warning on stderr", async () => {
+    const { t } = stopped();
+    const r = await lin(["issue", "list", "--ndjson", "--fields", "identifier,blocked", "--limit", "250"]);
+    const rows = r.stdout.trimEnd().split("\n").map((x) => JSON.parse(x));
+    expect(rows.find((x: { identifier: string }) => x.identifier === t)).toEqual({ identifier: t, blocked: null, incomplete: ["relations"] });
+    // Every other row is complete, and the stream has no envelope.
+    expect(rows.filter((x: { incomplete?: unknown }) => x.incomplete !== undefined)).toHaveLength(1);
+    expect(rows.every((x: { items?: unknown }) => x.items === undefined)).toBe(true);
+    expect(incompleteWarning(r.stderr)).toHaveLength(1);
+  });
+
+  test("text mode shows incomplete on the issue and a plain note on stderr", async () => {
+    const { t } = stopped();
+    const r = await lin(["issue", "view", t]);
+    expect(r.exit).toBe(0);
+    expect(r.stdout).toContain("incomplete: relations (not all were read; do not act on them)");
+    expect(r.stderr).toContain(`${t}: relations could not be read in full`);
+    expect(() => JSON.parse(r.stderr)).toThrow(); // text, not a JSON line
+  });
+
+  test("a follow-up page that is complete gives neither incomplete nor a warning (the control)", async () => {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.addBlockers(t, 30);
+    const r = await lin(["issue", "view", t, "--json"]);
+    const d = issueDoc(r.stdout);
+    expect(d).not.toHaveProperty("incomplete");
+    expect(d.blocked).toBe(true);
+    expect(r.stderr).toBe("");
+  });
+
+  test("name_unresolved: a user list longer than lin loads, so the name goes to Linear as an exact name", async () => {
+    mock.tamper.push({ operation: "WorkspaceNames", edit: (data) => (data.users.pageInfo.hasNextPage = true) });
+    const r = await lin(["issue", "list", "--assignee", "zed.nobody", "--json"]);
+    expect(r.exit).toBe(0);
+    const w = stderrLines(r.stderr).map((x) => x.warning);
+    expect(w).toEqual([{ code: "name_unresolved", message: expect.stringContaining("more than lin loads"), names: ["users"] }]);
+    expect(listDoc(r.stdout).items).toEqual([]);
+    const exact = { eqIgnoreCase: "zed.nobody" };
+    expect(ofOp("IssueList").at(-1)!.variables.filter).toEqual({ assignee: { or: [{ displayName: exact }, { name: exact }, { email: exact }] } });
+  });
+
+  test("team (no key): a page that says there is more but gives no cursor is never reported as complete", async () => {
+    mock.tamper.push({ operation: "Teams", edit: (data) => (data.teams.pageInfo = { hasNextPage: true, endCursor: null }) });
+    const r = await lin(["team", "--json"]);
+    expect(r.exit).toBe(0);
+    const d = oneDocument(r.stdout);
+    const v = validator("team-list");
+    expect(v(d), JSON.stringify(v.errors)).toBe(true);
+    expect(d.pageInfo).toEqual({ hasNextPage: true, endCursor: null });
+    expect(d.items.length).toBeGreaterThan(0);
+    expect(stderrLines(r.stderr).map((x) => x.warning)).toEqual([
+      { code: "incomplete_list", message: expect.stringContaining("teams were read"), count: d.items.length },
+    ]);
+    expect(ofOp("Teams")).toHaveLength(1); // it did not ask again from the start
+  });
+});

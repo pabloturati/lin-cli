@@ -323,6 +323,11 @@ export function startMockLinear() {
   const flags = { searchRateLimited: false };
   /** One-shot faults, taken by the first request whose operation matches (or any, without `operation`). */
   const faults: Fault[] = [];
+  /**
+   * One-shot edits to a successful answer, taken by the first request whose operation matches: a test uses it to
+   * make a page stop early (`hasNextPage: true` with no more nodes, or with no cursor) the way a real answer might.
+   */
+  const tamper: { operation: string; edit: (data: any, variables: Record<string, any>) => void }[] = [];
 
   const teamOf = (key: string) => TEAMS.find((t) => t.key === key)!;
   const byRef = (ref: string) =>
@@ -797,7 +802,10 @@ export function startMockLinear() {
       const h = queries[operation];
       if (!h) return Response.json({ errors: [{ message: `mock: no handler for ${operation}` }] }, { status: 400, headers });
       try {
-        return Response.json({ data: shape(h(vars), op.selectionSet, frags, vars) }, { headers });
+        const data = shape(h(vars), op.selectionSet, frags, vars);
+        const t = tamper.findIndex((x) => x.operation === operation);
+        if (t !== -1) tamper.splice(t, 1)[0]!.edit(data, vars);
+        return Response.json({ data }, { headers });
       } catch (e) {
         if ((e as { status?: number }).status === 429) {
           return Response.json(
@@ -819,6 +827,7 @@ export function startMockLinear() {
     softFail,
     flags,
     faults,
+    tamper,
     hiddenProjects,
     hiddenMembers,
     issue: (ref: string) => byRef(ref),

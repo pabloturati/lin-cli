@@ -19,7 +19,7 @@
         "code": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$",
-          "description": "Known: name_unresolved, already_exists, has_next_page, incomplete_collection, browser_unavailable."
+          "description": "Known: name_unresolved, already_exists, has_next_page, incomplete_collection, incomplete_list, browser_unavailable, login_url."
         },
         "message": {
           "type": "string"
@@ -53,9 +53,13 @@
           },
           "description": "incomplete_collection"
         },
+        "count": {
+          "type": "integer",
+          "description": "incomplete_list: how many items were read"
+        },
         "url": {
           "type": "string",
-          "description": "browser_unavailable"
+          "description": "browser_unavailable, login_url"
         }
       },
       "additionalProperties": true
