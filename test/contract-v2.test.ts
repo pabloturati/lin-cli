@@ -484,6 +484,19 @@ describe("the cap (unit)", () => {
     expect(n.incomplete).toEqual(["relations"]);
   });
 
+  test("hasNextPage without an endCursor: marked incomplete with no request (a re-read of page one would duplicate it)", async () => {
+    const s = stub(100, 10);
+    const n = node(100, 10);
+    n.inverseRelations!.pageInfo.endCursor = null;
+    const warnings: { code: string; extra?: Record<string, unknown> }[] = [];
+    await completeIssues(s.client as never, [n], { cap: 100, warn: (code, _m, extra) => warnings.push({ code, extra }) });
+    expect(s.calls).toHaveLength(0);
+    expect(n.inverseRelations!.nodes).toHaveLength(10); // no duplicates, nothing added
+    expect(n.incomplete).toEqual(["relations"]);
+    expect(warnings).toEqual([{ code: "incomplete_collection", extra: { identifier: "ENG-1", collections: ["relations"] } }]);
+    expect(issueJson(n).blocked).toBeNull();
+  });
+
   test("the fragment keeps first-page sizes of 20 labels and 25 relations", () => {
     const text = String(ISSUE_FIELDS);
     expect(text).toContain("labels(first: 20)");

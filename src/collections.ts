@@ -72,6 +72,11 @@ async function completeOne(client: Requester, node: IssueNode, cap: number, cut:
   };
   // A collection whose next page gave nothing to follow (no cursor, or no entries) is left as it is: stop, don't loop.
   const stuck = new Set<string>();
+  // Linear says there is more but gave no cursor to continue from: asking again would read page one a second
+  // time and duplicate its entries. Leave it cut, without a request.
+  if (hasMore(node.labels) && !cursors.labels) stuck.add("labels");
+  if (hasMore(node.relations) && !cursors.relations) stuck.add("relations");
+  if (hasMore(node.inverseRelations) && !cursors.inverse) stuck.add("inverse");
   // The three collections move together: one request reads the next page of each that has one.
   for (;;) {
     const more = {
