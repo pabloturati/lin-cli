@@ -97,7 +97,7 @@ plain retry is safe; an update that also adds relations is treated like a create
 ## Output: `--json`, `--fields`, `--dry-run`
 
 **`--json`** prints one JSON document on stdout, whatever the command: a list command prints `{"items": [...],
-"pageInfo": {"hasNextPage", "endCursor"}}` (`issue list`, `issue update`, `team`, `skill install`), the others one
+"pageInfo": {"hasNextPage", "endCursor"}}` (`issue list`, `issue update`, `team`, `skill install`, `skill uninstall`), the others one
 object. Page a list with `--after <endCursor>`. `issue list --ndjson` is the stream form: one issue per line, no
 envelope. With `--json`, `--fields` or `--ndjson`, stderr carries only JSON lines: `{"warning": …}` and, on failure,
 `{"error": …}`. The full promise is [CONTRACT.md](CONTRACT.md).
@@ -113,7 +113,7 @@ canceledAt archivedAt triagedAt`. Labels and relations are read in full (up to 2
 the issue has `"incomplete": ["relations"]` and `blocked` is `null`; do not act on such an issue.
 
 Every Linear write takes `--dry-run` (issue create/update/start/comment, agent start/plan/end, `lin api`).
-Every command takes `--json` (lists, and `issue update` with one ref or several, are one `{items, pageInfo}` document) and `--help`;
+Every command except `lin skill`, `--help` and bare `lin` takes `--json` (one document; lists, and `issue update` with one ref or several, are one `{items, pageInfo}` document; `lin api` prints Linear's raw `data`) and `--help`;
 `lin skill` always prints the primer as text. Global flags (`--json`, `--debug`, `--fresh`, `--timeout`) go before or
 after the command. Bare `lin` with no TTY prints the primer. `-` for `--description`, `--body` or `--summary` reads
 stdin, and refuses a terminal or empty input (exit 2).

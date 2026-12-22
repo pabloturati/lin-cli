@@ -17,7 +17,7 @@ status, notes, summary). No hosted service: one binary that talks to Linear's AP
 
 ### Results
 
-Measured live against Linear's hosted MCP server on 2026-12-15, with `lin` 0.2.0 and no model in the loop
+Measured live against Linear's hosted MCP server on 2026-12-15, with `lin` 0.2.0 and no model in the loop (the 0.3.0 primer is about 6% longer)
 (~tokens = UTF-8 bytes ÷ 4). Full report, with methodology and caveats: [**`lin` vs Linear's MCP server**](docs/experiments/lin-vs-mcp.md).
 
 | | `lin` | Linear MCP |
