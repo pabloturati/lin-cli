@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lin.invalid/schemas/v2/team-list.schema.json",
+  "title": "lin team --json",
+  "description": "Every team, in the list envelope (CONTRACT \u00a72).",
+  "type": "object",
+  "required": [
+    "items",
+    "pageInfo"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "pageInfo": {
+      "type": "object",
+      "required": [
+        "hasNextPage",
+        "endCursor"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "hasNextPage": {
+          "type": "boolean"
+        },
+        "endCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

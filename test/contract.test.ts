@@ -11,7 +11,7 @@ import { startMockLinear } from "./mock-linear.ts";
 const ROOT = join(import.meta.dir, "..");
 const MAIN = join(ROOT, "src", "main.ts");
 const ajv = new Ajv2020({ strict: true });
-const load = (name: string) => JSON.parse(readFileSync(join(ROOT, "schemas", "v1", name), "utf8"));
+const load = (name: string) => JSON.parse(readFileSync(join(ROOT, "schemas", "v2", name), "utf8"));
 const validator = (name: string) => ajv.compile(load(name));
 
 let mock: ReturnType<typeof startMockLinear>;
@@ -71,7 +71,9 @@ describe("schemas", () => {
   test("version --json", async () => {
     const r = await lin(["--version", "--json"]);
     const validate = validator("version.schema.json");
-    expect(validate(JSON.parse(r.stdout))).toBe(true);
+    const v = JSON.parse(r.stdout);
+    expect(validate(v), JSON.stringify(validate.errors)).toBe(true);
+    expect(v.contract).toBe(2);
   });
 
   test("trace records from success, usage error and help runs", async () => {
@@ -104,12 +106,15 @@ describe("schemas", () => {
 
   test("issue objects from the fake server validate; vocabulary matches fields.ts", async () => {
     const schema = load("issue.schema.json");
-    expect(Object.keys(schema.properties).sort()).toEqual([...Object.keys(FIELDS), "comments"].sort());
+    // The vocabulary of --fields, plus the keys a command adds on its own (comments, incomplete, checkout, relationsCreated).
+    expect(Object.keys(schema.properties).sort()).toEqual([...Object.keys(FIELDS), "checkout", "comments", "incomplete", "relationsCreated"].sort());
     const validate = ajv.compile(schema);
+    const validateList = ajv.compile(load("issue-list.schema.json"));
     const r = await lin(["issue", "list", "--assignee", "me", "--json"]);
-    const rows = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(validate(row), JSON.stringify(validate.errors)).toBe(true);
+    const list = JSON.parse(r.stdout);
+    expect(validateList(list), JSON.stringify(validateList.errors)).toBe(true);
+    expect(list.items.length).toBeGreaterThan(0);
+    for (const row of list.items) expect(validate(row), JSON.stringify(validate.errors)).toBe(true);
     const v = await lin(["issue", "view", "ENG-2", "--json", "--comments", "--fields", "identifier,state,labels,relations,description,comments"]);
     expect(validate(JSON.parse(v.stdout)), JSON.stringify(validate.errors) + v.stdout + v.stderr).toBe(true);
   });

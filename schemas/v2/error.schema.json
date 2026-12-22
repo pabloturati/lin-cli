@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lin.invalid/schemas/v2/error.schema.json",
+  "title": "lin error",
+  "description": "Written to stderr as one JSON line, the last line, when a command fails in JSON mode (--json, --fields, --ndjson). `code` is one of the values below; a test keeps the list in step with the source. Extra keys other than the ones listed may appear.",
+  "type": "object",
+  "required": [
+    "error"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "exit",
+        "message",
+        "retryable"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "ambiguous",
+            "auth_expired",
+            "auth_lock_timeout",
+            "auth_required",
+            "busy",
+            "confirmation_required",
+            "forbidden",
+            "git_failed",
+            "git_unavailable",
+            "install_refused",
+            "internal",
+            "invalid_input",
+            "invalid_query",
+            "invalid_ref",
+            "keychain_unavailable",
+            "mutation_not_allowed",
+            "network",
+            "no_active_run",
+            "not_found",
+            "oauth_denied",
+            "oauth_error",
+            "oauth_no_session",
+            "oauth_not_configured",
+            "oauth_ports_busy",
+            "oauth_state_mismatch",
+            "oauth_timeout",
+            "partial_failure",
+            "persist_failed",
+            "rate_limited",
+            "revoke_failed",
+            "search_rate_limited",
+            "server_error",
+            "stale_reference",
+            "state_locked",
+            "subscription_not_supported",
+            "timeout",
+            "unknown_cycle",
+            "unknown_field",
+            "unknown_label",
+            "unknown_milestone",
+            "unknown_project",
+            "unknown_schema",
+            "unknown_state",
+            "unknown_user",
+            "untrusted_transport",
+            "usage",
+            "usage_limited"
+          ]
+        },
+        "exit": {
+          "enum": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean",
+          "description": "Whether running the same command again may succeed. A write that failed in flight is false: it may have landed."
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Valid values, for exit 2 on an unknown or ambiguous name or field."
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "retry_after_s": {
+          "type": "number",
+          "description": "Exit 5: seconds to wait."
+        },
+        "results": {
+          "type": "array",
+          "description": "Exit 8 (and install_refused): what landed or was refused, per step or file."
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "field": {
+          "type": "string"
+        },
+        "team": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "description": "A create that failed in flight: pass it as --id to retry safely."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

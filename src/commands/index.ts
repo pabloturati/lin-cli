@@ -23,6 +23,7 @@ const load = {
   agent: () => import("./agent.ts"),
   skill: () => import("./skill.ts"),
   auth: () => import("./auth.ts"),
+  contract: () => import("./contract.ts"),
 };
 
 /** `issue list --limit` and `issue view --comments-limit`. */
@@ -35,6 +36,7 @@ export const DEFAULT_PLAN_TEXT = "Understand the issue; Make changes; Verify; Op
 const FIELD_OPTIONS = {
   state: { type: "string" },
   assignee: { type: "string" },
+  delegate: { type: "string" },
   priority: { type: "string" },
   label: { type: "string", multiple: true },
   project: { type: "string" },
@@ -71,7 +73,13 @@ export const issueList: Command = {
   noPositionals: true,
   options: {
     ...FIELDS_OPTION,
+    ndjson: { type: "boolean" },
     assignee: { type: "string" },
+    delegate: { type: "string" },
+    blocked: { type: "boolean" },
+    "not-blocked": { type: "boolean" },
+    blocking: { type: "boolean" },
+    "include-archived": { type: "boolean" },
     state: { type: "string" },
     team: { type: "string" },
     label: { type: "string", multiple: true },
@@ -94,14 +102,18 @@ export const issueList: Command = {
 
 Flags:
   --assignee me|none|<user>  (display name, name or email)    --state open|closed|<type>|<name>
+  --delegate me|none|<user>|<uuid>  (the agent the issue is delegated to)
+  --blocked | --not-blocked  (an open blocker)    --blocking  (blocks an open issue)
   --team <key>    --label <name> (repeat = all of them; none = no labels)
   --project <name>|none    --milestone <name>    --cycle current|next|none|<n> (needs --team)
   --priority urgent,high (names or 0-4)    --parent <ref>|none (none = top-level)
   --due-before / --due-after  YYYY-MM-DD, today, 7d, 2w (exclusive: the day itself is left out)
   --updated-since  24h, 7d, 2w, YYYY-MM-DD or ISO timestamp
   --search <text>  text + semantic search (Linear allows 30 per minute)
-  --limit 1-${MAX_LIMIT} (default 25)    --after <cursor> (printed on stderr)
-  --json  one object per line    --fields a,b,c  only these JSON fields
+  --include-archived  also archived issues
+  --limit 1-${MAX_LIMIT} (default 25)    --after <cursor> (pageInfo.endCursor)
+  --json  {items, pageInfo}    --ndjson  one issue per line (more: has_next_page warning)
+  --fields a,b,c  only these JSON fields (ids = every id)
 
 Names (state, label, project, milestone, user) match exactly or by unique prefix, any case, as in writes.
 A user is one of the team's members with --team, else any user in the workspace.`,
@@ -123,7 +135,7 @@ Flags:
   --comments          include comments (newest 20)
   --comments-limit N  how many comments
   --json              one JSON object
-  --fields a,b,c      only these JSON fields (also: comments)`,
+  --fields a,b,c      only these JSON fields (also: comments, ids)`,
   run: lazy(load.issue, (m) => m.runView),
 };
 
@@ -148,7 +160,7 @@ export const issueCreate: Command = {
 Flags:
   --team <key> --title <text>   required
   --description <md>|-          markdown, or - for stdin
-  --state <name|type>  --assignee me|<user>  --priority urgent|high|medium|low|0-4
+  --state <name|type>  --assignee me|<user>  --delegate <user>|<uuid>  --priority urgent|high|medium|low|0-4
   --label <name> (repeat)  --project <name>  --milestone <name> (needs --project)
   --cycle current|next|<n>  --estimate <n>  --due YYYY-MM-DD|7d  --parent <ref>
   --blocks <ref>  --blocked-by <ref>  --related-to <ref>   (repeatable, same request)
@@ -175,7 +187,8 @@ export const issueUpdate: Command = {
   lin issue update ENG-1 ENG-2 OPS-7 --state completed     several issues, several teams
 
 Flags:
-  --state <name|type>  --assignee me|none|<user>  --priority urgent|high|medium|low|0-4
+  --state <name|type>  --assignee me|none|<user>  --delegate <user>|<uuid>|none
+  --priority urgent|high|medium|low|0-4
   --title <text>  --description <md>|-   (one issue only)
   --label <name> (repeat; replaces all; none clears)  --add-label  --remove-label
   --project <name>|none  --milestone <name>|none  --cycle current|next|<n>|none
@@ -184,7 +197,7 @@ Flags:
   --dry-run
 
 A <user> is a member of the issue's team: display name, name or email (exact or unique prefix).
-Prints one line per updated issue (--json: one object per line), however many refs.
+Prints one line per updated issue (--json: {items, pageInfo}), however many refs.
 Several refs: grouped by team, every name checked before any write, one request.
 Exit 8 (partial_failure) lists what landed if only some groups were applied.`,
   run: lazy(load.issue, (m) => m.runUpdate),
@@ -235,11 +248,33 @@ export const team: Command = {
   help: `Examples:
   lin team            list teams (key, name)
   lin team ENG        workflow states with types, labels, members
-  lin team ENG --json
+  lin team ENG --json   ids too: states, labels, members
 
 Labels inside a group print as Group/Label (what --label takes); groups themselves can't be assigned.
-At most 50 labels and 50 members are shown; "(more not shown)" says when there are more.`,
+At most 50 states, labels and members are shown; "(more not shown)" says when there are more
+(--json: "incomplete" lists them). Without a key, every team is listed.`,
   run: lazy(load.team, (m) => m.run),
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// contract
+export const contract: Command = {
+  id: "contract",
+  path: ["contract"],
+  noPositionals: true,
+  summary: "Show the JSON contract number, its schemas, and every command and flag",
+  options: { schema: { type: "string" } },
+  help: `Examples:
+  lin contract                   the contract number and the schema names
+  lin contract --json            {contract, version, schemas, globalFlags, commands}
+  lin contract --schema issue    the JSON Schema of an issue object (also: error, warning, ...)
+
+A program that reads lin's JSON output should check "contract" once at start-up and refuse to run on a
+number it does not know. It changes only when a change breaks callers (docs/CONTRACT.md).
+
+Flags:
+  --schema <name>   print that schema as JSON; an unknown name is exit 2 with the valid names`,
+  run: lazy(load.contract, (m) => m.run),
 };
 
 // ---------------------------------------------------------------------------------------------------------

@@ -60,7 +60,12 @@ describe("release binary", () => {
       expect((await run(["issue", "update", "--help"])).stdout).toContain("--assignee me|none|<user>");
       const list = await run(["issue", "list", "--assignee", "me", "--json"]);
       expect(list.exit).toBe(0);
-      expect(JSON.parse(list.stdout.split("\n")[0]!).identifier).toMatch(/^ENG-\d+$/);
+      expect(JSON.parse(list.stdout).items[0].identifier).toMatch(/^ENG-\d+$/);
+      // The schemas are bundled into the binary (docs/CONTRACT.md §1).
+      const schema = await run(["contract", "--schema", "issue"]);
+      expect(schema.exit).toBe(0);
+      expect(JSON.parse(schema.stdout).$id).toBe("https://lin.invalid/schemas/v2/issue.schema.json");
+      expect(JSON.parse((await run(["--version", "--json"])).stdout).contract).toBe(2);
       expect((await run(["issue", "update", "ENG-2", "--assignee", "bob"])).stdout).toStartWith("ENG-2  Todo");
       expect((await run(["team", "ENG"])).stdout).toContain("members: test, jane, janet, bob");
       expect((await run(["api", "{ viewer { name } }"])).stdout).toContain("Test User");

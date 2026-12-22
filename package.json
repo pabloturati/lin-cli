@@ -1,6 +1,6 @@
 {
   "name": "lin-cli",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "private": true,
   "description": "lin: an unofficial, agent-first CLI for Linear",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://lin.invalid/schemas/v1/trace.schema.json",
+  "$id": "https://lin.invalid/schemas/v2/trace.schema.json",
   "title": "lin trace record",
   "description": "One NDJSON line appended to LIN_TRACE_FILE per invocation. Never written to stdout or stderr.",
   "type": "object",

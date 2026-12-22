@@ -8,7 +8,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["bun"],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true
   },
   "include": ["src", "test", "bench"]
 }

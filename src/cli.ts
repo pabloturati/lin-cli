@@ -8,6 +8,7 @@ import {
   authLogin,
   authLogout,
   authStatus,
+  contract,
   issueComment,
   issueCreate,
   issueList,
@@ -20,7 +21,7 @@ import {
   skillUninstall,
   team,
 } from "./commands/index.ts";
-import { GLOBAL_OPTIONS, makeContext, Output, parse, type Command } from "./context.ts";
+import { GLOBAL_OPTIONS, jsonMode, makeContext, Output, parse, type Command } from "./context.ts";
 import { EXIT, LinError, usage } from "./errors.ts";
 import { redact } from "./redact.ts";
 import { newStats, type ArgvShape } from "./trace.ts";
@@ -35,6 +36,7 @@ export const COMMANDS: Command[] = [
   issueStart,
   issueComment,
   team,
+  contract,
   api,
   open,
   agentStart,
@@ -93,8 +95,8 @@ function overview(prefix: string[]): string {
 export async function main(argv: string[]): Promise<{ exit: number; cmd: string; errorCode: string | null; out: Output }> {
   const out = new Output();
   const stats = newStats();
-  // --fields implies --json, errors included.
-  const json = argv.includes("--json") || argv.some((a) => a === "--fields" || a.startsWith("--fields="));
+  // --fields and --ndjson imply --json, errors included.
+  const json = jsonMode(argv);
 
   if (argv[0] === "--version" || argv[0] === "version") {
     const v = versionInfo();

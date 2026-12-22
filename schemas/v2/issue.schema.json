@@ -1,0 +1,421 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lin.invalid/schemas/v2/issue.schema.json",
+  "title": "lin issue JSON object",
+  "description": "One issue. issue view, create and start print it as one object; issue list and issue update print it inside the list envelope (issue-list). Which keys appear depends on the command's default set and --fields; the vocabulary is closed. Names follow Linear's API. description is raw markdown, user-authored. Opt-in keys (ids, timestamps, creator, ...) appear only with --fields (docs/CONTRACT.md \u00a76).",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "relatedIssue": {
+      "type": "object",
+      "required": [
+        "relationId",
+        "issueId",
+        "identifier",
+        "stateType"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "relationId": {
+          "type": "string"
+        },
+        "issueId": {
+          "type": "string"
+        },
+        "identifier": {
+          "type": "string"
+        },
+        "stateType": {
+          "enum": [
+            "triage",
+            "backlog",
+            "unstarted",
+            "started",
+            "completed",
+            "canceled",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "relationCreated": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "id",
+        "type",
+        "issue",
+        "relatedIssue"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "object",
+          "required": [
+            "id",
+            "identifier"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "identifier": {
+              "type": "string"
+            }
+          }
+        },
+        "relatedIssue": {
+          "type": "object",
+          "required": [
+            "id",
+            "identifier"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "identifier": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "identifier": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string"
+    },
+    "stateType": {
+      "enum": [
+        "triage",
+        "backlog",
+        "unstarted",
+        "started",
+        "completed",
+        "canceled"
+      ]
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "priorityLabel": {
+      "type": "string"
+    },
+    "assignee": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delegate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "creator": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "team": {
+      "type": "string"
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "project": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "milestone": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cycle": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "number": {
+          "type": "number"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "estimate": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "dueDate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parent": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "relations": {
+      "type": "object",
+      "required": [
+        "blocks",
+        "blockedBy",
+        "related",
+        "duplicateOf",
+        "duplicatedBy"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relatedIssue"
+          }
+        },
+        "blockedBy": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relatedIssue"
+          }
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relatedIssue"
+          }
+        },
+        "duplicateOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relatedIssue"
+          }
+        },
+        "duplicatedBy": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relatedIssue"
+          }
+        }
+      }
+    },
+    "blocked": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "true if a blockedBy issue is still open; null if the relations could not be read in full."
+    },
+    "url": {
+      "type": "string"
+    },
+    "branchName": {
+      "type": "string"
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "string"
+    },
+    "teamId": {
+      "type": "string"
+    },
+    "stateId": {
+      "type": "string"
+    },
+    "assigneeId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delegateId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "creatorId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "projectId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "milestoneId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cycleId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parentId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "labelIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "number": {
+      "type": "number"
+    },
+    "previousIdentifiers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "startedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "completedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "canceledAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "archivedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "triagedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "comments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "createdAt",
+          "body"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "incomplete": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "labels",
+          "relations"
+        ]
+      },
+      "minItems": 1,
+      "description": "Collections that could not be read in full. Do not act on the item's labels or relations (blocked is null)."
+    },
+    "checkout": {
+      "type": "object",
+      "description": "issue start --checkout",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "created": {
+          "type": "boolean"
+        }
+      }
+    },
+    "relationsCreated": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relationCreated"
+      },
+      "description": "issue create with relation flags."
+    }
+  }
+}

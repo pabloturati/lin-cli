@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lin.invalid/schemas/v2/contract.schema.json",
+  "title": "lin contract --json",
+  "description": "Discovery: the contract number, the schema ids, and every command and flag.",
+  "type": "object",
+  "required": [
+    "contract",
+    "version",
+    "schemas",
+    "globalFlags",
+    "commands"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "type": "integer",
+      "const": 2
+    },
+    "version": {
+      "type": "string"
+    },
+    "schemas": {
+      "type": "object",
+      "description": "Schema name to $id. `lin contract --schema NAME` prints one.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "globalFlags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "boolean",
+              "string"
+            ]
+          },
+          "short": {
+            "type": "string"
+          },
+          "multiple": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "path",
+          "summary",
+          "flags"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "type": "string"
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "type"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "boolean",
+                    "string"
+                  ]
+                },
+                "short": {
+                  "type": "string"
+                },
+                "multiple": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

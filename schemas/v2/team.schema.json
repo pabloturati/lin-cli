@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lin.invalid/schemas/v2/team.schema.json",
+  "title": "lin team KEY --json",
+  "description": "One team with the ids lin accepts. At most 50 states, labels and members; `incomplete` names the lists that were cut.",
+  "type": "object",
+  "required": [
+    "id",
+    "key",
+    "name",
+    "states",
+    "labels",
+    "members"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "key": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "position"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "triage",
+              "backlog",
+              "unstarted",
+              "started",
+              "completed",
+              "canceled"
+            ]
+          },
+          "position": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "labels": {
+      "type": "array",
+      "description": "Assignable labels only, named the way --label takes them (Group/Label).",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "displayName"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "incomplete": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "states",
+          "labels",
+          "members"
+        ]
+      },
+      "minItems": 1
+    }
+  }
+}

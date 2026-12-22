@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lin.invalid/schemas/v2/warning.schema.json",
+  "title": "lin warning",
+  "description": "Written to stderr as one JSON line in JSON mode: something a program may want to know that did not stop the command. New codes may be added in a minor release; ignore codes you do not know.",
+  "type": "object",
+  "required": [
+    "warning"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "warning": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Known: name_unresolved, already_exists, has_next_page, incomplete_collection, browser_unavailable."
+        },
+        "message": {
+          "type": "string"
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "name_unresolved"
+        },
+        "id": {
+          "type": "string",
+          "description": "already_exists"
+        },
+        "endCursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "has_next_page"
+        },
+        "identifier": {
+          "type": "string",
+          "description": "incomplete_collection"
+        },
+        "collections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "incomplete_collection"
+        },
+        "url": {
+          "type": "string",
+          "description": "browser_unavailable"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

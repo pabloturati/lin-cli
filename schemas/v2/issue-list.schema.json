@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lin.invalid/schemas/v2/issue-list.schema.json",
+  "title": "lin issue list / issue update --json",
+  "description": "The list envelope (docs/CONTRACT.md \u00a72) with issue objects. issue update adds relationsCreated when it created relations. Exit 8 from issue update also prints this envelope, with the issues that were updated.",
+  "type": "object",
+  "required": [
+    "items",
+    "pageInfo"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "https://lin.invalid/schemas/v2/issue.schema.json"
+      }
+    },
+    "pageInfo": {
+      "type": "object",
+      "required": [
+        "hasNextPage",
+        "endCursor"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "hasNextPage": {
+          "type": "boolean"
+        },
+        "endCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "relationsCreated": {
+      "type": "array",
+      "items": {
+        "$ref": "https://lin.invalid/schemas/v2/issue.schema.json#/$defs/relationCreated"
+      }
+    }
+  }
+}
