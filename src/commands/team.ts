@@ -22,7 +22,7 @@ export async function run(ctx: Context, args: Parsed): Promise<void> {
       if (!more || !after) break;
     }
     if (more) {
-      ctx.warn("incomplete_list", `only  teams were read; Linear has more`, { count: teams.length });
+      ctx.warn("incomplete_list", `only ${teams.length} teams were read; Linear has more`, { count: teams.length });
     }
     if (ctx.json) ctx.out.list(teams.map((t) => ({ id: t.id, key: t.key, name: t.name })), { hasNextPage: more, endCursor: more ? after : null });
     else for (const t of teams) ctx.out.line(`${t.key}  ${t.name}`);

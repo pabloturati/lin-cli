@@ -930,7 +930,7 @@ describe("completeness, end to end (the follow-up page stops early)", () => {
     expect(d.pageInfo).toEqual({ hasNextPage: true, endCursor: null });
     expect(d.items.length).toBeGreaterThan(0);
     expect(stderrLines(r.stderr).map((x) => x.warning)).toEqual([
-      { code: "incomplete_list", message: expect.stringContaining("teams were read"), count: d.items.length },
+      { code: "incomplete_list", message: `only ${d.items.length} teams were read; Linear has more`, count: d.items.length },
     ]);
     expect(ofOp("Teams")).toHaveLength(1); // it did not ask again from the start
   });
