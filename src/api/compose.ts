@@ -97,6 +97,7 @@ export class Composer {
     const defs = [...this.defs];
     const variables = { ...this.variables };
     if (this.usesFragment) {
+      defs.push("$includeArchived: Boolean");
       for (const v of INCLUDE_VARS) defs.push(`$${v}: Boolean! = ${DEFAULTS[v]}`);
       for (const [k, v] of Object.entries(include)) variables[k] = v;
     }

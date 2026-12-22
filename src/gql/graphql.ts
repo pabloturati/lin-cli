@@ -3165,6 +3165,7 @@ export type IssueSearchQuery = { searchIssues: { nodes: Array<{ id: string, iden
 
 export type IssueViewQueryVariables = Exact<{
   id: string;
+  includeArchived?: boolean | null | undefined;
   withComments?: boolean;
   commentsFirst?: number;
   withDescription?: boolean;
@@ -3272,6 +3273,7 @@ export type IssueIdQuery = { issue: { id: string, identifier: string, url: strin
 
 export type IssueCreateMutationVariables = Exact<{
   input: IssueCreateInput;
+  includeArchived?: boolean | null | undefined;
   withDescription?: boolean;
   withState?: boolean;
   withAssignee?: boolean;
@@ -3292,6 +3294,7 @@ export type IssueCreateMutation = { issueCreate: { success: boolean, issue: { id
 export type IssueUpdateMutationVariables = Exact<{
   id: string;
   input: IssueUpdateInput;
+  includeArchived?: boolean | null | undefined;
   withDescription?: boolean;
   withState?: boolean;
   withAssignee?: boolean;
@@ -3313,6 +3316,7 @@ export type IssueBatchTemplateMutationVariables = Exact<{
   input: IssueUpdateInput;
   ids: Array<string> | string;
   relation: IssueRelationCreateInput;
+  includeArchived?: boolean | null | undefined;
   withDescription?: boolean;
   withState?: boolean;
   withAssignee?: boolean;
@@ -3364,6 +3368,7 @@ export type IssueCollectionsQueryVariables = Exact<{
   labelsAfter?: string | null | undefined;
   relationsAfter?: string | null | undefined;
   inverseAfter?: string | null | undefined;
+  includeArchived?: boolean | null | undefined;
   withLabels?: boolean;
   withRelations?: boolean;
   withInverse?: boolean;
@@ -3481,7 +3486,7 @@ export const IssueFieldsFragmentDoc = new TypedDocumentString(`
     id
     identifier
   }
-  relations(first: 25) @include(if: $withRelations) {
+  relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -3498,7 +3503,7 @@ export const IssueFieldsFragmentDoc = new TypedDocumentString(`
       endCursor
     }
   }
-  inverseRelations(first: 25) @include(if: $withRelations) {
+  inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -3589,7 +3594,7 @@ export const SearchFieldsFragmentDoc = new TypedDocumentString(`
     id
     identifier
   }
-  relations(first: 25) @include(if: $withRelations) {
+  relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -3606,7 +3611,7 @@ export const SearchFieldsFragmentDoc = new TypedDocumentString(`
       endCursor
     }
   }
-  inverseRelations(first: 25) @include(if: $withRelations) {
+  inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -3807,7 +3812,7 @@ export const IssueListDocument = new TypedDocumentString(`
     id
     identifier
   }
-  relations(first: 25) @include(if: $withRelations) {
+  relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -3824,7 +3829,7 @@ export const IssueListDocument = new TypedDocumentString(`
       endCursor
     }
   }
-  inverseRelations(first: 25) @include(if: $withRelations) {
+  inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -3931,7 +3936,7 @@ export const IssueSearchDocument = new TypedDocumentString(`
     id
     identifier
   }
-  relations(first: 25) @include(if: $withRelations) {
+  relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -3948,7 +3953,7 @@ export const IssueSearchDocument = new TypedDocumentString(`
       endCursor
     }
   }
-  inverseRelations(first: 25) @include(if: $withRelations) {
+  inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -3967,7 +3972,7 @@ export const IssueSearchDocument = new TypedDocumentString(`
   }
 }`) as unknown as TypedDocumentString<IssueSearchQuery, IssueSearchQueryVariables>;
 export const IssueViewDocument = new TypedDocumentString(`
-    query IssueView($id: String!, $withComments: Boolean! = false, $commentsFirst: Int! = 20, $withDescription: Boolean! = true, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = true, $withDelegate: Boolean! = true, $withCreator: Boolean! = false) {
+    query IssueView($id: String!, $includeArchived: Boolean, $withComments: Boolean! = false, $commentsFirst: Int! = 20, $withDescription: Boolean! = true, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = true, $withDelegate: Boolean! = true, $withCreator: Boolean! = false) {
   issue(id: $id) {
     ...IssueFields
     comments(first: $commentsFirst) @include(if: $withComments) {
@@ -4048,7 +4053,7 @@ export const IssueViewDocument = new TypedDocumentString(`
     id
     identifier
   }
-  relations(first: 25) @include(if: $withRelations) {
+  relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -4065,7 +4070,7 @@ export const IssueViewDocument = new TypedDocumentString(`
       endCursor
     }
   }
-  inverseRelations(first: 25) @include(if: $withRelations) {
+  inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -4436,7 +4441,7 @@ export const IssueIdDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<IssueIdQuery, IssueIdQueryVariables>;
 export const IssueCreateDocument = new TypedDocumentString(`
-    mutation IssueCreate($input: IssueCreateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
+    mutation IssueCreate($input: IssueCreateInput!, $includeArchived: Boolean, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
   issueCreate(input: $input) {
     success
     issue {
@@ -4515,7 +4520,7 @@ export const IssueCreateDocument = new TypedDocumentString(`
     id
     identifier
   }
-  relations(first: 25) @include(if: $withRelations) {
+  relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -4532,7 +4537,7 @@ export const IssueCreateDocument = new TypedDocumentString(`
       endCursor
     }
   }
-  inverseRelations(first: 25) @include(if: $withRelations) {
+  inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -4551,7 +4556,7 @@ export const IssueCreateDocument = new TypedDocumentString(`
   }
 }`) as unknown as TypedDocumentString<IssueCreateMutation, IssueCreateMutationVariables>;
 export const IssueUpdateDocument = new TypedDocumentString(`
-    mutation IssueUpdate($id: String!, $input: IssueUpdateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
+    mutation IssueUpdate($id: String!, $input: IssueUpdateInput!, $includeArchived: Boolean, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
   issueUpdate(id: $id, input: $input) {
     success
     issue {
@@ -4630,7 +4635,7 @@ export const IssueUpdateDocument = new TypedDocumentString(`
     id
     identifier
   }
-  relations(first: 25) @include(if: $withRelations) {
+  relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -4647,7 +4652,7 @@ export const IssueUpdateDocument = new TypedDocumentString(`
       endCursor
     }
   }
-  inverseRelations(first: 25) @include(if: $withRelations) {
+  inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -4666,7 +4671,7 @@ export const IssueUpdateDocument = new TypedDocumentString(`
   }
 }`) as unknown as TypedDocumentString<IssueUpdateMutation, IssueUpdateMutationVariables>;
 export const IssueBatchTemplateDocument = new TypedDocumentString(`
-    mutation IssueBatchTemplate($input: IssueUpdateInput!, $ids: [UUID!]!, $relation: IssueRelationCreateInput!, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
+    mutation IssueBatchTemplate($input: IssueUpdateInput!, $ids: [UUID!]!, $relation: IssueRelationCreateInput!, $includeArchived: Boolean, $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true, $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true, $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true, $withRelations: Boolean! = false, $withDelegate: Boolean! = false, $withCreator: Boolean! = false) {
   issueBatchUpdate(input: $input, ids: $ids) {
     success
     issues {
@@ -4760,7 +4765,7 @@ export const IssueBatchTemplateDocument = new TypedDocumentString(`
     id
     identifier
   }
-  relations(first: 25) @include(if: $withRelations) {
+  relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -4777,7 +4782,7 @@ export const IssueBatchTemplateDocument = new TypedDocumentString(`
       endCursor
     }
   }
-  inverseRelations(first: 25) @include(if: $withRelations) {
+  inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
     nodes {
       id
       type
@@ -4845,7 +4850,7 @@ export const TeamsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<TeamsQuery, TeamsQueryVariables>;
 export const IssueCollectionsDocument = new TypedDocumentString(`
-    query IssueCollections($id: String!, $labelsAfter: String, $relationsAfter: String, $inverseAfter: String, $withLabels: Boolean! = false, $withRelations: Boolean! = false, $withInverse: Boolean! = false) {
+    query IssueCollections($id: String!, $labelsAfter: String, $relationsAfter: String, $inverseAfter: String, $includeArchived: Boolean, $withLabels: Boolean! = false, $withRelations: Boolean! = false, $withInverse: Boolean! = false) {
   issue(id: $id) {
     id
     labels(first: 250, after: $labelsAfter) @include(if: $withLabels) {
@@ -4857,7 +4862,7 @@ export const IssueCollectionsDocument = new TypedDocumentString(`
         endCursor
       }
     }
-    relations(first: 250, after: $relationsAfter) @include(if: $withRelations) {
+    relations(first: 250, after: $relationsAfter, includeArchived: $includeArchived) @include(if: $withRelations) {
       nodes {
         id
         type
@@ -4874,7 +4879,11 @@ export const IssueCollectionsDocument = new TypedDocumentString(`
         endCursor
       }
     }
-    inverseRelations(first: 250, after: $inverseAfter) @include(if: $withInverse) {
+    inverseRelations(
+      first: 250
+      after: $inverseAfter
+      includeArchived: $includeArchived
+    ) @include(if: $withInverse) {
       nodes {
         id
         type

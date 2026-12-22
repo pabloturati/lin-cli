@@ -41,8 +41,8 @@ function fieldsOf(ctx: Context, args: Parsed, extra: string[] = []): FieldSelect
 }
 
 /** Reads the rest of any label or relation page that was cut (CONTRACT §5). After a write a failed read is not an error. */
-const complete = (ctx: Context, nodes: IssueNode[], soft = false) =>
-  completeIssues(ctx.client as unknown as Requester, nodes, { warn: (c, m, e) => ctx.warn(c, m, e), soft });
+const complete = (ctx: Context, nodes: IssueNode[], soft = false, includeArchived = false) =>
+  completeIssues(ctx.client as unknown as Requester, nodes, { warn: (c, m, e) => ctx.warn(c, m, e), soft, includeArchived });
 
 const issueOut = (issue: IssueNode, sel: { fields?: string[] }) => pick(issueJson(issue), sel.fields);
 
@@ -155,7 +155,7 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
     result = (await ctx.client.request(ISSUE_LIST, page)).issues;
   }
   const { nodes, pageInfo } = result;
-  await complete(ctx, nodes);
+  await complete(ctx, nodes, false, Boolean(args.values["include-archived"]));
   const endCursor = pageInfo.endCursor ?? null;
   if (ndjson) {
     for (const i of nodes) ctx.out.json(issueOut(i, sel));

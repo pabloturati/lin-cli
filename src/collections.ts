@@ -37,6 +37,11 @@ export interface CompleteOptions {
    * is reported as incomplete instead.
    */
   soft?: boolean;
+  /**
+   * `issue list --include-archived`: the follow-up asks for archived relations too, as the main request did (the
+   * pages must come from the same set). Linear's exact behaviour for archived relations is not documented.
+   */
+  includeArchived?: boolean;
 }
 
 const hasMore = (c: { pageInfo: { hasNextPage: boolean } } | undefined) => Boolean(c?.pageInfo.hasNextPage);
@@ -48,7 +53,7 @@ export async function completeIssues(client: Requester, nodes: IssueNode[], opts
     if (!hasMore(node.labels) && !hasMore(node.relations) && !hasMore(node.inverseRelations)) continue;
     const cut = new Set<string>();
     try {
-      await completeOne(client, node, cap, cut);
+      await completeOne(client, node, cap, cut, opts.includeArchived === true);
     } catch (e) {
       if (!opts.soft || !(e instanceof LinError)) throw e;
       if (hasMore(node.labels)) cut.add("labels");
@@ -64,7 +69,7 @@ export async function completeIssues(client: Requester, nodes: IssueNode[], opts
   }
 }
 
-async function completeOne(client: Requester, node: IssueNode, cap: number, cut: Set<string>): Promise<void> {
+async function completeOne(client: Requester, node: IssueNode, cap: number, cut: Set<string>, includeArchived: boolean): Promise<void> {
   const cursors = {
     labels: node.labels?.pageInfo.endCursor ?? null,
     relations: node.relations?.pageInfo.endCursor ?? null,
@@ -93,6 +98,7 @@ async function completeOne(client: Requester, node: IssueNode, cap: number, cut:
       withLabels: more.labels,
       withRelations: more.relations,
       withInverse: more.inverse,
+      ...(includeArchived ? { includeArchived: true } : {}),
     });
     const got = d.issue;
     if (!got) throw new LinError("not_found", 3, `issue not found: ${node.identifier}`);

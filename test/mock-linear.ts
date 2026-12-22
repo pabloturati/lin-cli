@@ -269,6 +269,9 @@ function paged(raw: any, field: FieldNode, vars: Record<string, any>): any {
     const a = field.arguments?.find((x) => x.name.value === n);
     return a ? value(a.value, vars) : undefined;
   };
+  // The fake's assumption, not a measured fact (Linear does not document it): an archived issue's relations are hidden
+  // unless the connection is asked with `includeArchived: true`.
+  if (raw.hiddenUnlessArchived && arg("includeArchived") !== true) raw = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
   const first = arg("first");
   if (typeof first !== "number") return raw;
   const after = arg("after");
@@ -368,9 +371,11 @@ export function startMockLinear() {
       parent: i.parentId ? (({ id, identifier }) => ({ id, identifier }))(other(i.parentId)) : null,
       relations: {
         nodes: relations.filter((r) => r.issueId === i.id).map((r) => ({ id: r.id, type: r.type, relatedIssue: other(r.relatedIssueId) })),
+        hiddenUnlessArchived: i.archivedAt !== null,
       },
       inverseRelations: {
         nodes: relations.filter((r) => r.relatedIssueId === i.id).map((r) => ({ id: r.id, type: r.type, issue: other(r.issueId) })),
+        hiddenUnlessArchived: i.archivedAt !== null,
       },
       comments: {
         nodes: comments

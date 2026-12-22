@@ -183,11 +183,13 @@ blockers only; it does not look at the issue's own state.
 | `--blocked` / `--not-blocked` | `hasBlockedByRelations: {eq: true \| false}`. Linear counts a blocker only while both issues are open |
 | `--blocking` | `hasBlockingRelations: {eq: true}` |
 | `--delegate me\|none\|<agent>\|<uuid>` | `delegate` (the agent the issue is delegated to). `me` is the authenticated user (Linear's `isMe`) |
-| `--include-archived` | `includeArchived: true` (archived issues are left out otherwise) |
+| `--include-archived` | `includeArchived: true` on the list, and on the `relations` and `inverseRelations` of each issue, in the main request and in the follow-up pages (archived issues are left out otherwise) |
 
 The server-side filter and the `blocked` field can disagree for a short time, and on edge cases Linear
 does not document (an archived blocker, for example). A scheduler should use `--not-blocked` to narrow the
 list and then check `blocked == false` on the item it picks.
+
+**Archived issues and relations.** Without `includeArchived` on the relation connections, Linear may hide the relations of an archived issue, and `blocked` would read `false` for it. So `--include-archived` is passed to them too. Linear does not document exactly what `includeArchived` does on `relations` and `inverseRelations`: the schema says only "Includes archived resources alongside active ones". Treat `blocked` on an archived issue with care. `issue view` and the write commands do not set it.
 
 `--blocked` and `--not-blocked` together are exit 2 (`usage`).
 

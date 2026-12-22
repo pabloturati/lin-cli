@@ -514,8 +514,9 @@ describe("the cap (unit)", () => {
   test("the fragment keeps first-page sizes of 20 labels and 25 relations", () => {
     const text = String(ISSUE_FIELDS);
     expect(text).toContain("labels(first: 20)");
-    expect(text).toContain("relations(first: 25)");
-    expect(text).toContain("inverseRelations(first: 25)");
+    // (the relation connections also take includeArchived: see "--include-archived reaches the relations")
+    expect(text).toContain("relations(first: 25,");
+    expect(text).toContain("inverseRelations(first: 25,");
   });
 });
 
@@ -892,5 +893,47 @@ describe("completeness, end to end (the follow-up page stops early)", () => {
       { code: "incomplete_list", message: expect.stringContaining("teams were read"), count: d.items.length },
     ]);
     expect(ofOp("Teams")).toHaveLength(1); // it did not ask again from the start
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("--include-archived reaches the relations", () => {
+  test("an archived issue's blockers are read with --include-archived (the fake hides an archived issue's relations otherwise)", async () => {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.archive(t);
+    mock.addBlockers(t, 1);
+    const r = await lin(["issue", "list", "--include-archived", "--fields", "identifier,blocked", "--limit", "250"]);
+    const row = listDoc(r.stdout).items.find((x: { identifier: string }) => x.identifier === t);
+    expect(row).toEqual({ identifier: t, blocked: true });
+    expect(ofOp("IssueList").at(-1)!.variables.includeArchived).toBe(true);
+    // The document passes the variable to both relation connections.
+    expect(ofOp("IssueList").at(-1)!.query).toMatch(/relations\(first: 25, includeArchived: \$includeArchived\)/);
+    expect(ofOp("IssueList").at(-1)!.query).toMatch(/inverseRelations\(first: 25, includeArchived: \$includeArchived\)/);
+  });
+
+  test("the follow-up page asks for archived relations too, so a long list is read in full", async () => {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.archive(t);
+    mock.addBlockers(t, 30);
+    mock.requests.length = 0;
+    const r = await lin(["issue", "list", "--include-archived", "--fields", "identifier,relations,blocked", "--limit", "250"]);
+    const row = listDoc(r.stdout).items.find((x: { identifier: string }) => x.identifier === t);
+    expect(row.relations.blockedBy).toHaveLength(30);
+    expect(row.blocked).toBe(true);
+    expect(row).not.toHaveProperty("incomplete");
+    const follow = ofOp("IssueCollections").filter((q) => q.variables.id === mock.issue(t)!.id);
+    expect(follow).toHaveLength(1);
+    expect(follow[0]!.variables.includeArchived).toBe(true);
+    expect(follow[0]!.query.replace(/\s+/g, " ")).toContain("inverseRelations( first: 250 after: $inverseAfter includeArchived: $includeArchived )");
+  });
+
+  test("without the flag nothing about archived is sent", async () => {
+    const t = mock.seed("ENG", 1)[0]!;
+    mock.addBlockers(t, 30);
+    mock.requests.length = 0;
+    await lin(["issue", "list", "--fields", "identifier,blocked", "--limit", "250"]);
+    expect(ofOp("IssueList").at(-1)!.variables).not.toHaveProperty("includeArchived");
+    expect(ofOp("IssueCollections").every((q) => !("includeArchived" in q.variables))).toBe(true);
+    expect(ofOp("IssueCollections").length).toBeGreaterThan(0);
   });
 });

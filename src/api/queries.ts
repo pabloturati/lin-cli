@@ -52,11 +52,11 @@ export const ISSUE_FIELDS = graphql(`
     projectMilestone @include(if: $withMilestone) { id name }
     cycle @include(if: $withCycle) { id number name }
     parent @include(if: $withParent) { id identifier }
-    relations(first: 25) @include(if: $withRelations) {
+    relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
       nodes { id type relatedIssue { id identifier state { type } } }
       pageInfo { hasNextPage endCursor }
     }
-    inverseRelations(first: 25) @include(if: $withRelations) {
+    inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
       nodes { id type issue { id identifier state { type } } }
       pageInfo { hasNextPage endCursor }
     }
@@ -96,11 +96,11 @@ export const SEARCH_FIELDS = graphql(`
     projectMilestone @include(if: $withMilestone) { id name }
     cycle @include(if: $withCycle) { id number name }
     parent @include(if: $withParent) { id identifier }
-    relations(first: 25) @include(if: $withRelations) {
+    relations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
       nodes { id type relatedIssue { id identifier state { type } } }
       pageInfo { hasNextPage endCursor }
     }
-    inverseRelations(first: 25) @include(if: $withRelations) {
+    inverseRelations(first: 25, includeArchived: $includeArchived) @include(if: $withRelations) {
       nodes { id type issue { id identifier state { type } } }
       pageInfo { hasNextPage endCursor }
     }
@@ -147,7 +147,7 @@ export const ISSUE_SEARCH = graphql(`
 
 export const ISSUE_VIEW = graphql(`
   query IssueView(
-    $id: String!, $withComments: Boolean! = false, $commentsFirst: Int! = 20,
+    $id: String!, $includeArchived: Boolean, $withComments: Boolean! = false, $commentsFirst: Int! = 20,
     $withDescription: Boolean! = true, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
     $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
@@ -289,7 +289,7 @@ export const ISSUE_ID = graphql(`
 
 export const ISSUE_CREATE = graphql(`
   mutation IssueCreate(
-    $input: IssueCreateInput!,
+    $input: IssueCreateInput!, $includeArchived: Boolean,
     $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
     $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
@@ -301,7 +301,7 @@ export const ISSUE_CREATE = graphql(`
 
 export const ISSUE_UPDATE = graphql(`
   mutation IssueUpdate(
-    $id: String!, $input: IssueUpdateInput!,
+    $id: String!, $input: IssueUpdateInput!, $includeArchived: Boolean,
     $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
     $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
@@ -317,7 +317,7 @@ export const ISSUE_UPDATE = graphql(`
  */
 export const ISSUE_BATCH_TEMPLATE = graphql(`
   mutation IssueBatchTemplate(
-    $input: IssueUpdateInput!, $ids: [UUID!]!, $relation: IssueRelationCreateInput!,
+    $input: IssueUpdateInput!, $ids: [UUID!]!, $relation: IssueRelationCreateInput!, $includeArchived: Boolean,
     $withDescription: Boolean! = false, $withState: Boolean! = true, $withAssignee: Boolean! = true,
     $withTeam: Boolean! = true, $withLabels: Boolean! = true, $withProject: Boolean! = true,
     $withMilestone: Boolean! = true, $withCycle: Boolean! = true, $withParent: Boolean! = true,
@@ -357,7 +357,7 @@ export const TEAMS = graphql(`
  */
 export const ISSUE_COLLECTIONS = graphql(`
   query IssueCollections(
-    $id: String!, $labelsAfter: String, $relationsAfter: String, $inverseAfter: String,
+    $id: String!, $labelsAfter: String, $relationsAfter: String, $inverseAfter: String, $includeArchived: Boolean,
     $withLabels: Boolean! = false, $withRelations: Boolean! = false, $withInverse: Boolean! = false
   ) {
     issue(id: $id) {
@@ -366,11 +366,11 @@ export const ISSUE_COLLECTIONS = graphql(`
         nodes { name }
         pageInfo { hasNextPage endCursor }
       }
-      relations(first: 250, after: $relationsAfter) @include(if: $withRelations) {
+      relations(first: 250, after: $relationsAfter, includeArchived: $includeArchived) @include(if: $withRelations) {
         nodes { id type relatedIssue { id identifier state { type } } }
         pageInfo { hasNextPage endCursor }
       }
-      inverseRelations(first: 250, after: $inverseAfter) @include(if: $withInverse) {
+      inverseRelations(first: 250, after: $inverseAfter, includeArchived: $includeArchived) @include(if: $withInverse) {
         nodes { id type issue { id identifier state { type } } }
         pageInfo { hasNextPage endCursor }
       }
