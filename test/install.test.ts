@@ -289,7 +289,9 @@ describe("project scope and output", () => {
     const c = await lin(["skill", "install", "codex", "--agents-md", "--json"], { cwd: repo });
     expect(c.exit).toBe(2);
     expect(c.stdout + c.stderr).not.toContain("PRIVATE KEY");
-    expect(c.stdout).toContain("AGENTS.md is a symbolic link");
+    // JSON mode: stdout stays empty on failure and the refusal's reasons ride in the error (results).
+    expect(c.stdout).toBe("");
+    expect(c.stderr).toContain("AGENTS.md is a symbolic link");
     expect(lstatSync(join(repo, "AGENTS.md")).isSymbolicLink()).toBe(true);
     expect(read("secret/id_key")).toBe("PRIVATE KEY MATERIAL\n");
     expect(existsSync(join(repo, "AGENTS.md.lin-backup"))).toBe(false);
@@ -331,9 +333,11 @@ describe("project scope and output", () => {
     expect(r.stderr).toContain("claude-code, codex, opencode");
   });
 
-  test("--json: one line per file", async () => {
+  test("--json: one list envelope, one item per file", async () => {
     const r = await lin(["skill", "install", "codex", "--global", "--json"]);
-    const rows = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
+    const doc = JSON.parse(r.stdout);
+    expect(doc.pageInfo).toEqual({ hasNextPage: false, endCursor: null });
+    const rows = doc.items;
     expect(rows).toHaveLength(5);
     expect(rows.every((x) => x.action === "created")).toBe(true);
   });

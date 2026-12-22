@@ -120,8 +120,17 @@ async function loginBrowser(ctx: Context, scopes: string[], noBrowser: boolean) 
   const { verifier, challenge, state } = newPkce();
   const listener = listen(state);
   const url = authorizeUrl({ clientId: id, redirectUri: listener.redirectUri, scopes, state, challenge });
-  process.stderr.write(`Log in to Linear in the browser. If it does not open, visit:\n${url}\nWaiting up to 5 minutes...\n`);
-  if (!noBrowser && (stdinIsTTY() || process.stderr.isTTY)) openBrowser(url);
+  const opening = !noBrowser && (stdinIsTTY() || process.stderr.isTTY);
+  // JSON mode: stderr is JSON lines only, so the instructions go out as a warning, and only when lin does not open the browser itself.
+  if (!ctx.json || !opening) {
+    ctx.warn(
+      "browser_unavailable",
+      `lin did not open a browser: log in by visiting ${url} (waiting up to 5 minutes)`,
+      { url },
+      `Log in to Linear in the browser. If it does not open, visit:\n${url}\nWaiting up to 5 minutes...`,
+    );
+  }
+  if (opening) openBrowser(url);
   const code = await listener.code;
   await finishOAuth(ctx, { code, verifier, redirectUri: listener.redirectUri, clientId: id, scopes, profile });
 }

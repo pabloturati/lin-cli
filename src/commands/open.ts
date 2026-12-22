@@ -67,6 +67,6 @@ export async function run(ctx: Context, args: Parsed): Promise<void> {
     ctx.out.line(ctx.json ? JSON.stringify({ url, opened }) : url);
   if (args.values.print || !process.stdout.isTTY) return show(null);
   const opened = openIssueUrl(url, { web: Boolean(args.values.web), platform: process.platform }, systemLauncher);
-  if (!opened) process.stderr.write("could not open a browser; here is the URL\n");
+  if (!opened) ctx.warn("browser_unavailable", "could not open a browser; here is the URL", { url });
   show(opened);
 }

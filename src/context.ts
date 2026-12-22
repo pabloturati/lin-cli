@@ -3,7 +3,7 @@ import { LinearClient } from "./api/client.ts";
 import { profileOrg } from "./auth/store.ts";
 import { Cache, cacheScope } from "./cache.ts";
 import { usage } from "./errors.ts";
-import { debugState } from "./redact.ts";
+import { debugState, redact } from "./redact.ts";
 import { readPiped } from "./stdin.ts";
 import { escapeJsonControls, stripControls } from "./sanitize.ts";
 import type { Stats } from "./trace.ts";
@@ -13,9 +13,15 @@ export type Options = NonNullable<ParseArgsConfig["options"]>;
 export interface Context {
   client: LinearClient;
   cache: Cache;
+  /** JSON mode: `--json`, or a flag that implies it (`--fields`, `--ndjson`). stderr then carries JSON lines only. */
   json: boolean;
   stats: Stats;
   out: Output;
+  /**
+   * Something a program may want to know that did not stop the command. JSON mode: one
+   * `{"warning": {code, message, ...extra}}` line on stderr. Text mode: `human` (default: the message).
+   */
+  warn(code: string, message: string, extra?: Record<string, unknown>, human?: string): void;
   /** Reads `-` as stdin; returns undefined for an absent flag. */
   text(value: string | undefined, flag?: string): Promise<string | undefined>;
 }
@@ -49,6 +55,16 @@ export const GLOBAL_OPTIONS: Options = {
 /** `--fields a,b` (implies --json): only on the commands that print issues (list/view/create/update/start). */
 export const FIELDS_OPTION: Options = { fields: { type: "string" } };
 
+/** `--json`, or a flag that implies it. One rule for the context, for errors (src/cli.ts) and for warnings. */
+export function jsonMode(argv: string[]): boolean {
+  return argv.some((a) => a === "--json" || a === "--fields" || a.startsWith("--fields=") || a === "--ndjson");
+}
+
+/** One stderr line for a warning, in the shape docs/CONTRACT.md §3 promises. */
+export function warningLine(code: string, message: string, extra: Record<string, unknown> = {}): string {
+  return escapeJsonControls(redact(JSON.stringify({ warning: { code, message, ...extra } })));
+}
+
 export function parse(cmd: Command, argv: string[]): Parsed {
   try {
     const { values, positionals } = parseArgs({
@@ -75,6 +91,10 @@ export class Output {
   json(v: unknown, indent?: number) {
     this.write(escapeJsonControls(JSON.stringify(v, null, indent)) + "\n");
   }
+  /** A list command's output (docs/CONTRACT.md §2): `items` and `pageInfo`, plus documented extra keys. */
+  list(items: unknown[], pageInfo: { hasNextPage: boolean; endCursor: string | null } = { hasNextPage: false, endCursor: null }, extra: Record<string, unknown> = {}) {
+    this.json({ items, pageInfo, ...extra });
+  }
   write(s: string) {
     this.bytes += Buffer.byteLength(s);
     process.stdout.write(s);
@@ -82,6 +102,7 @@ export class Output {
 }
 
 export function makeContext(stats: Stats, args: Parsed, out: Output): Context {
+  const json = Boolean(args.values.json || args.values.fields !== undefined || args.values.ndjson);
   const t = str(args.values.timeout);
   const timeoutS = t === undefined ? 30 : Number(t);
   if (!Number.isFinite(timeoutS) || timeoutS <= 0 || timeoutS > 300) throw usage("--timeout must be 1-300 seconds");
@@ -92,9 +113,12 @@ export function makeContext(stats: Stats, args: Parsed, out: Output): Context {
   return {
     client,
     cache: new Cache({ read: cacheOn && !args.values.fresh, write: cacheOn }, () => cacheScope(profileOrg)),
-    json: Boolean(args.values.json),
+    json,
     stats,
     out,
+    warn(code, message, extra = {}, human = message) {
+      process.stderr.write(json ? warningLine(code, message, extra) + "\n" : stripControls(redact(human)) + "\n");
+    },
     async text(value, flag = "the argument") {
       if (value !== "-") return value;
       return readPiped(flag);

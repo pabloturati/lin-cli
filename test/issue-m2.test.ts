@@ -132,7 +132,7 @@ describe("--fields", () => {
   test("only the asked fields, and only their @include variables switched on", async () => {
     const r = await lin(["issue", "list", "--fields", "identifier,state,labels"]);
     expect(r.exit).toBe(0);
-    const rows = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
+    const rows = JSON.parse(r.stdout).items;
     expect(Object.keys(rows[0])).toEqual(["identifier", "state", "labels"]);
     expect(last().variables).toMatchObject({
       withState: true,
@@ -183,14 +183,23 @@ describe("issue view", () => {
       dueDate: "2027-02-01",
       parent: "ENG-1",
       branchName: "test/eng-2",
-      relations: { blocks: ["ENG-3"], blockedBy: ["ENG-1"], related: ["OPS-4"], duplicateOf: null },
+      relations: {
+        blocks: [{ relationId: expect.any(String), issueId: mock.issue("ENG-3")!.id, identifier: "ENG-3", stateType: "completed" }],
+        blockedBy: [{ relationId: expect.any(String), issueId: mock.issue("ENG-1")!.id, identifier: "ENG-1", stateType: "started" }],
+        related: [{ relationId: expect.any(String), issueId: mock.issue("OPS-4")!.id, identifier: "OPS-4", stateType: "unstarted" }],
+        duplicateOf: [],
+        duplicatedBy: [],
+      },
+      // ENG-1 is still open, so it blocks ENG-2.
+      blocked: true,
+      delegate: null,
     });
     const text = await lin(["issue", "view", "ENG-2"]);
     expect(text.stdout).toContain("project: Mobile App   milestone: GA   cycle: 7 (Sprint 7)   estimate: 3   due: 2027-02-01");
-    expect(text.stdout).toContain("blocks: ENG-3   blocked by: ENG-1   related: OPS-4");
+    expect(text.stdout).toContain("blocks: ENG-3 (completed)   blocked by: ENG-1 (started)   related: OPS-4 (unstarted)");
     // The other side sees the inverse.
     const other = await lin(["issue", "view", "ENG-3", "--fields", "relations"]);
-    expect(JSON.parse(other.stdout).relations.blockedBy).toEqual(["ENG-2"]);
+    expect(JSON.parse(other.stdout).relations.blockedBy.map((b: { identifier: string }) => b.identifier)).toEqual(["ENG-2"]);
   });
 });
 
@@ -235,9 +244,10 @@ describe("issue create and update: field flags", () => {
     expect(last().variables.r0).toEqual({ id: expect.any(String), type: "blocks", issueId: "ENG-1", relatedIssueId: id });
     expect(last().variables.r1).toEqual({ id: expect.any(String), type: "related", issueId: id, relatedIssueId: "ENG-2" });
     const out = JSON.parse(r.stdout);
+    const ref = (x: string) => ({ id: mock.issue(x)!.id, identifier: x });
     expect(out.relationsCreated).toEqual([
-      { type: "blocks", issue: "ENG-1", relatedIssue: out.identifier },
-      { type: "related", issue: out.identifier, relatedIssue: "ENG-2" },
+      { id: expect.any(String), type: "blocks", issue: ref("ENG-1"), relatedIssue: ref(out.identifier) },
+      { id: expect.any(String), type: "related", issue: ref(out.identifier), relatedIssue: ref("ENG-2") },
     ]);
   });
 
@@ -253,7 +263,7 @@ describe("issue create and update: field flags", () => {
       assigneeId: null,
       cycleId: null,
     });
-    expect(JSON.parse(r.stdout)).toMatchObject({ labels: ["Design"], dueDate: null, assignee: null });
+    expect(JSON.parse(r.stdout).items[0]).toMatchObject({ labels: ["Design"], dueDate: null, assignee: null });
   });
 
   test("--label none clears all labels; --label with --add-label is exit 2", async () => {
@@ -336,8 +346,8 @@ describe("multi-ref update", () => {
     expect(batch.variables.g0).toEqual({ stateId: "st-review", addedLabelIds: ["lb-bug"] });
     expect(batch.variables.g1).toEqual({ stateId: "ops-st-review", addedLabelIds: ["lb-bug"] });
     expect(batch.variables.g0Ids).toEqual([mock.issue("ENG-1")!.id, mock.issue("ENG-2")!.id]);
-    const rows = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
-    expect(rows.map((x) => [x.identifier, x.state])).toEqual([
+    const rows = JSON.parse(r.stdout).items;
+    expect(rows.map((x: { identifier: string; state: string }) => [x.identifier, x.state])).toEqual([
       ["ENG-1", "In Review"],
       ["ENG-2", "In Review"],
       ["OPS-4", "In Review"],
@@ -371,7 +381,8 @@ describe("multi-ref update", () => {
       { team: "ENG", issues: ["ENG-1"], status: "ok" },
       { team: "OPS", issues: ["OPS-4"], status: "failed", error: "Linear did not accept the change" },
     ]);
-    expect(JSON.parse(r.stdout).identifier).toBe("ENG-1");
+    // What landed is printed in the list envelope before the error.
+    expect(JSON.parse(r.stdout).items.map((x: { identifier: string }) => x.identifier)).toEqual(["ENG-1"]);
   });
 
   test("more than 50 issues in a team are split into batches of 50", async () => {

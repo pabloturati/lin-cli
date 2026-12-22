@@ -64,21 +64,39 @@ function options(args: Parsed, harness: HarnessId, needLin: boolean): InstallOpt
   };
 }
 
+/**
+ * The per-file results. JSON: one list envelope (CONTRACT §2); lin prints it only when the command succeeds,
+ * so a refusal leaves stdout empty and puts the refused files in the error (`results`).
+ */
 function print(ctx: Context, results: FileResult[], dryRun: boolean) {
-  for (const r of results) {
-    if (ctx.json) {
-      ctx.out.json({ path: r.path, action: r.action, ...(r.reason ? { reason: r.reason } : {}), ...(dryRun ? { dryRun: true } : {}) });
-      continue;
-    }
-    ctx.out.line(`${r.action.padEnd(9)}  ${tilde(r.path)}${r.reason ? `  (${r.reason})` : ""}`);
+  if (ctx.json) {
+    ctx.out.list(results.map(fileJson(dryRun)));
+    return;
   }
-  if (dryRun && !ctx.json) {
+  for (const r of results) ctx.out.line(`${r.action.padEnd(9)}  ${tilde(r.path)}${r.reason ? `  (${r.reason})` : ""}`);
+  if (dryRun) {
     for (const r of results) {
       if (r.action === "unchanged" || r.action === "skipped" || r.action === "refused" || r.action === "kept") continue;
       ctx.out.line("");
       ctx.out.line(unifiedDiff(tilde(r.path), r.before, r.after));
     }
   }
+}
+
+const fileJson = (dryRun: boolean) => (r: FileResult) => ({
+  path: r.path,
+  action: r.action,
+  ...(r.reason ? { reason: r.reason } : {}),
+  ...(dryRun ? { dryRun: true } : {}),
+});
+
+/** Refused files stop the command: in text mode they were listed already; in JSON they ride in the error. */
+function refusal(ctx: Context, results: FileResult[], dryRun: boolean, message: string, hint: string): LinError {
+  const refused = results.filter((r) => r.action === "refused");
+  if (!ctx.json) print(ctx, results, dryRun);
+  return new LinError("install_refused", EXIT.usage, message.replace("N", String(refused.length)), hint, {
+    results: refused.map(fileJson(false)),
+  });
 }
 
 function nextSteps(o: InstallOptions): string[] {
@@ -116,17 +134,16 @@ export async function runInstall(ctx: Context, args: Parsed): Promise<void> {
   const o = options(args, harness, true);
   const dryRun = Boolean(args.values["dry-run"]);
   const results = plan(o, false);
+  if (results.some((r) => r.action === "refused")) {
+    throw refusal(ctx, results, dryRun, "nothing written: N file(s) refused", "see the reasons (results); --force overwrites lin's own files");
+  }
+  // JSON: the envelope is printed once, after the files are written, so a failed write leaves stdout empty.
+  if (ctx.json && !dryRun) apply(o, results, false);
   print(ctx, results, dryRun);
-  const refused = results.filter((r) => r.action === "refused");
-  if (refused.length) {
-    throw new LinError("install_refused", EXIT.usage, `nothing written: ${refused.length} file(s) refused`, "see the reasons above; --force overwrites lin's own files");
-  }
-  if (dryRun) return;
+  if (dryRun || ctx.json) return;
   apply(o, results, false);
-  if (!ctx.json) {
-    ctx.out.line("");
-    for (const s of nextSteps(o)) ctx.out.line(s);
-  }
+  ctx.out.line("");
+  for (const s of nextSteps(o)) ctx.out.line(s);
 }
 
 /** `lin skill uninstall`: flags and help are in src/commands/index.ts (skillUninstall). */
@@ -137,16 +154,23 @@ export async function runUninstall(ctx: Context, args: Parsed): Promise<void> {
   o.agentsMd = true; // marker removal never needs to parse anything; recorded permissions come from the manifest
   const dryRun = Boolean(args.values["dry-run"]);
   const results = plan(o, true);
-  print(ctx, results, dryRun);
-  const refused = results.filter((r) => r.action === "refused");
-  if (refused.length) {
-    throw new LinError("install_refused", EXIT.usage, `nothing removed: ${refused.length} file(s) refused`, "fix or remove lin's entries by hand");
+  if (results.some((r) => r.action === "refused")) {
+    throw refusal(ctx, results, dryRun, "nothing removed: N file(s) refused", "fix or remove lin's entries by hand");
   }
+  const finish = () => {
+    apply(o, results, true);
+    if (global && !hooksInstalled().length) clearEnabledRepos();
+  };
+  if (ctx.json) {
+    if (!dryRun) finish();
+    print(ctx, results, dryRun);
+    return;
+  }
+  print(ctx, results, dryRun);
   if (dryRun) return;
-  apply(o, results, true);
+  finish();
   const kept = results.filter((r) => r.action === "kept");
-  if (global && !hooksInstalled().length) clearEnabledRepos();
-  if (!ctx.json && kept.length) {
+  if (kept.length) {
     ctx.out.line("");
     ctx.out.line(`Kept ${kept.length} file(s) you edited; delete them yourself if you don't need them.`);
   }

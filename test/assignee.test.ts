@@ -45,7 +45,8 @@ async function lin(args: string[]) {
 const ops = () => mock.requests.map((r) => r.operation);
 const last = (op: string) => mock.requests.filter((r) => r.operation === op).at(-1)!;
 const errorOf = (stderr: string) => JSON.parse(stderr.trim().split("\n").at(-1)!).error;
-const rows = (stdout: string) => stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+/** The items of a list envelope (`issue list --json`, `issue update --json`). */
+const rows = (stdout: string) => JSON.parse(stdout).items as Record<string, any>[];
 
 describe("resolveUser", () => {
   const users = [
@@ -83,7 +84,7 @@ describe("issue update --assignee <user>", () => {
     const r = await lin(["issue", "update", "ENG-2", "--assignee", "rob", "--json"]);
     expect(r.exit).toBe(0);
     expect(last("IssueUpdate").variables.input).toEqual({ assigneeId: "user-4" });
-    expect(JSON.parse(r.stdout).assignee).toBe("bob");
+    expect(JSON.parse(r.stdout).items[0].assignee).toBe("bob");
     expect(mock.issue("ENG-2")!.assigneeId).toBe("user-4");
     mock.requests.length = 0;
     expect((await lin(["issue", "update", "ENG-2", "--assignee", "JANE.DOE@example.com"])).exit).toBe(0);

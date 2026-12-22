@@ -60,9 +60,11 @@ describe("issue", () => {
     });
   });
 
-  test("list --json is NDJSON with Linear field names", async () => {
+  test("list --json is one {items, pageInfo} document with Linear field names", async () => {
     const r = await lin(["issue", "list", "--json"]);
-    const rows = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
+    const doc = JSON.parse(r.stdout);
+    expect(doc.pageInfo.hasNextPage).toBe(false);
+    const rows = doc.items;
     expect(rows[0]).toMatchObject({ identifier: "ENG-3", stateType: "completed", priority: 3 });
   });
 

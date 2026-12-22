@@ -13,6 +13,7 @@ import {
   type IssueNode,
 } from "../api/queries.ts";
 import { checkout, checkoutPreflight, resolveRef } from "../branch.ts";
+import { completeIssues, type Requester } from "../collections.ts";
 import { one, required, str, type Context, type Parsed } from "../context.ts";
 import { EXIT, LinError, usage, type ExitCode } from "../errors.ts";
 import { pick, selectFields, type FieldSelection } from "../fields.ts";
@@ -38,18 +39,24 @@ function fieldsOf(ctx: Context, args: Parsed, extra: string[] = []): FieldSelect
   return { ...sel, json: ctx.json || sel.fields !== undefined };
 }
 
+/** Reads the rest of any label or relation page that was cut (CONTRACT §5). After a write a failed read is not an error. */
+const complete = (ctx: Context, nodes: IssueNode[], soft = false) =>
+  completeIssues(ctx.client as unknown as Requester, nodes, { warn: (c, m, e) => ctx.warn(c, m, e), soft });
+
+const issueOut = (issue: IssueNode, sel: { fields?: string[] }) => pick(issueJson(issue), sel.fields);
+
 function printIssue(ctx: Context, issue: IssueNode, sel: { json: boolean; fields?: string[] }) {
-  if (sel.json) ctx.out.json(pick(issueJson(issue), sel.fields));
+  if (sel.json) ctx.out.json(issueOut(issue, sel));
   else ctx.out.line(issueBlock(issue));
 }
 
 /**
- * What `issue update` prints per issue, for one ref or many (review v1 L14): one line each, the compact
- * line as text or one JSON object, the same shape whatever the number of refs. `issue view` has the block.
+ * What `issue update` prints, for one ref or many (review v1 L14): the list envelope in JSON, one compact
+ * line per issue as text, the same shape whatever the number of refs. `issue view` has the block.
  */
-function printUpdated(ctx: Context, issue: IssueNode, sel: { json: boolean; fields?: string[] }) {
-  if (sel.json) ctx.out.json(pick(issueJson(issue), sel.fields));
-  else ctx.out.line(issueLine(issue));
+function printUpdated(ctx: Context, issues: IssueNode[], sel: { json: boolean; fields?: string[] }, extra: Record<string, unknown> = {}) {
+  if (sel.json) ctx.out.list(issues.map((i) => issueOut(i, sel)), undefined, extra);
+  else for (const i of issues) ctx.out.line(issueLine(i));
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -67,6 +74,10 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
   const p = v("project");
   const m = v("milestone");
   const assignee = v("assignee");
+  const delegate = v("delegate");
+  const ndjson = Boolean(args.values.ndjson);
+  if (ndjson && args.values.json) throw usage("--ndjson and --json can't be combined", "--ndjson prints one issue per line; --json prints one document");
+  if (args.values.blocked && args.values["not-blocked"]) throw usage("--blocked and --not-blocked can't be combined");
   // Names resolve like they do for writes (exact, then unique prefix), from one cached source.
   const names = new ListNames(ctx, team);
   const named = (x: string | undefined) => x !== undefined && !isNone(x);
@@ -76,10 +87,15 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
     ...(named(p) ? (["projects"] as const) : []),
     ...(named(m) ? (["milestones"] as const) : []),
     ...(assignee !== undefined && !isAssigneeKeyword(assignee) ? (["users"] as const) : []),
+    ...(delegate !== undefined && !isAssigneeKeyword(delegate) && !isUuid(delegate.trim()) ? (["users"] as const) : []),
   ]);
   // An unknown team key would otherwise be an empty list, not an error.
   await names.checkTeam();
-  if (assignee !== undefined) filter.assignee = await assigneeFilter(names, assignee);
+  if (assignee !== undefined) filter.assignee = await assigneeFilter(names, assignee, "--assignee");
+  if (delegate !== undefined) filter.delegate = await assigneeFilter(names, delegate, "--delegate");
+  if (args.values.blocked) filter.hasBlockedByRelations = { eq: true };
+  if (args.values["not-blocked"]) filter.hasBlockedByRelations = { eq: false };
+  if (args.values.blocking) filter.hasBlockingRelations = { eq: true };
   if (state !== undefined) filter.state = await names.state(state);
   if (team) filter.team = { key: { eqIgnoreCase: team } };
   for (const l of labels) and.push(isNone(l) ? { labels: { length: { eq: 0 } } } : await names.label(l));
@@ -89,7 +105,12 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
   const c = v("cycle");
   if (c) filter.cycle = cycleFilter(c, team);
   if (names.unresolved.length) {
-    process.stderr.write(`note: ${names.unresolved.join(", ")}: more than lin loads, so matched by exact name on Linear\n`);
+    ctx.warn(
+      "name_unresolved",
+      `${names.unresolved.join(", ")}: more than lin loads, so matched by exact name on Linear`,
+      { names: names.unresolved },
+      `note: ${names.unresolved.join(", ")}: more than lin loads, so matched by exact name on Linear`,
+    );
   }
   if (v("priority")) filter.priority = { in: priorities(v("priority")!) };
   const parent = v("parent");
@@ -104,7 +125,13 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
 
   const limit = Number(v("limit") ?? 25);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) throw usage(`--limit must be 1-${MAX_LIMIT}`);
-  const page = { filter, first: limit, after: v("after") ?? null, ...sel.vars };
+  const page = {
+    filter,
+    first: limit,
+    after: v("after") ?? null,
+    ...(args.values["include-archived"] ? { includeArchived: true } : {}),
+    ...sel.vars,
+  };
 
   const term = v("search");
   let result: { nodes: IssueNode[]; pageInfo: { hasNextPage: boolean; endCursor?: string | null } };
@@ -128,16 +155,28 @@ export async function runList(ctx: Context, args: Parsed): Promise<void> {
     result = (await ctx.client.request(ISSUE_LIST, page)).issues;
   }
   const { nodes, pageInfo } = result;
-  for (const i of nodes) ctx.out.line(sel.json ? JSON.stringify(pick(issueJson(i), sel.fields)) : issueLine(i));
-  if (!sel.json) ctx.out.line(`(${nodes.length}${pageInfo.hasNextPage ? `, more: --after ${pageInfo.endCursor}` : ""})`);
-  else if (pageInfo.hasNextPage) process.stderr.write(JSON.stringify({ next: pageInfo.endCursor }) + "\n");
+  await complete(ctx, nodes);
+  const endCursor = pageInfo.endCursor ?? null;
+  if (ndjson) {
+    for (const i of nodes) ctx.out.json(issueOut(i, sel));
+    if (pageInfo.hasNextPage) {
+      ctx.warn("has_next_page", `more issues match than were printed: run again with --after ${endCursor}`, { endCursor });
+    }
+  } else if (sel.json) {
+    ctx.out.list(nodes.map((i) => issueOut(i, sel)), { hasNextPage: pageInfo.hasNextPage, endCursor });
+  } else {
+    for (const i of nodes) ctx.out.line(issueLine(i));
+    ctx.out.line(`(${nodes.length}${pageInfo.hasNextPage ? `, more: --after ${pageInfo.endCursor}` : ""})`);
+  }
 }
 
-async function assigneeFilter(names: ListNames, raw: string): Promise<IssueFilter["assignee"]> {
-  if (!raw.trim()) throw usage("--assignee is empty", "pass me, none or a user");
+/** `--assignee` and `--delegate`: me, none, a user id, or a user (display name, name or email). */
+async function assigneeFilter(names: ListNames, raw: string, flag: string): Promise<IssueFilter["assignee"]> {
+  if (!raw.trim()) throw usage(`${flag} is empty`, "pass me, none or a user");
   const v = raw.trim().toLowerCase();
   if (v === "me") return { isMe: { eq: true } };
   if (v === "none") return { null: true };
+  if (flag === "--delegate" && isUuid(raw.trim())) return { id: { eq: raw.trim().toLowerCase() } };
   return names.assignee(raw);
 }
 
@@ -172,6 +211,7 @@ export async function runView(ctx: Context, args: Parsed): Promise<void> {
   if (withComments && fields && !fields.includes("comments")) fields = [...fields, "comments"];
   const data = await ctx.client.request(ISSUE_VIEW, { id, withComments, commentsFirst: limit, ...sel.vars });
   if (!data.issue) throw new LinError("not_found", EXIT.notFound, `issue not found: ${id}`);
+  await complete(ctx, [data.issue]);
   printIssue(ctx, data.issue, { json: sel.json, fields });
 }
 
@@ -181,6 +221,7 @@ export async function runView(ctx: Context, args: Parsed): Promise<void> {
 interface FieldArgs {
   state?: string;
   assignee?: string;
+  delegate?: string;
   priority?: string;
   labels: string[];
   addLabels: string[];
@@ -204,6 +245,7 @@ function readFields(args: Parsed): FieldArgs {
   return {
     state: v("state"),
     assignee: v("assignee"),
+    delegate: v("delegate"),
     priority: v("priority"),
     labels: list(args.values.label),
     addLabels: list(args.values["add-label"]),
@@ -226,6 +268,7 @@ function needsTeam(f: FieldArgs): boolean {
   return (
     named(f.state) ||
     named(f.assignee) ||
+    (named(f.delegate) && !isUuid(f.delegate!.trim())) ||
     f.labels.some((l) => !isNone(l)) ||
     f.addLabels.length > 0 ||
     f.removeLabels.length > 0 ||
@@ -261,6 +304,10 @@ async function resolveFields(
 
   if (f.state) input.stateId = await teams.state(team(), f.state);
   if (f.assignee !== undefined) input.assigneeId = isNone(f.assignee) ? null : await teams.assignee(team(), f.assignee);
+  if (f.delegate !== undefined) {
+    // A UUID goes through as is; a name is resolved like --assignee, from the team's members.
+    input.delegateId = isNone(f.delegate) ? clear("delegate") : isUuid(f.delegate.trim()) ? f.delegate.trim().toLowerCase() : await teams.assignee(team(), f.delegate);
+  }
   if (f.priority !== undefined) input.priority = priority(f.priority);
 
   if (f.labels.length && (f.addLabels.length || f.removeLabels.length)) {
@@ -363,7 +410,7 @@ async function writeWithRelations(
   issueStep: ((c: Composer) => void) | null,
   relations: IssueRelationCreateInput[],
   name: string,
-  print: typeof printIssue,
+  kind: "create" | "update",
   opts: RequestOptions = {},
 ) {
   const c = new Composer(name);
@@ -373,25 +420,35 @@ async function writeWithRelations(
   const { data, results } = await runComposed(ctx.client, c, sel.vars, opts);
   const created = relations.map((_, i) => data?.[`r${i}`] as RelationPayload | undefined);
   if (!results.every((r) => r.status === "ok")) throw failure(results, results);
+  const issue = issueStep ? accepted(data!.issue as IssuePayload) : undefined;
+  if (issue) await complete(ctx, [issue], true);
   if (sel.json) {
     const rel = created.map(relationJson);
-    if (!issueStep) ctx.out.json({ relationsCreated: rel });
-    else {
-      const issue = pick(issueJson(accepted(data!.issue as IssuePayload)), sel.fields);
-      ctx.out.json(sel.fields ? issue : { ...issue, relationsCreated: rel });
-    }
+    // `issue update` is a list (a relations-only update has no issue to show); `issue create` is one object.
+    if (kind === "update") printUpdated(ctx, issue ? [issue] : [], sel, { relationsCreated: rel });
+    else ctx.out.json({ ...issueOut(issue!, sel), relationsCreated: rel });
     return;
   }
-  if (issueStep) print(ctx, accepted(data!.issue as IssuePayload), sel);
+  if (issue) {
+    if (kind === "update") printUpdated(ctx, [issue], sel);
+    else printIssue(ctx, issue, sel);
+  }
   for (const r of created) ctx.out.line(relationText(r!));
 }
 
 const relationJson = (r: RelationPayload | undefined) =>
-  r?.issueRelation ? { type: r.issueRelation.type, issue: r.issueRelation.issue.identifier, relatedIssue: r.issueRelation.relatedIssue.identifier } : null;
+  r?.issueRelation
+    ? {
+        id: r.issueRelation.id,
+        type: r.issueRelation.type,
+        issue: { id: r.issueRelation.issue.id, identifier: r.issueRelation.issue.identifier },
+        relatedIssue: { id: r.issueRelation.relatedIssue.id, identifier: r.issueRelation.relatedIssue.identifier },
+      }
+    : null;
 
 const relationText = (r: RelationPayload) => {
   const j = relationJson(r);
-  return j ? `relation: ${j.issue} ${j.type === "blocks" ? "blocks" : "related to"} ${j.relatedIssue}` : "relation: not created";
+  return j ? `relation: ${j.issue.identifier} ${j.type === "blocks" ? "blocks" : "related to"} ${j.relatedIssue.identifier}` : "relation: not created";
 };
 
 /** Exit 8 when something landed and something didn't; otherwise the failing step's own error. */
@@ -429,7 +486,12 @@ export async function runCreate(ctx: Context, args: Parsed): Promise<void> {
   if (given && !args.values["dry-run"]) {
     const existing = await existingIssue(ctx, id, sel);
     if (existing) {
-      process.stderr.write(`${existing.identifier} already exists (an earlier attempt created it); nothing sent\n`);
+      ctx.warn(
+        "already_exists",
+        `${existing.identifier} already exists (an earlier attempt created it); nothing sent`,
+        { id },
+      );
+      await complete(ctx, [existing]);
       return printIssue(ctx, existing, sel);
     }
   }
@@ -443,10 +505,14 @@ export async function runCreate(ctx: Context, args: Parsed): Promise<void> {
     if (description !== undefined) input.description = description;
     if (!relations.length) {
       const d = await write(ctx, args, ISSUE_CREATE, { input, ...sel.vars }, opts);
-      if (d) printIssue(ctx, accepted(d.issueCreate), sel);
+      if (d) {
+        const issue = accepted(d.issueCreate);
+        await complete(ctx, [issue], true);
+        printIssue(ctx, issue, sel);
+      }
       return;
     }
-    await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", printIssue, opts);
+    await writeWithRelations(ctx, args, sel, (c) => c.create("issue", input), relations, "IssueCreateWithRelations", "create", opts);
   });
 }
 
@@ -510,10 +576,14 @@ export async function runUpdate(ctx: Context, args: Parsed): Promise<void> {
     if (!relations.length) {
       // Sets values only: sending it twice gives the same issue, so a failed attempt stays retryable.
       const d = await write(ctx, args, ISSUE_UPDATE, { id: ref, input, ...sel.vars }, { idempotent: true });
-      if (d) printUpdated(ctx, accepted(d.issueUpdate), sel);
+      if (d) {
+        const issue = accepted(d.issueUpdate);
+        await complete(ctx, [issue], true);
+        printUpdated(ctx, [issue], sel);
+      }
       return;
     }
-    await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations", printUpdated);
+    await writeWithRelations(ctx, args, sel, changes ? (c) => c.update("issue", ref, input) : null, relations, "IssueUpdateWithRelations", "update");
   });
 }
 
@@ -586,17 +656,18 @@ async function writeGroups(
     }
   }
   // A prefix is resolved per team: "ja" may be Jane in one team and Jamal in another. One person or none.
-  if (f.assignee !== undefined && !isAssigneeKeyword(f.assignee)) {
+  for (const who of [f.assignee, f.delegate]) {
+    if (who === undefined || isAssigneeKeyword(who) || isUuid(who.trim())) continue;
     const people = new Map<string, { name: string; teams: string[] }>();
     for (const k of groups.keys()) {
-      const u = await teams.user(k, f.assignee);
+      const u = await teams.user(k, who);
       const p = people.get(u.id) ?? { name: u.displayName, teams: [] };
       people.set(u.id, { ...p, teams: [...p.teams, k] });
     }
     if (people.size > 1) {
       const candidates = [...people.values()].map((p) => p.name);
       const where = [...people.values()].map((p) => `${p.name} in ${p.teams.join(", ")}`).join("; ");
-      throw new LinError("ambiguous", EXIT.usage, `ambiguous user: ${f.assignee} matches different people per team (${where})`, `candidates: ${candidates.join(", ")}; nothing was changed`, {
+      throw new LinError("ambiguous", EXIT.usage, `ambiguous user: ${who} matches different people per team (${where})`, `candidates: ${candidates.join(", ")}; nothing was changed`, {
         candidates,
       });
     }
@@ -616,10 +687,10 @@ async function writeGroups(
   if (args.values["dry-run"]) return dryRun(ctx, "IssueBatchUpdate", c.build(sel.vars).variables);
 
   const { data, results } = await runComposed(ctx.client, c, sel.vars, { idempotent: true });
-  for (const r of results) {
-    if (r.status !== "ok") continue;
-    for (const i of (data?.[r.alias] as BatchPayload).issues) printUpdated(ctx, i, sel);
-  }
+  // What landed is printed even when the command then fails with exit 8 (CONTRACT §4).
+  const landed = results.flatMap((r) => (r.status === "ok" ? (data?.[r.alias] as BatchPayload).issues : []));
+  await complete(ctx, landed, true);
+  printUpdated(ctx, landed, sel);
   if (results.every((r) => r.status === "ok")) return;
   throw failure(
     results,
@@ -652,6 +723,7 @@ export async function runStart(ctx: Context, args: Parsed): Promise<void> {
   });
   if (!d) return;
   const issue = accepted(d.issueUpdate);
+  await complete(ctx, [issue], true);
   let checkedOut: { created: boolean } | undefined;
   if (args.values.checkout) {
     try {
@@ -668,7 +740,7 @@ export async function runStart(ctx: Context, args: Parsed): Promise<void> {
   }
   if (sel.json) {
     ctx.out.json({
-      ...pick(issueJson(issue), sel.fields),
+      ...issueOut(issue, sel),
       ...(checkedOut ? { checkout: { branch: issue.branchName, created: checkedOut.created } } : {}),
     });
     return;
@@ -689,7 +761,7 @@ export async function runComment(ctx: Context, args: Parsed): Promise<void> {
   if (given && !args.values["dry-run"]) {
     const existing = await existingComment(ctx, id, ref);
     if (existing) {
-      process.stderr.write("the comment already exists (an earlier attempt posted it); nothing sent\n");
+      ctx.warn("already_exists", "the comment already exists (an earlier attempt posted it); nothing sent", { id: existing.id });
       return ctx.json ? ctx.out.json({ id: existing.id, url: existing.url }) : ctx.out.line(existing.url);
     }
   }

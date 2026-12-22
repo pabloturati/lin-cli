@@ -227,7 +227,7 @@ describe("H5: list filters resolve names like writes do", () => {
     expect(r.exit).toBe(0);
     expect(ops()).toEqual(["WorkspaceNames", "IssueList"]);
     expect(mock.requests.at(-1)!.variables.filter).toEqual({ state: { name: { eqIgnoreCase: "In Progress" } } });
-    expect(r.stdout.trim().split("\n").map((l) => JSON.parse(l).identifier)).toEqual(["ENG-1"]);
+    expect(JSON.parse(r.stdout).items.map((x: { identifier: string }) => x.identifier)).toEqual(["ENG-1"]);
     mock.requests.length = 0;
     await lin(["issue", "list", "--state", "in prog"]);
     expect(ops()).toEqual(["IssueList"]);
@@ -270,7 +270,7 @@ describe("H5: list filters resolve names like writes do", () => {
 describe("M10: the fake Linear honours @include and name filters", () => {
   test("list --json only carries the selected fields", async () => {
     const r = await lin(["issue", "list", "--json"]);
-    const first = JSON.parse(r.stdout.trim().split("\n")[0]!);
+    const first = JSON.parse(r.stdout).items[0];
     expect(first).not.toHaveProperty("description");
     expect(first).not.toHaveProperty("relations");
     expect(first).toHaveProperty("labels");
@@ -281,7 +281,7 @@ describe("M10: the fake Linear honours @include and name filters", () => {
   test("label, project and milestone filters narrow the result", async () => {
     const r = await lin(["issue", "list", "--label", "feature", "--json"]);
     expect(r.exit).toBe(0);
-    expect(r.stdout.trim()).toBe("");
+    expect(JSON.parse(r.stdout).items).toEqual([]);
   });
 });
 
@@ -392,7 +392,7 @@ describe("M11, M12, M13, L3: command-line seams", () => {
   test("global flags may come before the command path", async () => {
     const r = await lin(["--json", "issue", "list"]);
     expect(r.exit).toBe(0);
-    expect(JSON.parse(r.stdout.trim().split("\n")[0]!)).toHaveProperty("identifier");
+    expect(JSON.parse(r.stdout).items[0]).toHaveProperty("identifier");
     const t = await lin(["--timeout", "5", "team"]);
     expect(t.exit).toBe(0);
   });
@@ -498,7 +498,7 @@ describe("M8, L5: long label and project lists; lin team", () => {
     expect(r.stdout).toContain("labels: Bug, Feature, Design, Docs, Area/Frontend, Area/Backend\n");
     expect(r.stdout).not.toContain("more not shown");
     const j = await lin(["team", "ENG", "--json"]);
-    expect(JSON.parse(j.stdout).labels).toContain("Area/Backend");
+    expect(JSON.parse(j.stdout).labels.map((l: { name: string }) => l.name)).toContain("Area/Backend");
   });
 });
 
@@ -576,17 +576,19 @@ describe("L14: issue update prints the same shape for one ref and for several", 
     expect(lines(many.stdout)[0]).toBe(lines(one.stdout)[0]!);
   });
 
-  test("json: one object per line, with the same keys for one ref and for several", async () => {
+  test("json: one {items, pageInfo} document, with the same keys for one ref and for several", async () => {
     const one = await lin(["issue", "update", "ENG-1", "--priority", "low", "--json"]);
     const many = await lin(["issue", "update", "ENG-1", "OPS-4", "--priority", "low", "--json"]);
-    const a = lines(one.stdout).map((l) => JSON.parse(l));
-    const b = lines(many.stdout).map((l) => JSON.parse(l));
+    expect(lines(one.stdout)).toHaveLength(1);
+    expect(lines(many.stdout)).toHaveLength(1);
+    const a = JSON.parse(one.stdout).items;
+    const b = JSON.parse(many.stdout).items;
     expect(a).toHaveLength(1);
     expect(b).toHaveLength(2);
     expect(Object.keys(a[0])).toEqual(Object.keys(b[0]));
     expect(b[0]).toEqual(a[0]);
     const f = await lin(["issue", "update", "ENG-1", "--priority", "low", "--fields", "identifier,priority"]);
-    expect(lines(f.stdout)).toEqual(['{"identifier":"ENG-1","priority":4}']);
+    expect(lines(f.stdout)).toEqual(['{"items":[{"identifier":"ENG-1","priority":4}],"pageInfo":{"hasNextPage":false,"endCursor":null}}']);
   });
 
   test("with relations: the issue's line, then one line per relation", async () => {

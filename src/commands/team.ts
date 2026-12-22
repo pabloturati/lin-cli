@@ -1,5 +1,6 @@
 import { TEAM_DETAIL, TEAMS } from "../api/queries.ts";
 import type { Context, Parsed } from "../context.ts";
+import type { TeamsQuery } from "../gql/graphql.ts";
 import { EXIT, LinError, usage } from "../errors.ts";
 import { labelName } from "../resolve.ts";
 
@@ -8,11 +9,17 @@ export async function run(ctx: Context, args: Parsed): Promise<void> {
   const [key, ...rest] = args.positionals;
   if (rest.length) throw usage(`unexpected argument: ${rest[0]}`);
   if (!key) {
-    const d = await ctx.client.request(TEAMS);
-    for (const t of d.teams.nodes) {
-      if (ctx.json) ctx.out.json(t);
-      else ctx.out.line(`${t.key}  ${t.name}`);
+    // Every team: page until Linear says there are no more (100 per page).
+    const teams: { id: string; key: string; name: string }[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < 100; page++) {
+      const d: TeamsQuery = await ctx.client.request(TEAMS, { after });
+      teams.push(...d.teams.nodes);
+      if (!d.teams.pageInfo.hasNextPage || !d.teams.pageInfo.endCursor) break;
+      after = d.teams.pageInfo.endCursor;
     }
+    if (ctx.json) ctx.out.list(teams.map((t) => ({ id: t.id, key: t.key, name: t.name })));
+    else for (const t of teams) ctx.out.line(`${t.key}  ${t.name}`);
     return;
   }
   const d = await ctx.client.request(TEAM_DETAIL, { key });
@@ -20,24 +27,25 @@ export async function run(ctx: Context, args: Parsed): Promise<void> {
   if (!t) throw new LinError("not_found", EXIT.notFound, `team not found: ${key}`, "list teams: lin team");
   const states = [...t.states.nodes].sort((a, b) => a.position - b.position);
   // Assignable labels only, named the way --label takes them.
-  const labels = t.labels.nodes.filter((l) => !l.isGroup).map(labelName);
-  const members = t.members.nodes.map((m) => m.displayName);
-  const more = { labels: t.labels.pageInfo.hasNextPage, members: t.members.pageInfo.hasNextPage };
+  const labels = t.labels.nodes.filter((l) => !l.isGroup);
+  const members = t.members.nodes;
+  const more = { states: t.states.pageInfo.hasNextPage, labels: t.labels.pageInfo.hasNextPage, members: t.members.pageInfo.hasNextPage };
+  const cut = Object.keys(more).filter((k) => more[k as keyof typeof more]);
   if (ctx.json) {
     ctx.out.json({
       id: t.id,
       key: t.key,
       name: t.name,
-      states: states.map((s) => ({ name: s.name, type: s.type })),
-      labels,
-      members,
-      ...(more.labels || more.members ? { truncated: Object.keys(more).filter((k) => more[k as keyof typeof more]) } : {}),
+      states: states.map((s) => ({ id: s.id, name: s.name, type: s.type, position: s.position })),
+      labels: labels.map((l) => ({ id: l.id, name: labelName(l) })),
+      members: members.map((m) => ({ id: m.id, name: m.name, displayName: m.displayName })),
+      ...(cut.length ? { incomplete: cut } : {}),
     });
     return;
   }
   const tail = (b: boolean) => (b ? " (more not shown)" : "");
   ctx.out.line(`${t.key}  ${t.name}`);
-  ctx.out.line(`states: ${states.map((s) => `${s.name} (${s.type})`).join(", ")}`);
-  ctx.out.line(`labels: ${labels.join(", ") || "none"}${tail(more.labels)}`);
-  ctx.out.line(`members: ${members.join(", ")}${tail(more.members)}`);
+  ctx.out.line(`states: ${states.map((s) => `${s.name} (${s.type})`).join(", ")}${tail(more.states)}`);
+  ctx.out.line(`labels: ${labels.map(labelName).join(", ") || "none"}${tail(more.labels)}`);
+  ctx.out.line(`members: ${members.map((m) => m.displayName).join(", ")}${tail(more.members)}`);
 }
