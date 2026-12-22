@@ -114,13 +114,13 @@ Before: `relations` held identifiers; `duplicateOf` was one identifier or `null`
 ```
 
 After: every entry is an object with the relation id, the other issue's id and identifier, and its current state
-type. All five are arrays.
+type. All six are arrays (`similar` is new in contract 2: contract 1 dropped Linear's `similar` relations silently).
 
 ```json
 "relations": {
   "blocks": [{"relationId":"…","issueId":"…","identifier":"ENG-7","stateType":"started"}],
   "blockedBy": [{"relationId":"…","issueId":"…","identifier":"ENG-3","stateType":"completed"}],
-  "related": [], "duplicateOf": [], "duplicatedBy": []
+  "related": [], "similar": [], "duplicateOf": [], "duplicatedBy": []
 }
 ```
 

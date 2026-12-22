@@ -189,6 +189,7 @@ describe("issue view", () => {
         blocks: [{ relationId: expect.any(String), issueId: mock.issue("ENG-3")!.id, identifier: "ENG-3", stateType: "completed" }],
         blockedBy: [{ relationId: expect.any(String), issueId: mock.issue("ENG-1")!.id, identifier: "ENG-1", stateType: "started" }],
         related: [{ relationId: expect.any(String), issueId: mock.issue("OPS-4")!.id, identifier: "OPS-4", stateType: "unstarted" }],
+        similar: [],
         duplicateOf: [],
         duplicatedBy: [],
       },

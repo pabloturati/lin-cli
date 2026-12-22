@@ -154,13 +154,14 @@ Field names follow Linear's API. Which keys appear depends on the command's defa
 Ids are Linear's UUIDs. They stay the same when an issue moves team or a name changes; identifiers such as
 `ENG-12` and names do not. Readable values (`state`, `team`, `assignee`, …) stay alongside them.
 
-**`relations`** (contract 2 shape): five lists, each entry the other issue with its current state type.
+**`relations`** (contract 2 shape): six lists, each entry the other issue with its current state type.
 
 ```json
 "relations": {
   "blocks":       [{"relationId": "…", "issueId": "…", "identifier": "ENG-7", "stateType": "started"}],
   "blockedBy":    [{"relationId": "…", "issueId": "…", "identifier": "ENG-3", "stateType": "completed"}],
   "related":      [],
+  "similar":      [],
   "duplicateOf":  [],
   "duplicatedBy": []
 }
@@ -168,6 +169,9 @@ Ids are Linear's UUIDs. They stay the same when an issue moves team or a name ch
 
 `blockedBy` lists the issues that block this one. Linear stores "A blocked by B" as "B blocks A".
 
+`related` and `similar` are symmetric in use: an entry appears once even if Linear holds the relation in both
+directions. Linear's schema marks the `similar` type as deprecated, but it still exists, so lin lists it rather than
+hiding it. Neither type affects `blocked`.
 **`blocked`**: `true` if at least one `blockedBy` issue is still open (its `stateType` is not `completed`,
 `canceled` or `duplicate`), `false` if none is, `null` if the relations could not be read in full. It describes the
 blockers only; it does not look at the issue's own state.

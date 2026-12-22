@@ -14,6 +14,7 @@ export interface Relations {
   blocks: RelatedIssue[];
   blockedBy: RelatedIssue[];
   related: RelatedIssue[];
+  similar: RelatedIssue[];
   duplicateOf: RelatedIssue[];
   duplicatedBy: RelatedIssue[];
 }
@@ -24,7 +25,7 @@ export interface Relations {
  */
 export function relationsOf(i: IssueNode): Relations | undefined {
   if (!i.relations && !i.inverseRelations) return undefined;
-  const r: Relations = { blocks: [], blockedBy: [], related: [], duplicateOf: [], duplicatedBy: [] };
+  const r: Relations = { blocks: [], blockedBy: [], related: [], similar: [], duplicateOf: [], duplicatedBy: [] };
   const entry = (relationId: string, o: { id: string; identifier: string; state?: { type: string } | null }): RelatedIssue => ({
     relationId,
     issueId: o.id,
@@ -35,12 +36,14 @@ export function relationsOf(i: IssueNode): Relations | undefined {
     const e = entry(n.id, n.relatedIssue);
     if (n.type === "blocks") r.blocks.push(e);
     else if (n.type === "related") r.related.push(e);
+    else if (n.type === "similar") r.similar.push(e);
     else if (n.type === "duplicate") r.duplicateOf.push(e);
   }
   for (const n of i.inverseRelations?.nodes ?? []) {
     const e = entry(n.id, n.issue);
     if (n.type === "blocks") r.blockedBy.push(e);
     else if (n.type === "related" && !r.related.some((x) => x.issueId === e.issueId)) r.related.push(e);
+    else if (n.type === "similar" && !r.similar.some((x) => x.issueId === e.issueId)) r.similar.push(e);
     else if (n.type === "duplicate") r.duplicatedBy.push(e);
   }
   return r;
@@ -102,6 +105,7 @@ export function issueBlock(i: IssueNode): string {
         r.blocks.length > 0 && `blocks: ${names(r.blocks)}`,
         r.blockedBy.length > 0 && `blocked by: ${names(r.blockedBy)}`,
         r.related.length > 0 && `related: ${names(r.related)}`,
+        r.similar.length > 0 && `similar: ${names(r.similar)}`,
         r.duplicateOf.length > 0 && `duplicate of: ${names(r.duplicateOf)}`,
         r.duplicatedBy.length > 0 && `duplicated by: ${names(r.duplicatedBy)}`,
       ]),

@@ -205,6 +205,7 @@
         "blocks",
         "blockedBy",
         "related",
+        "similar",
         "duplicateOf",
         "duplicatedBy"
       ],
@@ -223,6 +224,12 @@
           }
         },
         "related": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relatedIssue"
+          }
+        },
+        "similar": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/relatedIssue"

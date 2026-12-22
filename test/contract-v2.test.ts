@@ -378,6 +378,20 @@ describe("collections are complete (CONTRACT §5)", () => {
     expect(d.relations.duplicatedBy).toEqual([]);
   });
 
+  test("similar relations are listed, in both directions and without duplicates, and do not block", async () => {
+    const [a, b, c, d2] = mock.seed("ENG", 4) as [string, string, string, string];
+    mock.addRelation("similar", a, b);
+    mock.addRelation("similar", c, a);
+    mock.addRelation("similar", a, d2);
+    mock.addRelation("similar", d2, a); // the same pair the other way round
+    const json = issueDoc((await lin(["issue", "view", a, "--json"])).stdout);
+    expect(json.relations.similar.map((x: { identifier: string }) => x.identifier).sort()).toEqual([b, c, d2].sort());
+    expect(json.relations.related).toEqual([]);
+    expect(json.relations.blockedBy).toEqual([]);
+    expect(json.blocked).toBe(false);
+    expect((await lin(["issue", "view", a])).stdout).toMatch(new RegExp(`similar: .*${b} \\(unstarted\\)`));
+  });
+
   test("writes complete too: issue update prints all 30 relations when asked for them", async () => {
     const t = mock.seed("ENG", 1)[0]!;
     mock.addBlockers(t, 30);
@@ -793,6 +807,7 @@ describe("completeness, end to end (the follow-up page stops early)", () => {
     const stop = () =>
       mock.tamper.push({
         operation: "IssueCollections",
+        when: (v) => v.id === mock.issue(t)!.id,
         edit: (data) => {
           data.issue.inverseRelations = { nodes: [], pageInfo: { hasNextPage: true, endCursor: "c25" } };
         },

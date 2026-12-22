@@ -324,10 +324,10 @@ export function startMockLinear() {
   /** One-shot faults, taken by the first request whose operation matches (or any, without `operation`). */
   const faults: Fault[] = [];
   /**
-   * One-shot edits to a successful answer, taken by the first request whose operation matches: a test uses it to
+   * One-shot edits to a successful answer, taken by the first request whose operation (and `when`, if given) matches: a test uses it to
    * make a page stop early (`hasNextPage: true` with no more nodes, or with no cursor) the way a real answer might.
    */
-  const tamper: { operation: string; edit: (data: any, variables: Record<string, any>) => void }[] = [];
+  const tamper: { operation: string; when?: (variables: Record<string, any>) => boolean; edit: (data: any, variables: Record<string, any>) => void }[] = [];
 
   const teamOf = (key: string) => TEAMS.find((t) => t.key === key)!;
   const byRef = (ref: string) =>
@@ -803,7 +803,7 @@ export function startMockLinear() {
       if (!h) return Response.json({ errors: [{ message: `mock: no handler for ${operation}` }] }, { status: 400, headers });
       try {
         const data = shape(h(vars), op.selectionSet, frags, vars);
-        const t = tamper.findIndex((x) => x.operation === operation);
+        const t = tamper.findIndex((x) => x.operation === operation && (!x.when || x.when(vars)));
         if (t !== -1) tamper.splice(t, 1)[0]!.edit(data, vars);
         return Response.json({ data }, { headers });
       } catch (e) {
