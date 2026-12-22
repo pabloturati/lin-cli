@@ -34,8 +34,8 @@ export interface Fault {
   hangMs?: number;
 }
 
-const ME = { id: "user-1", name: "Test User", displayName: "test", email: "test@example.com" };
 type User = { id: string; name: string; displayName: string; email: string; app?: boolean };
+const ME: User = { id: "user-1", name: "Test User", displayName: "test", email: "test@example.com" };
 const user = (n: number, name: string, displayName: string, email: string): User => ({ id: `user-${n}`, name, displayName, email });
 const JANE = user(2, "Jane Doe", "jane", "jane.doe@example.com");
 const JANET = user(3, "Janet Smith", "janet", "jsmith@example.com");
