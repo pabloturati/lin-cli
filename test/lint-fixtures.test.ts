@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { formatFinding, lintText, lintTree, scannedFiles } from "../scripts/lint-fixtures.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const SCRIPT = join(ROOT, "scripts", "lint-fixtures.ts");
@@ -202,7 +203,7 @@ describe("the command line", () => {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      timeout: 30_000,
+      ...SPAWN_LIMITS,
     });
     const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     return { stdout, stderr, exit };
@@ -235,7 +236,7 @@ describe("the command line", () => {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      timeout: 30_000,
+      ...SPAWN_LIMITS,
     });
     const [stdout, exit] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
     expect(stdout.split("\n").filter((l) => !/^ok: \d+ files$/.test(l) && l !== "")).toEqual([]);

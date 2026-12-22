@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
 import { CLIENT_ID } from "./mock-oauth.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const MAIN = join(ROOT, "src", "main.ts");
@@ -52,6 +53,7 @@ async function lin(args: string[], env: Record<string, string> = {}) {
     },
     stdin: "ignore",
     stdout: "pipe",
+    ...SPAWN_LIMITS,
     stderr: "pipe",
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
@@ -170,7 +172,7 @@ describe("certificate checks are pinned on", () => {
       console.log(JSON.stringify({ plain, pinned }));
       server.stop(true);
     `;
-    const r = spawnSync(process.execPath, ["-e", script], { cwd: dir, env: { PATH: process.env.PATH!, NODE_TLS_REJECT_UNAUTHORIZED: "0" }, encoding: "utf8" });
+    const r = spawnSync(process.execPath, ["-e", script], { cwd: dir, env: { PATH: process.env.PATH!, NODE_TLS_REJECT_UNAUTHORIZED: "0" }, encoding: "utf8", ...SPAWN_LIMITS });
     expect(JSON.parse(r.stdout.trim().split("\n").at(-1)!)).toEqual({ plain: "ok", pinned: "error" });
   });
 });

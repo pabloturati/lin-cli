@@ -14,6 +14,7 @@ import { jsonMode, warningLine } from "../src/context.ts";
 import { pick } from "../src/fields.ts";
 import { issueJson } from "../src/format.ts";
 import { startMockLinear } from "./mock-linear.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const MAIN = join(ROOT, "src", "main.ts");
@@ -54,6 +55,7 @@ async function lin(args: string[], env: Record<string, string> = {}) {
     },
     stdin: "ignore",
     stdout: "pipe",
+    ...SPAWN_LIMITS,
     stderr: "pipe",
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);

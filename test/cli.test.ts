@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 let mock: ReturnType<typeof startMockLinear>;
@@ -31,6 +32,7 @@ async function lin(args: string[], opts: { stdin?: string; env?: Record<string, 
     },
     stdin: opts.stdin !== undefined ? new TextEncoder().encode(opts.stdin) : "ignore",
     stdout: "pipe",
+    ...SPAWN_LIMITS,
     stderr: "pipe",
   });
   const [stdout, stderr, exit] = await Promise.all([

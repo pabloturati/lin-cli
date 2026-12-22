@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { switchHint } from "../src/commands/issue.ts";
 import { escapeJsonControls, stripControls } from "../src/sanitize.ts";
 import { startMockLinear } from "./mock-linear.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 const ESC = "\u001b";
@@ -55,6 +56,7 @@ async function lin(args: string[]) {
     env: { PATH: process.env.PATH!, HOME: dir, LIN_API_URL: mock.url, LINEAR_API_KEY: "lin_api_placeholder", LIN_STATE_DIR: join(dir, "state") },
     stdin: "ignore",
     stdout: "pipe",
+    ...SPAWN_LIMITS,
     stderr: "pipe",
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);

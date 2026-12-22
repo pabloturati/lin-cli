@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 /**
  * `lin skill install|uninstall` in a temporary HOME. The env passed to lin is built from scratch, so
@@ -25,6 +26,7 @@ async function lin(args: string[], opts: { cwd?: string; env?: Record<string, st
     env: { PATH: "/usr/bin:/bin", HOME: home, LIN_STATE_DIR: join(home, ".state"), LIN_BIN, ...opts.env },
     stdin: "ignore",
     stdout: "pipe",
+    ...SPAWN_LIMITS,
     stderr: "pipe",
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);

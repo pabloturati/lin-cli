@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { newRun, render } from "../src/run.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const OAUTH = join(import.meta.dir, "..", "src", "auth", "oauth.ts");
 
@@ -10,6 +11,7 @@ function clientIdWith(defines: string[], env: Record<string, string>): string {
   const r = spawnSync(process.execPath, [...defines, "-e", `import { clientId } from ${JSON.stringify(OAUTH)}; console.log(clientId())`], {
     env: { PATH: process.env.PATH!, ...env },
     encoding: "utf8",
+    ...SPAWN_LIMITS,
   });
   return r.stdout.trim();
 }

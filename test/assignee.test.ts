@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveUser } from "../src/resolve.ts";
 import { startMockLinear } from "./mock-linear.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 let mock: ReturnType<typeof startMockLinear>;
@@ -36,6 +37,7 @@ async function lin(args: string[]) {
     },
     stdin: "ignore",
     stdout: "pipe",
+    ...SPAWN_LIMITS,
     stderr: "pipe",
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);

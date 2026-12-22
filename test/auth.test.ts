@@ -4,6 +4,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
 import { CLIENT_ID } from "./mock-oauth.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 /**
  * OAuth login, refresh, lock and logout against the mock Linear server. Every run here is a *test build*
@@ -53,6 +54,7 @@ function spawnLin(args: string[], opts: RunOpts = {}) {
     env,
     stdin: opts.stdin !== undefined ? new TextEncoder().encode(opts.stdin) : "ignore",
     stdout: "pipe",
+    ...SPAWN_LIMITS,
     stderr: "pipe",
   });
 }

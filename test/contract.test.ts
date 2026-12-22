@@ -7,6 +7,7 @@ import { COMMANDS } from "../src/cli.ts";
 import { EXIT, LinError } from "../src/errors.ts";
 import { FIELDS } from "../src/fields.ts";
 import { startMockLinear } from "./mock-linear.ts";
+import { SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const MAIN = join(ROOT, "src", "main.ts");
@@ -35,6 +36,7 @@ async function lin(args: string[], env: Record<string, string> = {}) {
     },
     stdin: "ignore",
     stdout: "pipe",
+    ...SPAWN_LIMITS,
     stderr: "pipe",
   });
   const [stdout, stderr, exit] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
@@ -57,7 +59,7 @@ describe("help", () => {
 
 describe("commands.json", () => {
   test("is up to date with the COMMANDS registry", async () => {
-    const proc = Bun.spawn([process.execPath, join(ROOT, "scripts", "gen-contract.ts"), "--check"], { stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([process.execPath, join(ROOT, "scripts", "gen-contract.ts"), "--check"], { stdout: "pipe", stderr: "pipe", ...SPAWN_LIMITS });
     expect(await proc.exited).toBe(0);
   });
   test("ids are unique and every command has a path", () => {

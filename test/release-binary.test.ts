@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { autoloadProblems } from "../scripts/autoload-check.ts";
 import { NO_AUTOLOAD_FLAGS, buildArgs } from "../scripts/build.ts";
 import { startMockLinear } from "./mock-linear.ts";
+import { BUILD_LIMITS, SPAWN_LIMITS } from "./spawn-limits.ts";
 
 const ROOT = join(import.meta.dir, "..");
 let dir: string;
@@ -16,9 +17,9 @@ let bin: string;
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "lin-release-"));
   bin = join(dir, "lin");
-  const r = spawnSync(process.execPath, [join(ROOT, "scripts", "build.ts"), "--outfile", bin], { cwd: ROOT, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [join(ROOT, "scripts", "build.ts"), "--outfile", bin], { cwd: ROOT, encoding: "utf8", ...BUILD_LIMITS });
   if (r.status !== 0) throw new Error(`build failed: ${r.stderr}`);
-}, 60_000);
+}, 120_000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("release binary", () => {
@@ -48,6 +49,7 @@ describe("release binary", () => {
         },
         stdin: "ignore",
         stdout: "pipe",
+        ...SPAWN_LIMITS,
         stderr: "pipe",
       });
       const [stdout, exit] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
