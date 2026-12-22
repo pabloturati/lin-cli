@@ -12,7 +12,7 @@ Moving from contract 1 (lin 0.2.x)? See [MIGRATING-TO-CONTRACT-2.md](MIGRATING-T
 |---|---|
 | `lin --version --json` | `{"version": "0.3.0", "contract": 2, "gitSha": "…", "buildTime": "…" \| null}` |
 | `lin contract --json` | `{"contract": 2, "version", "schemas": {name: $id}, "globalFlags": [...], "commands": [...]}` |
-| `lin contract --schema NAME` | The JSON Schema document `NAME` (for example `issue`, `error`), as JSON |
+| `lin contract --schema NAME` | The JSON Schema document `NAME`, as JSON. Names: `contract`, `error`, `issue`, `issue-list`, `team`, `team-list`, `trace`, `version`, `warning`. An unknown name is exit 2, `unknown_schema`, with `candidates` |
 
 A caller should check `contract` once at start-up and refuse to run on any value it does not support.
 `contract` changes only when a change breaks callers. Additions (new commands, flags, fields, error codes,
@@ -24,20 +24,33 @@ The schemas also live in the repository under `schemas/v2/`. Their `$id`s are
 ## 2. Output envelope
 
 With `--json` (or `--fields`, which implies it), **every command prints exactly one JSON document on
-stdout**, followed by a newline. On failure stdout is empty, except where §4 says otherwise.
+stdout**, followed by a newline. On failure stdout is empty, with these exceptions:
+
+- `issue update` with several refs, when it sent the writes and at least one batch failed (exit 8 if some
+  landed): it prints the list envelope of the issues that did change (`items` may be empty) and then fails
+  with the error on stderr. `results` in the error says what landed. A single-ref `issue update` that fails
+  prints nothing.
+- `auth status` when nobody is logged in: it prints `{"loggedIn": false, "endpoint": "…", "reason": "…"}`,
+  exits 4, and writes **no** `error` line to stderr.
+
+Text-only: `lin skill` (the primer and `--topic`), `--help` and bare `lin` print text whatever the flags.
 
 | Kind | Commands | Shape |
 |---|---|---|
 | List | `issue list`, `issue update` (any number of refs), `team` (no key), `skill install`, `skill uninstall` | `{"items": [...], "pageInfo": {"hasNextPage": bool, "endCursor": string \| null}}` |
 | Object | `issue view`, `issue create`, `issue start`, `issue comment`, `team KEY`, `open`, `auth …`, `agent …`, `contract`, `--version` | one object |
-| Dry run | any write with `--dry-run` | `{"dryRun": true, "operation": "...", "variables": {...}}` |
+| Dry run | any write with `--dry-run` | `{"dryRun": true, "operation": "...", ...}`. The other keys depend on the command: `variables` for issue writes; `issue` and `body` for `agent`; `kind`, `fields`, … for `lin api`. `skill install` and `uninstall` print their normal envelope, with `"dryRun": true` on each item |
 | Raw | `lin api` | Linear's `data` object as returned (it is raw GraphQL, not part of this contract's shapes) |
 
 - Every list has both `items` and `pageInfo`, even when the list cannot have more pages (then
   `{"hasNextPage": false, "endCursor": null}`). A command may add documented keys next to them
-  (`issue update` adds `relationsCreated` when it created relations).
+  (`issue update` adds `relationsCreated` when it ran relation flags). A relations-only `issue update`
+  (for example `--blocks ENG-7` and no field flag) has no issue to show: `items` is `[]` and
+  `relationsCreated` lists the relations.
 - `issue list --ndjson` is the streaming form: one issue object per line, no envelope. If more issues
   match, a `has_next_page` warning on stderr carries the `endCursor`. Use `--json` when you page.
+  `--ndjson` and `--json` together are exit 2 (`usage`). `--fields` works with either.
+- `issue start --checkout` adds `checkout: {branch, created}` to the issue object.
 
 ## 3. stderr
 
@@ -58,7 +71,7 @@ Warning codes (new codes may be added in a minor release; ignore codes you do no
 | `already_exists` | A create retried with `--id` found the earlier attempt's result; nothing was sent | `id` |
 | `has_next_page` | `--ndjson` only: more items match than were printed | `endCursor` |
 | `incomplete_collection` | An item's collection could not be read in full (§5) | `identifier`, `collections` |
-| `browser_unavailable` | `open` or `auth login` could not start a browser | — |
+| `browser_unavailable` | `open` or `auth login` could not start a browser | `url` |
 
 ## 4. Errors
 
@@ -78,20 +91,22 @@ On failure, lin exits non-zero and writes one line to stderr:
 |---|---|
 | 0 | ok |
 | 1 | internal error |
-| 2 | usage: bad flag, unknown name or field (`candidates` lists valid values) |
+| 2 | usage: bad flag, unknown name, field or schema (`candidates` lists valid values); `skill install` or `uninstall` refused files (`install_refused`, `results` lists them) |
 | 3 | not found |
-| 4 | auth: missing, expired or not allowed; or a confirmation is required |
+| 4 | auth: missing, expired or not allowed; or `lin api` needs a confirmation (`confirmation_required`) |
 | 5 | rate limited (`retry_after_s`) |
 | 6 | rejected by Linear |
 | 7 | transient: network, timeout, Linear 5xx, a local lock |
 | 8 | partly applied: `results` lists what landed |
 
-Exit 8 from `issue update` also prints the list envelope of the issues that were updated on stdout.
+Exit 8 from a several-ref `issue update` also prints the list envelope of the issues that were updated on
+stdout (§2). The `auth status` case in §2 is the one failure with no `error` line.
 
 ## 5. Pagination and completeness
 
 **Lists.** `issue list` returns one page (`--limit`, 1-250, default 25). If `pageInfo.hasNextPage` is
-true, run the same command with `--after <endCursor>`. Order is most recently updated first.
+true, run the same command with `--after <endCursor>`. Order is most recently updated first (with
+`--search`, Linear's own order for the search).
 
 **Collections inside an issue are complete.** `labels`, `labelIds`, `relations` and `blocked` are never
 cut short silently:
@@ -99,15 +114,16 @@ cut short silently:
 - `labelIds` comes from Linear's own complete list of the issue's label ids.
 - For `labels` and `relations`, lin reads a first page in the main request. If Linear reports more, lin
   reads the rest of that issue's collection with follow-up requests until it is complete.
-- Up to 2,000 entries per collection per issue. Past that, the item gets
+- Up to 2,000 entries for each of `labels`, outgoing relations and incoming relations, per issue (the cap
+  is checked between pages of 250, so a collection can end slightly above it). Past that, the item gets
   `"incomplete": ["relations"]` (the names of the collections not read in full) and an
   `incomplete_collection` warning. `blocked` is then `null`.
 - `incomplete` is printed whenever it is non-empty, even with `--fields`. **A program that schedules work
   from these fields should not act on an item that has `incomplete`, or whose `blocked` is `null`.**
 
 **Bounded on purpose:** `comments` on `issue view` are the newest N (`--comments-limit`, default 20).
-`team KEY` lists at most 50 states, labels and members; `"incomplete": ["labels"]` (and so on) says when a
-list was cut. `team` without a key pages through every team.
+`team KEY` lists at most 50 states, labels and members; `"incomplete": ["labels"]` (and so on, using the
+names `states`, `labels`, `members`) says when a list was cut. `team` without a key pages through every team.
 
 ## 6. Issue objects
 
@@ -163,14 +179,19 @@ The server-side filter and the `blocked` field can disagree for a short time, an
 does not document (an archived blocker, for example). A scheduler should use `--not-blocked` to narrow the
 list and then check `blocked == false` on the item it picks.
 
-`issue create` and `issue update` take `--delegate <user>|<uuid>|none` (sets `delegateId`).
+`--blocked` and `--not-blocked` together are exit 2 (`usage`).
+
+`issue create` and `issue update` take `--delegate <user>|<uuid>` (sets `delegateId`); `none` clears it, on
+`update` only.
 
 ## 8. Other ids in output
 
-- `team KEY --json`: `id`; `states[{id, name, type, position}]`; `labels[{id, name}]`;
-  `members[{id, name, displayName}]`.
+- `team KEY --json`: `id`, `key`, `name`; `states[{id, name, type, position}]`, in board order;
+  `labels[{id, name}]` (assignable labels, not label groups); `members[{id, name, displayName}]`; and
+  `incomplete` when a list was cut.
 - `team --json`: items `{id, key, name}`.
-- `relationsCreated` (create and update): `[{id, type, issue: {id, identifier}, relatedIssue: {id, identifier}}]`.
+- `relationsCreated` (create and update): `[{id, type, issue: {id, identifier}, relatedIssue: {id, identifier}}]`;
+  an entry is `null` if Linear returned no relation for it.
 - `issue comment --json`: `{id, url}`.
 
 ## 9. Stability rules
