@@ -24,7 +24,7 @@ lin issue list --assignee me --state open --team ENG --updated-since 7d   # also
 lin issue view ENG-123 --comments          # relations, project, cycle, parent included
 lin issue create --team ENG --title "..." --description - [--label L] [--project P] [--parent ENG-1]   # '-' reads stdin
 lin issue update ENG-123 ENG-124 --state "In Progress" --assignee me --add-label Bug --due 7d
-lin issue comment ENG-123 --body "..."     # or --body - for stdin
+lin issue comment ENG-123 --body-file -    # text from stdin (or a file path); --body "..." for one line
 lin issue start ENG-123 [--checkout]       # assign me, move to started, print the branch
 lin issue view @branch                     # @branch = current git branch; @branch:<name> for another
 lin team ENG                               # a team's states, labels, members

@@ -20,7 +20,7 @@ Write:
   lin issue update ENG-123 [ENG-124...] [--state S] [--assignee me|none|USER] [--add-label L] [--due 7d|none]
      several refs: one batch per team. One ref only: --title, --description, --blocks/--blocked-by REF
   lin issue start ENG-123 [--checkout]    assign me, move to started, print the branch
-  lin issue comment ENG-123 --body MD|-
+  lin issue comment ENG-123 --body-file PATH|-   (or --body MD)
 Show your work on the issue (one comment, edited in place; more: lin skill --topic agent):
   lin agent start ENG-123 [--plan "a; b; c"]
   lin agent plan --done 1 [--note "..."]
