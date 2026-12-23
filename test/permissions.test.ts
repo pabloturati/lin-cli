@@ -5,6 +5,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLAUDE_PERMISSIONS, CODEX_RULES, OPENCODE_PERMISSIONS, claudePermissions } from "../src/install/content.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 /**
  * Claude Code's Bash rule matching, as documented (code.claude.com/docs/en/permissions, 2026-12):

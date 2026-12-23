@@ -8,6 +8,9 @@ import { EXIT, LinError } from "../src/errors.ts";
 import { FIELDS } from "../src/fields.ts";
 import { startMockLinear } from "./mock-linear.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const ROOT = join(import.meta.dir, "..");
 const MAIN = join(ROOT, "src", "main.ts");

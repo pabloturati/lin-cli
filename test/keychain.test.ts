@@ -5,6 +5,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_SECURITY_LINE, macKeychainAt } from "../src/auth/keychain.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const dir = mkdtempSync(join(tmpdir(), "lin-sec-"));
 const fake = join(dir, "security");

@@ -7,6 +7,9 @@ import { switchHint } from "../src/commands/issue.ts";
 import { escapeJsonControls, stripControls } from "../src/sanitize.ts";
 import { startMockLinear } from "./mock-linear.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 const ESC = "\u001b";

@@ -8,6 +8,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EXIT } from "../src/errors.ts";
 import { FIELDS, ID_FIELDS, OPT_IN } from "../src/fields.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const ROOT = join(import.meta.dir, "..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { render } from "../scripts/gen-policy.ts";
@@ -14,6 +14,9 @@ import { addSecret, redact } from "../src/redact.ts";
 import { calendarDate, issueRef, priorities, priority, since } from "../src/refs.ts";
 import { resolveLabel, resolveName, resolveState } from "../src/resolve.ts";
 import { redactArgv } from "../src/trace.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 describe("name resolution", () => {
   const items = [
@@ -281,5 +284,14 @@ describe.skipIf(process.platform !== "darwin" || !process.env.LIN_TEST_KEYCHAIN)
     macKeychain.set(account, blob);
     expect(macKeychain.get(account)).toBe(blob);
     expect(macKeychain.delete(account)).toBe(true);
+  });
+});
+
+describe("test setup", () => {
+  test("every test file sets the default timeout itself; bun 1.4.5 does not carry it from a preload to later files", () => {
+    const files = readdirSync(import.meta.dir).filter((f) => f.endsWith(".test.ts"));
+    expect(files.length).toBeGreaterThan(20);
+    const missing = files.filter((f) => !/^useDefaultTimeout\(\);$/m.test(readFileSync(join(import.meta.dir, f), "utf8")));
+    expect(missing).toEqual([]);
   });
 });

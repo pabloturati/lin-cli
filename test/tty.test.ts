@@ -7,6 +7,9 @@ import { join } from "node:path";
 import { ttyPrompter } from "../src/commands/api.ts";
 import { startMockLinear } from "./mock-linear.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const MAIN = join(import.meta.dir, "..", "src", "main.ts");
 let mock: ReturnType<typeof startMockLinear>;

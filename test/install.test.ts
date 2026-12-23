@@ -4,6 +4,9 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, statSync, 
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 /**
  * `lin skill install|uninstall` in a temporary HOME. The env passed to lin is built from scratch, so

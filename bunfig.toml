@@ -1,3 +1,0 @@
-[test]
-# Tests spawn the CLI as a subprocess; on a busy machine that can take longer than bun's 5 s default.
-preload = ["./test/setup.ts"]

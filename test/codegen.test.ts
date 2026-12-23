@@ -11,6 +11,9 @@ import { buildSchema, parse, print, validate, type GraphQLSchema } from "graphql
 import { Composer } from "../src/api/compose.ts";
 import { INCLUDE_VARS, ISSUE_FIELDS, SEARCH_FIELDS } from "../src/api/queries.ts";
 import * as generated from "../src/gql/graphql.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const ROOT = join(import.meta.dir, "..");
 let schema: GraphQLSchema | undefined;

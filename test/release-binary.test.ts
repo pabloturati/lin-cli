@@ -9,6 +9,9 @@ import { autoloadProblems } from "../scripts/autoload-check.ts";
 import { NO_AUTOLOAD_FLAGS, buildArgs } from "../scripts/build.ts";
 import { startMockLinear } from "./mock-linear.ts";
 import { BUILD_LIMITS, SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const ROOT = join(import.meta.dir, "..");
 let dir: string;

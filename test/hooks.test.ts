@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 /**
  * `lin agent hook` against the fake Linear server, in a temporary git repo and a temporary HOME.

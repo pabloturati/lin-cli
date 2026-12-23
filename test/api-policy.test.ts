@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { ALLOW, policy } from "../scripts/gen-policy.ts";
 import { classify } from "../src/api/policy.ts";
 import { SAFE_MUTATIONS, SENSITIVE_FIELDS } from "../src/api/safe-mutations.gen.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const SDL = readFileSync(join(import.meta.dir, "..", "schema", "linear.graphql"), "utf8");
 

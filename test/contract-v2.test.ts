@@ -15,6 +15,9 @@ import { pick } from "../src/fields.ts";
 import { blockedOf, issueJson, relationsOf } from "../src/format.ts";
 import { startMockLinear } from "./mock-linear.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const ROOT = join(import.meta.dir, "..");
 const MAIN = join(ROOT, "src", "main.ts");
@@ -37,6 +40,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "lin-v2-"));
   mock.requests.length = 0;
   mock.softFail.clear();
+  mock.issue("ENG-2")!.delegateId = null; // earlier tests write it; each test starts from none
 });
 
 async function lin(args: string[], env: Record<string, string> = {}) {

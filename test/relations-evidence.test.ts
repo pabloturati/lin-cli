@@ -15,6 +15,9 @@ import { blockedOf, isOpen, issueJson, relationsOf } from "../src/format.ts";
 import { pick } from "../src/fields.ts";
 import { runLin } from "./lin-run.ts";
 import { startMockLinear } from "./mock-linear.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const SCHEMAS = join(import.meta.dir, "..", "schemas", "v2");
 const ajv = new Ajv2020({ strict: true });

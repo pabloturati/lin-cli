@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
 import { CLIENT_ID } from "./mock-oauth.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 /**
  * OAuth login, refresh, lock and logout against the mock Linear server. Every run here is a *test build*

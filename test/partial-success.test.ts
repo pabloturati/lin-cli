@@ -15,6 +15,9 @@ import { failure } from "../src/commands/issue.ts";
 import type { LinearClient } from "../src/api/client.ts";
 import { errorOf, runLin } from "./lin-run.ts";
 import { startMockLinear } from "./mock-linear.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 let mock: ReturnType<typeof startMockLinear>;
 let dir: string;

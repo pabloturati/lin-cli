@@ -9,6 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorOf, runLin } from "./lin-run.ts";
 import { startMockLinear } from "./mock-linear.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 let mock: ReturnType<typeof startMockLinear>;
 let dir: string;

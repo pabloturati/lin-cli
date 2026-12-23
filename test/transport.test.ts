@@ -7,6 +7,9 @@ import { join } from "node:path";
 import { startMockLinear } from "./mock-linear.ts";
 import { CLIENT_ID } from "./mock-oauth.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
+import { useDefaultTimeout } from "./setup.ts";
+
+useDefaultTimeout();
 
 const ROOT = join(import.meta.dir, "..");
 const MAIN = join(ROOT, "src", "main.ts");
