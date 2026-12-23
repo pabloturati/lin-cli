@@ -294,7 +294,7 @@ describe("test setup", () => {
     // The call must come before the first test, hook or suite: a test registered earlier keeps bun's 5 s default.
     const missing = files.filter((f) => {
       const src = readFileSync(join(import.meta.dir, f), "utf8");
-      const call = src.search(/^useDefaultTimeout\(\);$/m);
+      const call = src.search(/^useDefaultTimeout\([A-Z_]*\);$/m);
       const first = src.search(/^\s*(describe|test|it|beforeAll|beforeEach|afterAll|afterEach)(\.\w+)*\(/m);
       return call < 0 || (first >= 0 && first < call);
     });

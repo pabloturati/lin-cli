@@ -30,9 +30,10 @@ The auth tests run `lin` as a *test build* (`bun --define LIN_TEST_BUILD:true sr
   run `npm run codegen`. CI fails if generated files are stale.
 - The JSON output is a contract: [docs/CONTRACT.md](docs/CONTRACT.md) and the schemas in `schemas/v2/`. A change that
   breaks a caller raises the contract number (`CONTRACT` in `src/version.ts`) and needs a migration note.
-- Tests run with a 20 s timeout per test, because many start `lin` as a subprocess. Every test file calls
-  `useDefaultTimeout()` from `test/setup.ts` after its imports (bun applies the default per file); a test that needs more
-  gets its own timeout argument and a comment that says why.
+- Tests run with a 40 s timeout per test (90 s for the hook tests), because many start `lin` as a subprocess several
+  times. The timeout is not what finds a hang: a child that hangs is killed after 15 s. Every test file calls
+  `useDefaultTimeout()` from `test/setup.ts` after its imports (bun applies the default per file); a test that needs
+  more gets its own timeout argument and a comment that says why.
 - Never commit real keys, tokens, workspace names or issue content. Use placeholders in tests and docs
   (`ENG`, `user@example.com`, the `acme` workspace). `npm run lint:fixtures` checks this for the test files, the skill,
   the README and the contract docs.

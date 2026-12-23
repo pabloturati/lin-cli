@@ -13,11 +13,14 @@ Tests only; the program and the JSON contract do not change.
 1. Test timeouts on a busy machine. Bun applies `setDefaultTimeout` to the test file that is running when it is
    called, so the 20 s default in the old `bunfig.toml` preload covered one file and left the rest at bun's own 5 s.
    Every test file now sets the default itself (`useDefaultTimeout()` in `test/setup.ts`), `bunfig.toml` is gone, and a
-   test checks that no file forgets the call.
-2. The hook test "garbage stdin, every event" ran 80 starts of `lin` in one test with a 60 s limit. It is now 16 tests
+   test checks that no file forgets the call or makes it after the first test.
+2. The default is now 40 s, and 90 s for `test/hooks.test.ts`: on a machine that was overloaded on purpose, one start
+   of `lin` took about 3 s and the longest tests took over 20 s. A child that hangs is still killed after 15 s, so the
+   longer limit does not hide a hang.
+3. The hook test "garbage stdin, every event" ran 80 starts of `lin` in one test with a 60 s limit. It is now 16 tests
    of 5 starts each, with the same checks.
-3. Per-test timeouts below the 20 s default were removed; the three that stay above it say why.
-4. `test/contract-v2.test.ts` resets the fake's delegate on `ENG-2` before each test, so a test that is cut off by a
+4. Per-test timeouts below the default were removed; the ones that stay above it say why.
+5. `test/contract-v2.test.ts` resets the fake's delegate on `ENG-2` before each test, so a test that is cut off by a
    timeout cannot leave state that fails the tests after it with a second, misleading error.
 
 ## 0.3.0: JSON contract 2

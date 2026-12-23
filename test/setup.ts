@@ -2,12 +2,22 @@ import { setDefaultTimeout } from "bun:test";
 
 /**
  * The per-test timeout for the suite, in milliseconds. Bun's own default is 5,000. Most tests start the CLI
- * as a subprocess (about 0.3 s on an idle machine), and a busy machine can make that ten times slower, so
- * 20 s is room for a slow start, not a retry. A child that hangs is killed after 15 s (SPAWN_LIMITS in
- * test/spawn-limits.ts), so in a test that starts one child a hang fails with the child's exit. A test that
- * starts several in a row is kept to about 5 starts, or gets a longer timeout of its own with a reason.
+ * as a subprocess. That takes about 0.3 s on an idle machine and about 3 s on one that is badly overloaded
+ * (measured with three full runs of the suite side by side on a machine that was busy with other work), and
+ * many tests start it several times in a row, so the longest ones took 16 s there. 40 s is that, with room.
+ *
+ * It is not what catches a hang. A child that hangs is killed after 15 s (SPAWN_LIMITS in test/spawn-limits.ts)
+ * and the test then fails with the child's own exit; a wait for the fake server gives up after 8 s. This limit
+ * only has to be above the slowest honest run.
  */
-export const DEFAULT_TEST_TIMEOUT_MS = 20_000;
+export const DEFAULT_TEST_TIMEOUT_MS = 40_000;
+
+/**
+ * For test/hooks.test.ts only. Its tests start `lin` 5 to 25 times each (hook events, enable, status), and
+ * several waits are real time (a throttle window, a flusher); the slowest took over 20 s on the overloaded
+ * machine above. Every child still has its 15 s kill.
+ */
+export const HOOKS_TEST_TIMEOUT_MS = 90_000;
 
 /**
  * Call once at the top of every test file, after the imports. Bun 1.4.5 applies `setDefaultTimeout` only to
@@ -15,6 +25,6 @@ export const DEFAULT_TEST_TIMEOUT_MS = 20_000;
  * covered the first file and left every later file at 5 s. A test that needs more says so with its own
  * timeout argument and a reason; test/units.test.ts checks that no file forgets this call.
  */
-export function useDefaultTimeout(): void {
-  setDefaultTimeout(DEFAULT_TEST_TIMEOUT_MS);
+export function useDefaultTimeout(ms: number = DEFAULT_TEST_TIMEOUT_MS): void {
+  setDefaultTimeout(ms);
 }
