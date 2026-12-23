@@ -5,6 +5,19 @@ breaking changes for programs that read `--json`. Text output is for people and 
 planned next is in [docs/ROADMAP.md](docs/ROADMAP.md). Releases before 0.3.0 have their notes on the GitHub releases
 page only.
 
+## 0.3.1 (unreleased)
+
+Tests only; the program and the JSON contract do not change.
+
+### Fixed
+1. Test timeouts on a busy machine. Bun applies `setDefaultTimeout` to the test file that is running when it is
+   called, so the 20 s default in the old `bunfig.toml` preload covered one file and left the rest at bun's own 5 s.
+   Every test file now sets the default itself (`useDefaultTimeout()` in `test/setup.ts`), `bunfig.toml` is gone, and a
+   test checks that no file forgets the call.
+2. The hook test "garbage stdin, every event" ran 80 starts of `lin` in one test with a 60 s limit. It is now 16 tests
+   of 5 starts each, with the same checks.
+3. Per-test timeouts below the 20 s default were removed; the two that stay above it say why.
+
 ## 0.3.0: JSON contract 2
 
 **`--json` lists now return `{items, pageInfo}`; use `--ndjson` for the old stream.** Programs that read `--json`

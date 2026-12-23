@@ -22,7 +22,7 @@ beforeAll(() => {
   bin = join(dir, "lin");
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "build.ts"), "--outfile", bin], { cwd: ROOT, encoding: "utf8", ...BUILD_LIMITS });
   if (r.status !== 0) throw new Error(`build failed: ${r.stderr}`);
-}, 120_000);
+}, 120_000); // compiles the binary: BUILD_LIMITS kills a hung build at 90 s, so this fails first with the build's own exit
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("release binary", () => {
@@ -34,7 +34,7 @@ describe("release binary", () => {
 
   test("ignores bunfig.toml preload and .env files in the working directory (B1, B2)", async () => {
     expect(await autoloadProblems(bin)).toEqual([]);
-  }, 30_000);
+  }, 30_000); // starts the compiled binary in several scratch folders; more than the 20 s default on a busy machine
 
   test("loads each command's module on dispatch (review v1 L15): every kind of command still runs", async () => {
     const mock = startMockLinear();
@@ -80,5 +80,5 @@ describe("release binary", () => {
     } finally {
       mock.stop();
     }
-  }, 30_000);
+  }, 30_000); // runs the compiled binary many times in a row (about 10 starts); more than the 20 s default on a busy machine
 });

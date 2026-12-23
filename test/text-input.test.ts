@@ -241,7 +241,7 @@ describe("a terminal on stdin is exit 2, not a hang", () => {
     expect(r.stdout).toContain("exit=2");
     expect(r.err).toContain("nothing is piped");
     expect(mock.requests).toEqual([]);
-  }, 15_000);
+  });
 
   test.skipIf(!hasScript)("--description-file - on create and update: the same", async () => {
     for (const a of ["issue create --team ENG --title t --description-file - --json", "issue update ENG-1 --description-file - --json"]) {
@@ -250,7 +250,7 @@ describe("a terminal on stdin is exit 2, not a hang", () => {
       expect(r.err, a).toContain("nothing is piped");
     }
     expect(mock.requests).toEqual([]);
-  }, 30_000);
+  });
 });
 
 describe("help", () => {

@@ -132,10 +132,12 @@ describe("gate", () => {
 describe("never fails", () => {
   const garbage = ["", "not json{{", "[1,2,3]", "null", '{"tool_name": 7, "cwd": 12}', "\u0000\u0001ÿ", "{".repeat(5000), '"just a string"'];
 
-  test("garbage stdin, every event, enabled or not: exit 0, no output", async () => {
-    for (const enabled of [false, true]) {
-      if (enabled) await enable();
-      for (const raw of garbage) {
+  // One test per (enabled or not, input): 5 hook starts each, so a slow machine fails nothing and a hang
+  // is one small case. The whole matrix is still checked.
+  for (const enabled of [false, true]) {
+    garbage.forEach((raw, i) => {
+      test(`garbage stdin #${i + 1} (${JSON.stringify(raw.slice(0, 12))}), every event, ${enabled ? "enabled" : "not enabled"}: exit 0, no output`, async () => {
+        if (enabled) await enable();
         for (const e of ["session-start", "post-tool", "task-created", "stop", "session-end"]) {
           const r = await hook(e, {}, { raw });
           // Without a cwd in the input the hook uses its own cwd (this enabled repo), so session-start
@@ -145,9 +147,9 @@ describe("never fails", () => {
           expect(r.stderr).toBe("");
           expect(r.exit).toBe(0);
         }
-      }
-    }
-  }, 60_000);
+      });
+    });
+  }
 
   test("unknown events and harnesses, missing flags: exit 0, silent", async () => {
     await enable();
@@ -212,7 +214,7 @@ describe("phase plan from hook events", () => {
     expect(JSON.parse(again.stdout).hookSpecificOutput.additionalContext).toContain("live run comment");
     expect(theRun()).toMatchObject({ status: "working", sessionId: "sess-2" });
     expect(mock.requests).toHaveLength(4);
-  }, 20_000);
+  });
 
   test("throttle: at most one edit per window; a throttled stop is flushed later", async () => {
     await enable();
@@ -245,7 +247,7 @@ describe("phase plan from hook events", () => {
     await Bun.sleep(1_200); // no second flusher, nothing else pending
     expect(count("CommentUpdate")).toBe(2);
     expect(theRun().flushUntil).toBeUndefined();
-  }, 20_000);
+  });
 
   test("a test run before any edit doesn't skip ahead; non-verify commands are ignored", async () => {
     await enable();

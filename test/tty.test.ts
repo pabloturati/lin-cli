@@ -62,25 +62,25 @@ describe("destructive confirmation and terminals", () => {
     expect(r.stdout).toContain("exit=4");
     expect(readFileSync(join(dir, "err.txt"), "utf8")).toContain("confirmation_required");
     expect(mock.requests).toHaveLength(0);
-  }, 15_000);
+  });
 
   test.skipIf(!hasScript)("stdin from a pipe: refused, nothing sent", async () => {
     const r = await underScript(`echo Wipe | $LIN api ${DOC} --allow-mutation 2> err.txt; echo "exit=$?"`, "");
     expect(r.stdout).toContain("exit=4");
     expect(mock.requests).toHaveLength(0);
-  }, 15_000);
+  });
 
   test.skipIf(!hasScript)("a wrong answer on the terminal: refused, nothing sent", async () => {
     const r = await underScript(`$LIN api ${DOC} --allow-mutation; echo "exit=$?"`, "nope\n");
     expect(r.stdout).toContain("Type Wipe to run it");
     expect(r.stdout).toContain("exit=4");
     expect(mock.requests).toHaveLength(0);
-  }, 15_000);
+  });
 
   // Residual risk (DECISIONS D11): a pseudo-terminal is a terminal. The recipes deny script/expect/unbuffer.
   test.skipIf(!hasScript)("the right answer on a (pseudo-)terminal runs it", async () => {
     const r = await underScript(`$LIN api ${DOC} --allow-mutation; echo "exit=$?"`, "Wipe\n");
     expect(r.stdout).toContain("Type Wipe to run it");
     expect(mock.requests.map((x) => x.fields)).toEqual([["issueDelete"]]); // sent (the mock has no issueDelete)
-  }, 15_000);
+  });
 });

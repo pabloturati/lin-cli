@@ -248,7 +248,7 @@ describe("auth login (browser, PKCE on loopback)", () => {
     expect(new URL(warning.url).pathname).toBe("/oauth/authorize");
     expect(out).not.toContain("browser_unavailable");
     expect(readFileSync(opened, "utf8")).toBe(warning.url); // the fake open got the same URL
-  }, 15_000);
+  });
 
   test("the user denying consent is exit 4 oauth_denied", async () => {
     const login = await startBrowserLogin();
