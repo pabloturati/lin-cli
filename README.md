@@ -42,12 +42,25 @@ MCP. A single quick question was a tie. Details: [**what a real agent costs**](d
 
 ## Quick start
 
+Sign in through your browser, then list your open issues. `lin` stores the login in your OS keychain.
+
 ```sh
 brew install pabloturati/tap/lin
-lin auth login                              # opens the browser (OAuth); the login goes to the OS keychain
-lin issue list --assignee me --state open   # your open issues, one line each
+lin auth login
+lin issue list --assignee me --state open
+```
+
+Replace `ENG-123` with an issue from the list to read its details and comments:
+
+```sh
 lin issue view ENG-123 --comments
-lin issue start ENG-123 --checkout          # assign me, move to In Progress, switch to its git branch
+```
+
+When you're ready to work on it, run this from your Git repository. It assigns the issue to you,
+moves it to In Progress and switches to its branch:
+
+```sh
+lin issue start ENG-123 --checkout
 ```
 
 `lin auth login` works out of the box since 0.2.1 (release builds include the client id of the public
