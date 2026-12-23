@@ -16,7 +16,9 @@ Tests only; the program and the JSON contract do not change.
    test checks that no file forgets the call.
 2. The hook test "garbage stdin, every event" ran 80 starts of `lin` in one test with a 60 s limit. It is now 16 tests
    of 5 starts each, with the same checks.
-3. Per-test timeouts below the 20 s default were removed; the two that stay above it say why.
+3. Per-test timeouts below the 20 s default were removed; the three that stay above it say why.
+4. `test/contract-v2.test.ts` resets the fake's delegate on `ENG-2` before each test, so a test that is cut off by a
+   timeout cannot leave state that fails the tests after it with a second, misleading error.
 
 ## 0.3.0: JSON contract 2
 

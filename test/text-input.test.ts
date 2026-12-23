@@ -250,7 +250,7 @@ describe("a terminal on stdin is exit 2, not a hang", () => {
       expect(r.err, a).toContain("nothing is piped");
     }
     expect(mock.requests).toEqual([]);
-  });
+  }, 30_000); // two terminal sessions one after the other, each a child with its own 15 s limit: more than the 20 s default
 });
 
 describe("help", () => {

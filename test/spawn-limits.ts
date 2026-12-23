@@ -1,7 +1,9 @@
 /**
  * Options for every test helper that starts the CLI (or a build) as a subprocess: a child that hangs is
  * killed instead of holding the suite until the per-test timeout. The limit is below the 20 s per-test
- * default in test/setup.ts, so the test fails with the child's own exit, not with a bare timeout.
+ * default in test/setup.ts, so a test that starts one child fails with the child's own exit, not with a bare
+ * timeout. A test with several children in a row can still run out of time first: it is kept short or says why
+ * it has more.
  */
 export const SPAWN_LIMITS = { timeout: 15_000, killSignal: "SIGKILL" } as const;
 

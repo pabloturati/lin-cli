@@ -291,7 +291,13 @@ describe("test setup", () => {
   test("every test file sets the default timeout itself; bun 1.4.5 does not carry it from a preload to later files", () => {
     const files = readdirSync(import.meta.dir).filter((f) => f.endsWith(".test.ts"));
     expect(files.length).toBeGreaterThan(20);
-    const missing = files.filter((f) => !/^useDefaultTimeout\(\);$/m.test(readFileSync(join(import.meta.dir, f), "utf8")));
+    // The call must come before the first test, hook or suite: a test registered earlier keeps bun's 5 s default.
+    const missing = files.filter((f) => {
+      const src = readFileSync(join(import.meta.dir, f), "utf8");
+      const call = src.search(/^useDefaultTimeout\(\);$/m);
+      const first = src.search(/^\s*(describe|test|it|beforeAll|beforeEach|afterAll|afterEach)(\.\w+)*\(/m);
+      return call < 0 || (first >= 0 && first < call);
+    });
     expect(missing).toEqual([]);
   });
 });
