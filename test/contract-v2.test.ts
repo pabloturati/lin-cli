@@ -656,6 +656,7 @@ describe("filters for scheduling", () => {
     expect(mock.issue("ENG-2")!.delegateId).toBe("user-7"); // nothing was written
     const clear = await lin(["issue", "update", "ENG-2", "--delegate", "none", "--fields", "delegate"]);
     expect(listDoc(clear.stdout).items).toEqual([{ delegate: null }]);
+    expect(mock.issue("ENG-2")!.delegateId).toBeNull(); // the clear was stored; the next test starts from none
   });
 
   test("the fake follows the schema: delegateId takes an agent's id, so a person's id is refused", async () => {

@@ -31,7 +31,8 @@ The auth tests run `lin` as a *test build* (`bun --define LIN_TEST_BUILD:true sr
 - The JSON output is a contract: [docs/CONTRACT.md](docs/CONTRACT.md) and the schemas in `schemas/v2/`. A change that
   breaks a caller raises the contract number (`CONTRACT` in `src/version.ts`) and needs a migration note.
 - Tests run with a 40 s timeout per test (90 s for the hook tests), because many start `lin` as a subprocess several
-  times. The timeout is not what finds a hang: a child that hangs is killed after 15 s. Every test file calls
+  times. The timeout is not what finds a hang: a `lin` child that a test helper starts is killed after 15 s (the few
+  tests that use `script` for a terminal fail at the per-test timeout instead). Every test file calls
   `useDefaultTimeout()` from `test/setup.ts` after its imports (bun applies the default per file); a test that needs
   more gets its own timeout argument and a comment that says why.
 - Never commit real keys, tokens, workspace names or issue content. Use placeholders in tests and docs

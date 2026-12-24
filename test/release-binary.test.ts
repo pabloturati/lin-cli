@@ -34,7 +34,7 @@ describe("release binary", () => {
 
   test("ignores bunfig.toml preload and .env files in the working directory (B1, B2)", async () => {
     expect(await autoloadProblems(bin)).toEqual([]);
-  }, 60_000); // starts the compiled binary in several scratch folders, each start with its own 15 s kill
+  }, 60_000); // two starts of the compiled binary, each with its own 15 s kill; the longer limit is for a slow machine
 
   test("loads each command's module on dispatch (review v1 L15): every kind of command still runs", async () => {
     const mock = startMockLinear();
@@ -80,5 +80,5 @@ describe("release binary", () => {
     } finally {
       mock.stop();
     }
-  }, 60_000); // about 10 starts of the compiled binary in a row, each with its own 15 s kill
+  }, 60_000); // 13 starts of the compiled binary in a row, each with its own 15 s kill
 });

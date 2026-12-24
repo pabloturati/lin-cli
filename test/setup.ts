@@ -6,16 +6,18 @@ import { setDefaultTimeout } from "bun:test";
  * (measured with three full runs of the suite side by side on a machine that was busy with other work), and
  * many tests start it several times in a row, so the longest ones took 16 s there. 40 s is that, with room.
  *
- * It is not what catches a hang. A child that hangs is killed after 15 s (SPAWN_LIMITS in test/spawn-limits.ts)
- * and the test then fails with the child's own exit; a wait for the fake server gives up after 8 s. This limit
- * only has to be above the slowest honest run.
+ * It is not what catches a hang. A `lin` child that a test helper starts directly is killed after 15 s
+ * (SPAWN_LIMITS in test/spawn-limits.ts) and the test then fails with the child's own exit; a wait for the fake
+ * server gives up after 8 s. The few tests that run `lin` under script(1) (a pseudo-terminal) are the exception:
+ * the kill reaches only the shell above `script`, so a hang there ends at this per-test limit. Either way a hang
+ * fails; this limit only has to be above the slowest honest run.
  */
 export const DEFAULT_TEST_TIMEOUT_MS = 40_000;
 
 /**
  * For test/hooks.test.ts only. Its tests start `lin` 5 to 25 times each (hook events, enable, status), and
  * several waits are real time (a throttle window, a flusher); the slowest took over 20 s on the overloaded
- * machine above. Every child still has its 15 s kill.
+ * machine above. Every `lin` child these tests start still has its 15 s kill.
  */
 export const HOOKS_TEST_TIMEOUT_MS = 90_000;
 
