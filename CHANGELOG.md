@@ -19,8 +19,10 @@ Tests only; the program and the JSON contract do not change.
    of `lin` took about 3 s, the longest tests took 16 s, and the hook tests (many starts and real waits) took over 20 s.
    A `lin` child that a test helper starts is still killed after 15 s, so the longer limit does not hide a hang. (The few tests that run `lin` under `script` for a
    terminal fail at the per-test limit instead; either way a hang fails.)
-3. The hook test "garbage stdin, every event" ran 80 starts of `lin` in one test with a 60 s limit. It is now 16 tests
-   of 5 or 6 starts each, with the same checks.
+3. Three tests started `lin` many times in one test and ran out of the 40 s on a machine that was loaded far beyond the
+   numbers in 2 (about 5 s per start). The hook test "garbage stdin, every event" (80 starts, 60 s limit) is now 16
+   tests of 5 or 6 starts each; `--dry-run` on agent start, plan and end (8 starts) is two tests; "unknown --assignee,
+   --label, ..." (10 starts) is one test per flag. The checks are the same.
 4. Per-test timeouts below the default were removed; the ones that stay above it say why.
 5. `test/contract-v2.test.ts` resets the fake's delegate on `ENG-2` before each test, so a test that is cut off by a
    timeout cannot leave state that fails the tests after it with a second, misleading error.

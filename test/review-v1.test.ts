@@ -444,7 +444,11 @@ describe("M5: --dry-run on agent start, plan and end", () => {
     expect(mock.requests).toHaveLength(0);
     const plan = await lin(["agent", "plan", "--done", "1"]);
     expect(plan.exit).toBe(2); // the dry run left no run behind
+  });
 
+  // Its own test: the first part above needs a state with no run, this one starts one. Split so that each test is
+  // a few starts of lin and a slow machine fails nothing; every check is the same.
+  test("on a real run: --dry-run on plan and end changes nothing, and the run's plan is untouched", async () => {
     await lin(["agent", "start", "ENG-1", "--plan", "A; B"]);
     const before = mock.requests.length;
     const p = await lin(["agent", "plan", "--done", "1", "--note", "half way", "--dry-run"]);

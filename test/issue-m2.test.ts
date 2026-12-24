@@ -522,20 +522,21 @@ describe("issue list with an unknown value", () => {
     expect(ops()).toEqual(["IssueList"]);
   });
 
-  test("unknown --assignee, --label, --project, --state, --cycle are errors naming valid values", async () => {
-    for (const args of [
-      ["--assignee", "nobody-here"],
-      ["--label", "nope-label"],
-      ["--project", "nope-project"],
-      ["--state", "nope-state"],
-      ["--cycle", "soon"],
-    ]) {
+  // One test per flag (two starts each): ten starts in one test ran out of time on a heavily loaded machine.
+  for (const args of [
+    ["--assignee", "nobody-here"],
+    ["--label", "nope-label"],
+    ["--project", "nope-project"],
+    ["--state", "nope-state"],
+    ["--cycle", "soon"],
+  ]) {
+    test(`unknown ${args[0]} is an error naming valid values, with and without --team`, async () => {
       for (const scope of [["--team", "ENG"], []]) {
         const r = await lin(["issue", "list", ...scope, ...args]);
         expect(r.exit).toBe(2);
         expect(r.stderr).toMatch(/unknown|not a cycle/);
         expect(ops()).not.toContain("IssueList");
       }
-    }
-  });
+    });
+  }
 });
