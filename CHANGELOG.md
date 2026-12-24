@@ -5,7 +5,7 @@ breaking changes for programs that read `--json`. Text output is for people and 
 planned next is in [docs/ROADMAP.md](docs/ROADMAP.md). Releases before 0.3.0 have their notes on the GitHub releases
 page only.
 
-## 0.3.1 (unreleased)
+## 0.3.1
 
 Tests only; the program and the JSON contract do not change.
 
