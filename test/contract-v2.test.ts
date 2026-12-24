@@ -758,12 +758,16 @@ describe("discovery", () => {
     expect(JSON.parse((await lin(["--version", "--json"])).stdout)).toMatchObject({ version: "0.3.0", contract: 2 });
   });
 
-  test("lin contract --schema NAME prints the file; every schema is listed with its $id", async () => {
-    for (const name of NAMES) {
+  // One test per schema: each starts lin once, so a busy machine cannot run one test out of time.
+  for (const name of NAMES) {
+    test(`lin contract --schema ${name} prints the file`, async () => {
       const r = await lin(["contract", "--schema", name]);
       expect(r.exit).toBe(0);
       expect(JSON.parse(r.stdout)).toEqual(schemaFile(name));
-    }
+    });
+  }
+
+  test("lin contract --json lists every schema with its $id", async () => {
     const all = JSON.parse((await lin(["contract", "--json"])).stdout);
     expect(all.contract).toBe(2);
     expect(all.version).toBe("0.3.0");

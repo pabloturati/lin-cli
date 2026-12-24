@@ -22,7 +22,10 @@ Tests only; the program and the JSON contract do not change.
 3. Three tests started `lin` many times in one test and ran out of the 40 s on a machine that was loaded far beyond the
    numbers in 2 (about 5 s per start). The hook test "garbage stdin, every event" (80 starts, 60 s limit) is now 16
    tests of 5 or 6 starts each; `--dry-run` on agent start, plan and end (8 starts) is two tests; "unknown --assignee,
-   --label, ..." (10 starts) is one test per flag. The checks are the same.
+   --label, ..." (10 starts) is one test per flag. The checks are the same. Four more were split the same way after
+   a run with three suites side by side (a start took about 5 s): the "empty or blank content" test per command (6
+   starts, now a file test and a stdin test), "plan and end only edit this worktree's run comment" (8 starts, now a
+   no-run test and a with-run test) and `lin contract --schema NAME` (10 starts, now one test per schema).
 4. Per-test timeouts below the default were removed; the ones that stay above it say why.
 5. `test/contract-v2.test.ts` resets the fake's delegate on `ENG-2` before each test, so a test that is cut off by a
    timeout cannot leave state that fails the tests after it with a second, misleading error.

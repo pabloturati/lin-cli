@@ -366,12 +366,14 @@ describe("agent runs (comment mode)", () => {
     expect((await lin(["agent", "plan", "--done", "1"])).exit).toBe(2);
   });
 
-  test("plan and end only edit this worktree's run comment, within limits (security H3)", async () => {
-    // No run here: plan and end post nothing anywhere.
+  // Two tests (it was one test of eight starts), so a busy machine cannot run one out of time.
+  test("plan and end with no run post nothing anywhere (security H3)", async () => {
     expect((await lin(["agent", "plan", "--note", "x"])).exit).toBe(2);
     expect((await lin(["agent", "end", "--summary", "x"])).exit).toBe(2);
     expect(mock.requests).toHaveLength(0);
+  });
 
+  test("plan and end only edit this worktree's run comment, within limits (security H3)", async () => {
     expect((await lin(["agent", "start", "ENG-1"])).exit).toBe(0);
     const id = mock.requests.find((q) => q.operation === "CommentCreate")!.variables.input.id;
     mock.requests.length = 0;

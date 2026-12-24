@@ -90,13 +90,18 @@ describe("the text comes from a file or from stdin", () => {
       expect(c.sent(v)).toBe(text);
     });
 
-    test(`${c.name}: empty or blank content is exit 2 and nothing is sent`, async () => {
+    // Two tests of three starts each (it was one test of six), so a busy machine cannot run one out of time.
+    test(`${c.name}: empty or blank file content is exit 2 and nothing is sent`, async () => {
       for (const [name, content] of [["empty", ""], ["blank", "  \n\t\n"], ["newline", "\n"]] as const) {
         const r = await lin([...c.flag, file(`${name}.md`, content), "--json"]);
         expect(r.exit, name).toBe(2);
         expect(errorOf(r.stderr).code, name).toBe("usage");
         expect(r.stdout).toBe("");
       }
+      expect(mock.requests.filter((q) => q.operation === c.write)).toEqual([]);
+    });
+
+    test(`${c.name}: empty or blank stdin is exit 2 and nothing is sent`, async () => {
       for (const stdin of ["", "\n", "   \n"]) {
         const r = await lin([...c.flag, "-", "--json"], stdin);
         expect(r.exit, JSON.stringify(stdin)).toBe(2);
