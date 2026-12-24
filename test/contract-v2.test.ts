@@ -13,6 +13,7 @@ import { ISSUE_FIELDS, type IssueNode } from "../src/api/queries.ts";
 import { jsonMode, warningLine } from "../src/context.ts";
 import { pick } from "../src/fields.ts";
 import { blockedOf, issueJson, relationsOf } from "../src/format.ts";
+import { VERSION } from "../src/version.ts";
 import { startMockLinear } from "./mock-linear.ts";
 import { SPAWN_LIMITS } from "./spawn-limits.ts";
 import { useDefaultTimeout } from "./setup.ts";
@@ -755,7 +756,7 @@ describe("ids and the other envelopes", () => {
 // ---------------------------------------------------------------------------------------------------------
 describe("discovery", () => {
   test("--version --json has contract 2", async () => {
-    expect(JSON.parse((await lin(["--version", "--json"])).stdout)).toMatchObject({ version: "0.3.0", contract: 2 });
+    expect(JSON.parse((await lin(["--version", "--json"])).stdout)).toMatchObject({ version: VERSION, contract: 2 });
   });
 
   // One test per schema: each starts lin once, so a busy machine cannot run one test out of time.
@@ -770,7 +771,7 @@ describe("discovery", () => {
   test("lin contract --json lists every schema with its $id", async () => {
     const all = JSON.parse((await lin(["contract", "--json"])).stdout);
     expect(all.contract).toBe(2);
-    expect(all.version).toBe("0.3.0");
+    expect(all.version).toBe(VERSION);
     expect(all.schemas).toEqual(Object.fromEntries(NAMES.map((n) => [n, `https://lin.invalid/schemas/v2/${n}.schema.json`])));
     expect(all.commands.map((c: { id: string }) => c.id)).toContain("contract");
     expect(all.commands.find((c: { id: string }) => c.id === "issue.list").flags.map((f: { name: string }) => f.name)).toEqual(
