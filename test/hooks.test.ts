@@ -132,7 +132,7 @@ describe("gate", () => {
 describe("never fails", () => {
   const garbage = ["", "not json{{", "[1,2,3]", "null", '{"tool_name": 7, "cwd": 12}', "\u0000\u0001ÿ", "{".repeat(5000), '"just a string"'];
 
-  // One test per (enabled or not, input): 5 hook starts each, so a slow machine fails nothing and a hang
+  // One test per (enabled or not, input): 5 or 6 hook starts each (6 when enabled, with `enable`), so a slow machine fails nothing and a hang
   // is one small case. The whole matrix is still checked.
   for (const enabled of [false, true]) {
     garbage.forEach((raw, i) => {

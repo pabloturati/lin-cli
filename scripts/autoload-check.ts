@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /** Runs `binary` in a directory that holds a malicious bunfig.toml and .env files. Returns what took effect. */
-export async function autoloadProblems(binary: string): Promise<string[]> {
+export async function autoloadProblems(binary: string, killAfterMs = 15_000): Promise<string[]> {
   const dir = mkdtempSync(join(tmpdir(), "lin-autoload-"));
   const hits: string[] = [];
   const server = Bun.serve({
@@ -38,9 +38,9 @@ export async function autoloadProblems(binary: string): Promise<string[]> {
     // LINEAR_API_KEY in the real environment the only way to reach the server is a key from a .env file.
     const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: dir, LIN_STATE_DIR: join(dir, "state"), LIN_API_URL: `http://127.0.0.1:${server.port}` };
     const problems: string[] = [];
-    const version = spawnSync(binary, ["--version"], { cwd: dir, env, encoding: "utf8", timeout: 15_000, killSignal: "SIGKILL" });
+    const version = spawnSync(binary, ["--version"], { cwd: dir, env, encoding: "utf8", timeout: killAfterMs, killSignal: "SIGKILL" });
     if (version.status !== 0) problems.push(`--version exited ${version.status}: ${version.stderr.trim()}`);
-    const list = Bun.spawn([binary, "issue", "list", "--json"], { cwd: dir, env, stdout: "pipe", stderr: "pipe", timeout: 15_000, killSignal: "SIGKILL" });
+    const list = Bun.spawn([binary, "issue", "list", "--json"], { cwd: dir, env, stdout: "pipe", stderr: "pipe", timeout: killAfterMs, killSignal: "SIGKILL" });
     const listExit = await list.exited;
     if (listExit !== 4) problems.push(`issue list exited ${listExit}, expected 4 (not logged in)`);
     if (existsSync(pwned)) problems.push("bunfig.toml preload ran");

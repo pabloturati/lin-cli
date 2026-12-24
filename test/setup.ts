@@ -25,7 +25,7 @@ export const TIMEOUT_SCALE = ((): number => {
 })();
 
 /**
- * For test/hooks.test.ts only. Its tests start `lin` 5 to 25 times each (hook events, enable, status), and
+ * For test/hooks.test.ts only. Its tests start `lin` many times each (hook events, enable, status), and
  * several waits are real time (a throttle window, a flusher); the slowest took over 20 s on the overloaded
  * machine above. Every `lin` child these tests start still has its 15 s kill.
  */

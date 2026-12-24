@@ -16,8 +16,8 @@ Tests only; the program and the JSON contract do not change.
    Every test file now sets the default itself (`useDefaultTimeout()` in `test/setup.ts`), `bunfig.toml` is gone, and a
    test checks that no file forgets the call or makes it after the first test.
 2. The default is now 40 s, and 90 s for `test/hooks.test.ts`: on a machine that was busy with other work, one start
-   of `lin` took about 3 s and the longest tests took over 20 s. A `lin` child that a test helper starts is still
-   killed after 15 s, so the longer limit does not hide a hang. (The few tests that run `lin` under `script` for a
+   of `lin` took about 3 s, the longest tests took 16 s, and the hook tests (many starts and real waits) took over 20 s.
+   A `lin` child that a test helper starts is still killed after 15 s, so the longer limit does not hide a hang. (The few tests that run `lin` under `script` for a
    terminal fail at the per-test limit instead; either way a hang fails.)
 3. The hook test "garbage stdin, every event" ran 80 starts of `lin` in one test with a 60 s limit. It is now 16 tests
    of 5 or 6 starts each, with the same checks.

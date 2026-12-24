@@ -33,7 +33,7 @@ describe("release binary", () => {
   });
 
   test("ignores bunfig.toml preload and .env files in the working directory (B1, B2)", async () => {
-    expect(await autoloadProblems(bin)).toEqual([]);
+    expect(await autoloadProblems(bin, SPAWN_LIMITS.timeout)).toEqual([]);
   }, 60_000 * TIMEOUT_SCALE); // two starts of the compiled binary, each with its own 15 s kill; the longer limit is for a slow machine
 
   test("loads each command's module on dispatch (review v1 L15): every kind of command still runs", async () => {
