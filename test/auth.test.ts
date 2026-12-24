@@ -243,7 +243,9 @@ describe("auth login (browser, PKCE on loopback)", () => {
     const [out] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
     const line = out.split(/\r?\n/).find((l) => l.includes("\"login_url\""));
     expect(line, out).toBeDefined();
-    const warning = JSON.parse(line!).warning;
+    // The pseudo-terminal echoes the end of its input as "^D" plus backspaces. On a busy machine that can land
+    // just before lin's line, so the JSON starts at its first brace. Everything checked below is unchanged.
+    const warning = JSON.parse(line!.slice(line!.indexOf("{"))).warning;
     expect(warning.code).toBe("login_url");
     expect(new URL(warning.url).pathname).toBe("/oauth/authorize");
     expect(out).not.toContain("browser_unavailable");

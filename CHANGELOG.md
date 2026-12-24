@@ -24,6 +24,12 @@ Tests only; the program and the JSON contract do not change.
 4. Per-test timeouts below the default were removed; the ones that stay above it say why.
 5. `test/contract-v2.test.ts` resets the fake's delegate on `ENG-2` before each test, so a test that is cut off by a
    timeout cannot leave state that fails the tests after it with a second, misleading error.
+6. `test/auth.test.ts`, "JSON mode, lin opens the browser": the pseudo-terminal echoes `^D` when its input ends, and
+   on a busy machine that landed in front of the JSON line, so the line did not parse. The test now parses from the
+   first brace. It checks the same things.
+7. `LIN_TEST_TIMEOUT_SCALE=2` (1 to 10, default 1) multiplies the per-test timeouts and the 15 s and 90 s kill limits,
+   for a machine that is overloaded far beyond the numbers above (a start of `lin` took over 10 s at a load average
+   of 45 on 14 cores). Without it nothing changes.
 
 ## 0.3.0: JSON contract 2
 

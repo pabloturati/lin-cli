@@ -34,7 +34,8 @@ The auth tests run `lin` as a *test build* (`bun --define LIN_TEST_BUILD:true sr
   times. The timeout is not what finds a hang: a `lin` child that a test helper starts is killed after 15 s (the few
   tests that use `script` for a terminal fail at the per-test timeout instead). Every test file calls
   `useDefaultTimeout()` from `test/setup.ts` after its imports (bun applies the default per file); a test that needs
-  more gets its own timeout argument and a comment that says why.
+  more gets its own timeout argument and a comment that says why. On a machine that is badly overloaded, set
+  `LIN_TEST_TIMEOUT_SCALE=2` to double these limits.
 - Never commit real keys, tokens, workspace names or issue content. Use placeholders in tests and docs
   (`ENG`, `user@example.com`, the `acme` workspace). `npm run lint:fixtures` checks this for the test files, the skill,
   the README and the contract docs.

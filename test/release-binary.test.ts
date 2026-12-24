@@ -9,7 +9,7 @@ import { autoloadProblems } from "../scripts/autoload-check.ts";
 import { NO_AUTOLOAD_FLAGS, buildArgs } from "../scripts/build.ts";
 import { startMockLinear } from "./mock-linear.ts";
 import { BUILD_LIMITS, SPAWN_LIMITS } from "./spawn-limits.ts";
-import { useDefaultTimeout } from "./setup.ts";
+import { TIMEOUT_SCALE, useDefaultTimeout } from "./setup.ts";
 
 useDefaultTimeout();
 
@@ -22,7 +22,7 @@ beforeAll(() => {
   bin = join(dir, "lin");
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "build.ts"), "--outfile", bin], { cwd: ROOT, encoding: "utf8", ...BUILD_LIMITS });
   if (r.status !== 0) throw new Error(`build failed: ${r.stderr}`);
-}, 120_000); // compiles the binary: BUILD_LIMITS kills a hung build at 90 s, so this fails first with the build's own exit
+}, 120_000 * TIMEOUT_SCALE); // compiles the binary: BUILD_LIMITS kills a hung build at 90 s, so this fails first with the build's own exit
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("release binary", () => {
@@ -34,7 +34,7 @@ describe("release binary", () => {
 
   test("ignores bunfig.toml preload and .env files in the working directory (B1, B2)", async () => {
     expect(await autoloadProblems(bin)).toEqual([]);
-  }, 60_000); // two starts of the compiled binary, each with its own 15 s kill; the longer limit is for a slow machine
+  }, 60_000 * TIMEOUT_SCALE); // two starts of the compiled binary, each with its own 15 s kill; the longer limit is for a slow machine
 
   test("loads each command's module on dispatch (review v1 L15): every kind of command still runs", async () => {
     const mock = startMockLinear();
@@ -80,5 +80,5 @@ describe("release binary", () => {
     } finally {
       mock.stop();
     }
-  }, 60_000); // 13 starts of the compiled binary in a row, each with its own 15 s kill
+  }, 60_000 * TIMEOUT_SCALE); // 13 starts of the compiled binary in a row, each with its own 15 s kill
 });
