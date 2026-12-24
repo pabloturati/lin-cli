@@ -249,6 +249,9 @@ describe("auth login (browser, PKCE on loopback)", () => {
     expect(warning.code).toBe("login_url");
     expect(new URL(warning.url).pathname).toBe("/oauth/authorize");
     expect(out).not.toContain("browser_unavailable");
+    // lin starts `open` detached and does not wait for it, so on a busy machine the fake can write its file a
+    // moment after lin has exited. Wait for the file (at most 10 s), then check the same thing.
+    for (let i = 0; i < 100 && !existsSync(opened); i++) await Bun.sleep(100);
     expect(readFileSync(opened, "utf8")).toBe(warning.url); // the fake open got the same URL
   });
 

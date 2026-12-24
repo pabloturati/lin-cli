@@ -32,6 +32,9 @@ Tests only; the program and the JSON contract do not change.
 7. `LIN_TEST_TIMEOUT_SCALE=2` (1 to 10, default 1) multiplies the per-test timeouts and the 15 s and 90 s kill limits,
    for a machine that is overloaded far beyond the numbers above (a start of `lin` took over 10 s at a load average
    of 45 on 14 cores). Without it nothing changes.
+8. `test/auth.test.ts`, "JSON mode, lin opens the browser": `lin` starts `open` detached and does not wait for it, so on
+   a busy machine the fake `open` could write its file after `lin` had exited and the test read a file that was not
+   there yet. The test now waits for the file (at most 10 s), then checks the same URL.
 
 ## 0.3.0: JSON contract 2
 
